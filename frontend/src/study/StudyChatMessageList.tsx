@@ -51,7 +51,7 @@ export function StudyChatMessageList({
   if (messages.length === 0) {
     return (
       <div className="study-chat-empty">
-        <p className="study-chat-empty-main">桌边轻聊，发出的短句会飘在小人头顶</p>
+        <p className="study-chat-empty-main">桌边轻聊，发出的短句会轻柔浮现在小人头顶</p>
         <p className="study-chat-empty-sub">遇到难题也可以直接截图或粘贴发给对方</p>
       </div>
     )

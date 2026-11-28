@@ -341,7 +341,7 @@ export class StudyScene extends Phaser.Scene {
       const goal = this.timers[acc].goal_text.trim()
       if ((phase === 'focusing' || phase === 'stopwatch') && goal && !this.compactView && !this.speechBubbles.isShowing(acc)) {
         if (!tag) {
-          tag = this.add.text(sx, STUDY_LAYOUT.desk.y - 22, '', {
+          tag = this.add.text(sx, STUDY_LAYOUT.actorY - 32, '', {
             fontFamily: PIXEL_FONT_FAMILY,
             fontSize: SCREEN_LABEL_PX,
             color: '#3b2117',
@@ -352,7 +352,7 @@ export class StudyScene extends Phaser.Scene {
           this.goalTags.set(acc, tag)
         }
         tag.setText(goal.length > 8 ? `${goal.slice(0, 8)}…` : goal)
-          .setPosition(sx, STUDY_LAYOUT.desk.y - 20)
+          .setPosition(sx, STUDY_LAYOUT.actorY - 32)
           .setScale(scale)
           .setVisible(true)
       } else {

@@ -296,7 +296,7 @@ export function StudyChatPanel({
               rows={1}
               maxLength={1000}
               value={draft}
-              placeholder="发句轻聊，小人头顶会同步吐泡…"
+              placeholder="发句轻聊，会在小人头顶轻柔浮现…"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 820) {
