@@ -14,6 +14,7 @@ const W = 320
 const H = 240
 const LIGHTMAP_KEY = 'home-lightmap-v1'
 const BLOOM_KEY = 'home-bloom-v1'
+const FIRE_PULSE_KEY = 'home-fire-pulse-v1'
 const SCONCE_KEY = 'home-sconce-v1'
 const CANDLE_KEY = 'home-candle-v1'
 const FAIRY_KEY = 'home-fairy-v1'
@@ -109,12 +110,18 @@ export class InteriorLighting {
   private readonly bloomTex: Phaser.Textures.CanvasTexture
   private readonly lightImg: Phaser.GameObjects.Image
   private readonly bloomImg: Phaser.GameObjects.Image
+  private readonly firePulseImg: Phaser.GameObjects.Image
   private readonly embers: Ember[] = []
-  private lastPaintMs = -1000
   private lastKey = ''
 
   constructor(private readonly scene: Phaser.Scene) {
     buildWarmFixtures(scene)
+    if (!scene.textures.exists(FIRE_PULSE_KEY)) {
+      const tex = scene.textures.createCanvas(FIRE_PULSE_KEY, 140, 110)!
+      tex.setFilter(Phaser.Textures.FilterMode.LINEAR)
+      addRadial(tex.getContext(), 70, 55, 64, 'rgba(255, 178, 82, 0.72)', 'rgba(255, 126, 46, 0.28)')
+      tex.refresh()
+    }
     // Physical warm light fixtures (depth behind characters, zero collision changes)
     scene.add.image(18, 12, FAIRY_KEY).setOrigin(0).setDepth(3.6)
     scene.add.image(20, 52, SCONCE_KEY).setOrigin(0).setDepth(3.6)
@@ -133,6 +140,13 @@ export class InteriorLighting {
       .setOrigin(0)
       .setDepth(420)
       .setBlendMode(Phaser.BlendModes.ADD)
+
+    // Pure-GPU breathing hearth firelight sprite (eliminates 12Hz Canvas2D lightmap re-uploads!)
+    this.firePulseImg = scene.add.image(73, 102, FIRE_PULSE_KEY)
+      .setOrigin(0.5)
+      .setDepth(422)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0)
 
     // 6 delicate warm fire embers drifting gently above the hearth
     for (let i = 0; i < 6; i++) {
@@ -173,22 +187,26 @@ export class InteriorLighting {
       e.sprite.setAlpha(Math.sin(t * Math.PI) * (state.boosted ? 0.92 : 0.62 * Math.max(0.4, state.night)))
     }
 
-    if (!active) return
-    const key = `${Math.round(state.night * 40)}:${state.tvOn ? state.tvChannel : -1}:${state.boosted ? 1 : 0}`
-    // Throttle lightmap canvas redraws to ~12 Hz for smooth flicker with <0.3ms frame budget
-    if (!force && key === this.lastKey && state.elapsed - this.lastPaintMs < 82) return
-    this.lastPaintMs = state.elapsed
-    this.lastKey = key
-
+    if (!active) { this.firePulseImg.setAlpha(0); return }
+    // Pure-GPU 60FPS organic fireplace breathing (zero Canvas2D redraws or GPU uploads!)
     const flicker = state.reducedMotion
       ? 0
-      : Math.sin(state.elapsed * 0.0065) * 0.035 + Math.sin(state.elapsed * 0.0145) * 0.02
-    const boost = state.boosted ? 0.18 : 0
-    this.paintLightmap(state, flicker, boost)
-    this.paintBloom(state, flicker, boost)
+      : Math.sin(state.elapsed * 0.0065) * 0.06 + Math.sin(state.elapsed * 0.0145) * 0.035
+    const boost = state.boosted ? 0.24 : 0
+    this.firePulseImg
+      .setScale(1 + flicker * 0.6 + boost * 0.55)
+      .setAlpha(Math.max(boost * 0.75, state.night * (0.2 + flicker + boost * 0.6)))
+
+    // Re-bake static interior lightmap ONLY when night/TV/boost actually changes (0 uploads/sec at idle!)
+    const key = `${Math.round(state.night * 40)}:${state.tvOn ? state.tvChannel : -1}:${state.boosted ? 1 : 0}`
+    if (!force && key === this.lastKey) return
+    this.lastKey = key
+
+    this.paintLightmap(state, state.boosted ? 0.14 : 0)
+    this.paintBloom(state, state.boosted ? 0.14 : 0)
   }
 
-  private paintLightmap(state: InteriorLightState, flicker: number, boost: number): void {
+  private paintLightmap(state: InteriorLightState, boost: number): void {
     const ctx = this.lightTex.getContext()
     const n = Phaser.Math.Clamp(state.night, 0, 1)
 
@@ -206,12 +224,12 @@ export class InteriorLighting {
     ctx.globalCompositeOperation = 'lighter'
 
     // 1. Crackling fireplace hearth: rich golden-orange bounce across hearth, floorboards & left sofa
-    const fireR = 136 * (1 + flicker * 1.1 + boost * 0.8)
-    const fireA = Math.min(1, (0.78 + flicker + boost) * n)
+    const fireR = 136 * (1 + boost * 0.8)
+    const fireA = Math.min(1, (0.78 + boost) * n)
     addRadial(ctx, 73, 106, fireR, `rgba(255, 198, 126, ${fireA})`, `rgba(218, 138, 78, ${fireA * 0.52})`)
 
     // 2. Side-table beeswax candle: warm reading pool bathing the sofa, rug & seated couple (no rug highlight clip)
-    const candleA = (0.56 + flicker * 0.45) * n
+    const candleA = 0.56 * n
     addRadial(ctx, 138, 170, 96, `rgba(255, 206, 138, ${candleA})`, `rgba(214, 152, 92, ${candleA * 0.44})`)
 
     // 3. Left & right brass wall sconces: balanced warm glow along both side walls & door entry
@@ -236,7 +254,7 @@ export class InteriorLighting {
     // 7. Dynamic TV screen illumination onto rug & sofa when powered on
     if (state.tvOn) {
       const [tr, tg, tb] = TV_LIGHT_RGB[state.tvChannel] ?? TV_LIGHT_RGB[0]
-      const tvA = (0.58 + flicker * 0.4) * n
+      const tvA = 0.58 * n
       addRadial(ctx, 161, 98, 86, `rgba(${tr},${tg},${tb},${tvA})`, `rgba(${tr},${tg},${tb},${tvA * 0.38})`)
       // Keep the active TV screen crisp & self-luminous at night
       ctx.globalCompositeOperation = 'source-over'
@@ -252,14 +270,14 @@ export class InteriorLighting {
     this.lightTex.refresh()
   }
 
-  private paintBloom(state: InteriorLightState, flicker: number, boost: number): void {
+  private paintBloom(state: InteriorLightState, boost: number): void {
     const ctx = this.bloomTex.getContext()
     ctx.clearRect(0, 0, W, H)
     const n = Phaser.Math.Clamp(state.night, 0, 1)
     ctx.globalCompositeOperation = 'lighter'
 
-    // Warm golden hearth bloom (visible subtly at dusk/boost, cozy & rich at night)
-    const fireBloom = Math.max(boost * 0.65, n * (0.24 + flicker * 0.75 + boost * 0.5))
+    // Warm golden hearth base bloom (layered with pure-GPU breathing firePulseImg)
+    const fireBloom = Math.max(boost * 0.45, n * (0.12 + boost * 0.35))
     if (fireBloom > 0.01) {
       addRadial(ctx, 73, 98, 56, `rgba(255, 162, 68, ${fireBloom})`, `rgba(255, 118, 42, ${fireBloom * 0.42})`)
     }
