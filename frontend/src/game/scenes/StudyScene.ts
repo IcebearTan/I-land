@@ -1,11 +1,24 @@
 import Phaser from 'phaser'
 import { nightWeight } from '../../audio/types'
 import { CHARACTER_ATLAS, CHARACTER_ORIGIN } from '../../visual/artV2'
-import { worldZoom } from '../../visual/layout'
 import { PIXEL_FONT_FAMILY, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
 import { makeTexture } from '../pixels'
 import { eventBus, type IslandIdentity, type LighthouseSignal, type Phase } from '../EventBus'
-import { createStudyArt, paintStudyAttic, studyLayout, STUDY_BACKDROP } from '../art/study'
+import {
+  createStudyArt,
+  paintStudyDynamic,
+  STUDY_CHAIRS_KEY,
+  STUDY_CORE,
+  STUDY_DYNAMIC_KEY,
+  STUDY_H,
+  STUDY_LAYOUT,
+  STUDY_MOBILE_FOCUS,
+  STUDY_ROOM_KEY,
+  STUDY_W,
+  studyDesktopConsoleWidth,
+  StudyLighting,
+  studyNightFactor,
+} from '../art/study'
 import { StudyRoomClient, type StudyRoomView } from '../../study/StudyRoomClient'
 import type {
   StudyAccount,
@@ -64,7 +77,7 @@ function ensureNudgeTextures(scene: Phaser.Scene): void {
   ], { y: '#ffd98a' })
 }
 
-/** 二楼星光阁楼书房：零物理引擎、900ms 脏帧节拍更新、左右/上下响应式视口自适应。 */
+/** 二楼星光阁楼书房：固定 320×304 精致箱庭、双通道 WebGL 昼夜光影与双端智能构图。 */
 export class StudyScene extends Phaser.Scene {
   private identity: IslandIdentity = { character: 'bear', display: '小熊' }
   private room?: StudyRoomClient
@@ -77,12 +90,11 @@ export class StudyScene extends Phaser.Scene {
   private serverOffsetMs = 0
   private audioMode: StudyAudioMode = 'whitenoise'
   private lighthouseHex = '#ffd98a'
-  private backdrop!: Phaser.GameObjects.Image
-  private chairBacks!: Phaser.GameObjects.Graphics
+  private lighting!: StudyLighting
   private actors = new Map<StudyAccount, Phaser.GameObjects.Image>()
   private goalTags = new Map<StudyAccount, Phaser.GameObjects.Text>()
-  private width = 240
-  private height = 200
+  private compactView = false
+  private elapsed = 0
   private beat = 0
   private beatTimer = 0
   private clockTimer = 0
@@ -104,19 +116,24 @@ export class StudyScene extends Phaser.Scene {
     this.seenNudgeSeq = null
     this.serverOffsetMs = 0
     this.connection = { state: 'joining', pending: false }
+    this.elapsed = 0
     this.beat = 0; this.beatTimer = 0; this.clockTimer = 0
     this.dirty = true; this.travelling = false; this.disposed = false
   }
 
   create(): void {
     const lifetime = this.lifetime
-    this.cameras.main.setBackgroundColor('#241a35')
+    this.cameras.main.setBackgroundColor('#2a1b14')
     createStudyArt(this)
     ensureNudgeTextures(this)
-    this.backdrop = this.add.image(0, 0, STUDY_BACKDROP).setOrigin(0).setDepth(0)
-    this.chairBacks = this.add.graphics().setDepth(16)
+
+    this.add.image(0, 0, STUDY_ROOM_KEY).setOrigin(0).setDepth(0)
+    this.add.image(0, 0, STUDY_DYNAMIC_KEY).setOrigin(0).setDepth(6)
+    this.add.image(0, 0, STUDY_CHAIRS_KEY).setOrigin(0).setDepth(16)
+    this.lighting = new StudyLighting(this)
+
     this.fitViewport()
-    this.paintScene()
+    this.paintScene(true)
 
     const abort = new AbortController()
     fetch('/api/lighthouse', { credentials: 'include', signal: abort.signal })
@@ -216,22 +233,43 @@ export class StudyScene extends Phaser.Scene {
   private fitViewport(): void {
     const { width: fullW, height: fullH } = this.scale.gameSize
     const desktop = fullW > 820
-    const viewW = desktop ? Math.max(240, Math.round(fullW * 0.54)) : Math.max(160, fullW)
-    const viewH = desktop ? Math.max(200, fullH) : Math.max(116, Math.round(fullH * 0.32))
-    const zoom = desktop && viewW >= 660 && viewH >= 440 ? Math.max(3, worldZoom(viewW, viewH)) : 2
-    this.width = Math.min(600, Math.max(120, Math.ceil(viewW / zoom)))
-    this.height = Math.min(600, Math.max(96, Math.ceil(viewH / zoom)))
-    this.cameras.main.setViewport(0, 0, viewW, viewH).setZoom(zoom).centerOn(this.width / 2, this.height / 2)
-    this.backdrop?.setCrop(0, 0, this.width, this.height)
-    const textScale = screenTextScale(zoom)
-    this.goalTags.forEach((tag) => tag.setScale(textScale))
+    this.compactView = !desktop
+
+    if (desktop) {
+      const consoleW = studyDesktopConsoleWidth(fullW)
+      const viewW = Math.max(240, fullW - consoleW)
+      const viewH = Math.max(200, fullH)
+      // Fill the left desktop canvas smoothly while preserving the full 320x224 framed attic
+      const zoomFill = Math.max(viewW / STUDY_W, viewH / STUDY_H)
+      const zoomMaxCore = viewH / STUDY_CORE.h
+      const zoom = Math.max(1.5, Math.min(zoomFill, zoomMaxCore))
+      this.cameras.main
+        .setViewport(0, 0, viewW, viewH)
+        .setZoom(zoom)
+        .centerOn(STUDY_LAYOUT.cx, 144)
+      const textScale = screenTextScale(zoom)
+      this.goalTags.forEach((tag) => tag.setScale(textScale))
+    } else {
+      const viewW = Math.max(160, fullW)
+      const viewH = Math.max(116, Math.round(fullH * 0.32))
+      // Compact mobile framing centered on the 3-bay window, desk, lamps & seated couple
+      const zoomFocus = Math.min(viewW / STUDY_MOBILE_FOCUS.w, viewH / STUDY_MOBILE_FOCUS.h)
+      const zoom = Math.max(viewW / STUDY_W, zoomFocus)
+      this.cameras.main
+        .setViewport(0, 0, viewW, viewH)
+        .setZoom(zoom)
+        .centerOn(STUDY_MOBILE_FOCUS.cx, 128)
+      const textScale = screenTextScale(zoom)
+      this.goalTags.forEach((tag) => tag.setScale(textScale))
+    }
+
     this.dirty = true
   }
 
   private onResize(): void {
     if (this.disposed || this.travelling) return
     this.fitViewport()
-    this.paintScene()
+    this.paintScene(true)
   }
 
   private applySnapshot(snapshot: StudySnapshot): void {
@@ -257,9 +295,8 @@ export class StudyScene extends Phaser.Scene {
   private playNudgeFx(nudge: StudyNudgeEvent): void {
     if (this.reducedMotion.matches) return
     const targetIdx = nudge.from_account === 'bear' ? 1 : 0
-    const L = studyLayout(this.width, this.height)
-    const x = L.seats[targetIdx]
-    const y = L.deskY - 18
+    const x = STUDY_LAYOUT.seats[targetIdx]
+    const y = STUDY_LAYOUT.desk.y - 16
     const keyMap: Record<StudyNudgeKind, string> = {
       pat: 'study-nudge-pat',
       tea: 'study-nudge-tea',
@@ -269,7 +306,7 @@ export class StudyScene extends Phaser.Scene {
     const icon = this.add.image(x, y, keyMap[nudge.kind] || 'study-nudge-pat').setDepth(40)
     this.tweens.add({
       targets: icon,
-      y: y - 14,
+      y: y - 16,
       alpha: { from: 1, to: 0 },
       duration: 1500,
       ease: 'Sine.easeOut',
@@ -286,9 +323,19 @@ export class StudyScene extends Phaser.Scene {
     return { hour, phase }
   }
 
-  private paintScene(): void {
+  private lampModes(presentSet: Set<StudyAccount>, night: number): ['off' | 'soft' | 'focus', 'off' | 'soft' | 'focus'] {
+    return (['bear', 'her'] as const).map((acc) => {
+      const phase = this.timers[acc].phase
+      if (phase === 'focusing' || phase === 'stopwatch') return 'focus'
+      if (presentSet.has(acc) && night > 0.25) return 'soft'
+      return 'off'
+    }) as ['off' | 'soft' | 'focus', 'off' | 'soft' | 'focus']
+  }
+
+  private paintScene(forceLight = false): void {
     this.dirty = false
     const { hour } = this.currentHourAndPhase()
+    const night = studyNightFactor(hour)
     const presentSet = new Set(this.members.map((m) => m.account))
     const together = presentSet.has('bear') && presentSet.has('her')
     const seats = (['bear', 'her'] as const).map((acc) => ({
@@ -296,11 +343,12 @@ export class StudyScene extends Phaser.Scene {
       present: presentSet.has(acc),
       phase: this.timers[acc].phase,
       goalText: this.timers[acc].goal_text,
-    })) as [{ account: 'bear'; present: boolean; phase: StudyTimer['phase']; goalText: string }, { account: 'her'; present: boolean; phase: StudyTimer['phase']; goalText: string }]
+    })) as [
+      { account: 'bear'; present: boolean; phase: StudyTimer['phase']; goalText: string },
+      { account: 'her'; present: boolean; phase: StudyTimer['phase']; goalText: string },
+    ]
 
-    paintStudyAttic(this, {
-      width: this.width,
-      height: this.height,
+    paintStudyDynamic(this, {
       hour,
       beat: this.reducedMotion.matches ? 0 : this.beat,
       lighthouseHex: this.lighthouseHex,
@@ -308,10 +356,7 @@ export class StudyScene extends Phaser.Scene {
       together,
     })
 
-    const L = studyLayout(this.width, this.height)
-    this.chairBacks.clear()
     const scale = screenTextScale(this.cameras.main.zoom)
-
     ;(['bear', 'her'] as const).forEach((acc, idx) => {
       const present = presentSet.has(acc)
       let actor = this.actors.get(acc)
@@ -321,36 +366,47 @@ export class StudyScene extends Phaser.Scene {
         tag?.setVisible(false)
         return
       }
-      const sx = L.seats[idx]
+      const sx = STUDY_LAYOUT.seats[idx]
       const phase = this.timers[acc].phase
       const bow = !this.reducedMotion.matches && (phase === 'focusing' || phase === 'stopwatch') && (this.beat + idx) % 3 === 0 ? 1 : 0
       if (!actor) {
-        actor = this.add.image(sx, L.actorY, CHARACTER_ATLAS, `${acc}-sit-up`).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(12)
+        actor = this.add.image(sx, STUDY_LAYOUT.actorY, CHARACTER_ATLAS, `${acc}-sit-up`)
+          .setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
+          .setDepth(12)
         this.actors.set(acc, actor)
       }
-      actor.setPosition(sx, L.actorY + bow).setTexture(CHARACTER_ATLAS, `${acc}-sit-up`).setVisible(true)
-      // 橡木书椅护腰横档（压在坐姿背部下方，形成自然包裹感）
-      this.chairBacks.fillStyle(0x6e4529).fillRect(sx - 7, L.deskY + 12, 14, 5)
-      this.chairBacks.fillStyle(0x9c6940).fillRect(sx - 6, L.deskY + 13, 12, 3)
+      actor.setPosition(sx, STUDY_LAYOUT.actorY + bow).setTexture(CHARACTER_ATLAS, `${acc}-sit-up`).setVisible(true)
 
       const goal = this.timers[acc].goal_text.trim()
-      if ((phase === 'focusing' || phase === 'stopwatch') && goal && !L.compact) {
+      if ((phase === 'focusing' || phase === 'stopwatch') && goal && !this.compactView) {
         if (!tag) {
-          tag = this.add.text(sx, L.deskY - 26, '', {
+          tag = this.add.text(sx, STUDY_LAYOUT.desk.y - 22, '', {
             fontFamily: PIXEL_FONT_FAMILY,
             fontSize: SCREEN_LABEL_PX,
             color: '#3b2117',
             backgroundColor: '#fff4da',
             padding: { x: 4, y: 2 },
             resolution: 3,
-          }).setOrigin(0.5, 1).setDepth(30)
+          }).setOrigin(0.5, 1).setDepth(34)
           this.goalTags.set(acc, tag)
         }
-        tag.setText(goal.length > 8 ? `${goal.slice(0, 8)}…` : goal).setPosition(sx, L.deskY - 24).setScale(scale).setVisible(true)
+        tag.setText(goal.length > 8 ? `${goal.slice(0, 8)}…` : goal)
+          .setPosition(sx, STUDY_LAYOUT.desk.y - 20)
+          .setScale(scale)
+          .setVisible(true)
       } else {
         tag?.setVisible(false)
       }
     })
+
+    this.lighting.update({
+      hour,
+      night,
+      elapsed: this.elapsed,
+      lighthouseHex: this.lighthouseHex,
+      lampModes: this.lampModes(presentSet, night),
+      reducedMotion: this.reducedMotion.matches,
+    }, forceLight)
   }
 
   private emitAudioAndDay(): void {
@@ -387,8 +443,22 @@ export class StudyScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (this.disposed || this.travelling || document.hidden) return
+    this.elapsed += delta
     this.beatTimer += delta
     this.clockTimer += delta
+
+    const { hour } = this.currentHourAndPhase()
+    const night = studyNightFactor(hour)
+    const presentSet = new Set(this.members.map((m) => m.account))
+    this.lighting.update({
+      hour,
+      night,
+      elapsed: this.elapsed,
+      lighthouseHex: this.lighthouseHex,
+      lampModes: this.lampModes(presentSet, night),
+      reducedMotion: this.reducedMotion.matches,
+    })
+
     if (!this.reducedMotion.matches && this.beatTimer >= 900) {
       this.beatTimer = 0
       this.beat = (this.beat + 1) % 240
