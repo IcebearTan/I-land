@@ -7,43 +7,10 @@ import { makeTexture } from '../pixels'
 import { hash2 } from '../art'
 import { createIslandArt, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
 import { COTTAGE_KEY, COTTAGE_META } from '../art/cottage'
+import { IslandLighting } from '../art/islandLighting'
 import { nightWeight } from '../../audio/types'
 
-const TINT_KEYS: Array<{ h: number; c: number }> = [
-  { h: 0, c: 0x8a92c8 },
-  { h: 5, c: 0x8a92c8 },
-  { h: 6.5, c: 0xe8c4d4 },
-  { h: 8, c: 0xffffff },
-  { h: 16, c: 0xffffff },
-  { h: 18, c: 0xf0c098 },
-  { h: 19.5, c: 0xa8aecf },
-  { h: 20.5, c: 0x8a92c8 },
-  { h: 24, c: 0x8a92c8 },
-]
-
-
 const PHASE_OVERRIDE = new URLSearchParams(window.location.search).get('phase')
-function lerpColor(a: number, b: number, t: number): number {
-  const ar = (a >> 16) & 0xff
-  const ag = (a >> 8) & 0xff
-  const ab = a & 0xff
-  const br = (b >> 16) & 0xff
-  const bg = (b >> 8) & 0xff
-  const bb = b & 0xff
-  return ((Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8)) | Math.round(ab + (bb - ab) * t)
-}
-
-function tintAtHour(h: number): number {
-  for (let i = 0; i < TINT_KEYS.length - 1; i++) {
-    const k0 = TINT_KEYS[i]
-    const k1 = TINT_KEYS[i + 1]
-    if (h >= k0.h && h <= k1.h) {
-      const t = k1.h === k0.h ? 0 : (h - k0.h) / (k1.h - k0.h)
-      return lerpColor(k0.c, k1.c, t)
-    }
-  }
-  return 0xffffff
-}
 
 function phaseAtHour(h: number): Phase {
   if (PHASE_OVERRIDE === 'day' || PHASE_OVERRIDE === 'dusk' || PHASE_OVERRIDE === 'night' || PHASE_OVERRIDE === 'dawn') {
@@ -82,11 +49,8 @@ export class IslandScene extends Phaser.Scene {
   private promptText!: Phaser.GameObjects.Text
   private promptBg!: Phaser.GameObjects.Graphics
   private promptTarget: Interactable | null = null
-  private tintOverlay!: Phaser.GameObjects.Rectangle
-  private nightLights!: Phaser.GameObjects.Container
-  private towerGlowLayers: Phaser.GameObjects.Ellipse[] = []
-  private towerGlass!: Phaser.GameObjects.Rectangle
-  private towerBeam!: Phaser.GameObjects.Graphics
+  private lighting!: IslandLighting
+  private currentHour = 12
   private towerColor = 0xffd98a
   private towerDayBeacon!: Phaser.GameObjects.Rectangle
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -95,7 +59,6 @@ export class IslandScene extends Phaser.Scene {
   private ripples: WaveRipple[] = []
   private mailboxBadge!: Phaser.GameObjects.Image
   private unreadLetters = 0
-  private studyDormer!: Phaser.GameObjects.Container
   private studyRoofLit = false
   private studyCompanionNote: string | null = null
   private canopies: SwayingCanopy[] = []
@@ -125,7 +88,7 @@ export class IslandScene extends Phaser.Scene {
   create(): void {
     this.sceneLabels = []
     this.panelOpen = false; this.tapTarget = null; this.secondTimer = 0; this.audioTimer = 0
-    this.ripples = []; this.canopies = []; this.windLeaves = []; this.chimneySmoke = []; this.towerGlowLayers = []; this.waveFrame = 0
+    this.ripples = []; this.canopies = []; this.windLeaves = []; this.chimneySmoke = []; this.waveFrame = 0
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height)
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height)
     createIslandArt(this)
@@ -160,8 +123,6 @@ export class IslandScene extends Phaser.Scene {
     const onPrompt = () => this.tryInteract()
     zone.on('pointerdown', onPrompt)
     this.prompt = this.add.container(0, 0, [this.promptBg, this.promptText, zone]).setDepth(9000).setVisible(false).setScale(screenTextScale(this.cameras.main.zoom))
-    this.tintOverlay = this.add.rectangle(0, 0, WORLD.width, WORLD.height, 0xffffff)
-      .setOrigin(0).setDepth(5000).setBlendMode(Phaser.BlendModes.MULTIPLY)
     const onMove = (input: { x: number; y: number }) => {
       this.moveInput = this.panelOpen || this.leaving ? { x: 0, y: 0 } : input
       if (input.x || input.y) this.tapTarget = null
@@ -189,7 +150,7 @@ export class IslandScene extends Phaser.Scene {
     const onStudyRoof = ({ lit, companionFocusing, companionName }: { lit: boolean; companionFocusing?: boolean; companionName?: string }) => {
       this.studyRoofLit = lit
       this.studyCompanionNote = companionFocusing && companionName ? `${companionName}正在阁楼自习` : null
-      this.studyDormer?.setVisible(this.studyRoofLit)
+      this.syncLighting(this.time.now, true)
       this.updatePrompt(true)
     }
     const onScene = (state: SceneState) => {
@@ -339,86 +300,26 @@ export class IslandScene extends Phaser.Scene {
   }
 
   private setupLights(): void {
-    this.nightLights = this.add.container(0, 0).setDepth(5100)
-    // 方形像素光晕，暖窗保持窗棂；避免纯色方块盖住建筑。
-    const glow = (x: number, y: number, radius: number) => {
-      for (let r = radius; r > 4; r -= 5) this.nightLights.add(this.add.ellipse(x, y, r * 2, r, 0xffd98a, .045))
-    }
-    for (const [x, y] of LAMPS) {
-      glow(x, y - 27, 20)
-      this.nightLights.add(this.add.rectangle(x + .5, y - 30.5, 5, 7, 0xffd98a))
-    }
-    for (const win of COTTAGE_META.floorWindows) {
-      const wx = HOME.x + win.dx, wy = HOME.y + win.dy
-      glow(wx, wy + 2, 19)
-      this.nightLights.add(this.add.rectangle(wx, wy, win.w, win.h, 0xffd98a))
-      this.nightLights.add(this.add.rectangle(wx, wy, 2, win.h, 0x8a5a38))
-      this.nightLights.add(this.add.rectangle(wx, wy, win.w, 2, 0x8a5a38))
-    }
-    for (const pane of COTTAGE_META.doorPanes) {
-      const px = HOME.x + pane.dx, py = HOME.y + pane.dy
-      this.nightLights.add(this.add.rectangle(px, py, pane.w, pane.h, 0xffd98a, 0.85))
-    }
-    const sconceX = HOME.x + COTTAGE_META.porchLamp.dx
-    const sconceY = HOME.y + COTTAGE_META.porchLamp.dy
-    glow(sconceX, sconceY, 13)
-    this.nightLights.add(this.add.rectangle(sconceX, sconceY, 2, 3, 0xfff2c2))
-    // 夜晚一楼休息时，二楼阁楼全景窗也保留柔和微光；任一方在自习室则由 studyDormer 全天候明亮照亮
-    const aw = COTTAGE_META.atticWindow
-    const awX = HOME.x + aw.dx, awY = HOME.y + aw.dy
-    glow(awX, awY + 1, 20)
-    this.nightLights.add(this.add.rectangle(awX, awY, aw.w, aw.h, 0xffd98a, 0.55))
-    for (const mx of aw.mullionsX) this.nightLights.add(this.add.rectangle(awX + mx, awY, 1, aw.h, 0x6e4529))
-    this.nightLights.add(this.add.rectangle(awX, HOME.y + aw.transomY, aw.w, 1, 0x6e4529))
-    // 二楼星光阁楼全景书房窗 + 圆天窗暖灯（任意一方在书房或专注时全天候透出琥珀暖光与绿罩台灯微光）
-    this.studyDormer = this.add.container(0, 0).setDepth(5105).setVisible(this.studyRoofLit)
-    for (let r = 28; r > 6; r -= 5) {
-      this.studyDormer.add(this.add.ellipse(awX, awY + 2, r * 2.2, r * 1.15, 0xffd98a, 0.06))
-    }
-    this.studyDormer.add(this.add.rectangle(awX, awY, aw.w, aw.h, 0xffd98a))
-    this.studyDormer.add(this.add.rectangle(awX - 7, awY + 3, 5, 4, 0x73c9a2, 0.72))
-    this.studyDormer.add(this.add.rectangle(awX + 7, awY + 3, 5, 4, 0x73c9a2, 0.72))
-    for (const mx of aw.mullionsX) this.studyDormer.add(this.add.rectangle(awX + mx, awY, 1, aw.h, 0x6e4529))
-    this.studyDormer.add(this.add.rectangle(awX, HOME.y + aw.transomY, aw.w, 1, 0x6e4529))
-    const skX = HOME.x + COTTAGE_META.skylight.dx, skY = HOME.y + COTTAGE_META.skylight.dy
-    this.studyDormer.add(this.add.ellipse(skX, skY, 14, 14, 0xffd98a, 0.14))
-    this.studyDormer.add(this.add.ellipse(skX, skY, 6, 6, 0xffd98a))
-    this.studyDormer.add(this.add.rectangle(skX, skY, 1, 6, 0x6e4529))
-    this.studyDormer.add(this.add.rectangle(skX, skY, 6, 1, 0x6e4529))
-    const beamY = TOWER.y - 84
-    this.towerBeam = this.add.graphics({ x: TOWER.x, y: beamY })
-    this.nightLights.add(this.towerBeam)
-    for (let r = 32; r > 4; r -= 5) {
-      const e = this.add.ellipse(TOWER.x, beamY, r * 2, r, this.towerColor, .055)
-      this.towerGlowLayers.push(e)
-      this.nightLights.add(e)
-    }
-    this.towerGlass = this.add.rectangle(TOWER.x, beamY, 14, 15, this.towerColor)
-    this.nightLights.add(this.towerGlass)
-    this.nightLights.add(this.add.rectangle(TOWER.x, beamY, 2, 15, 0x454b57))
-    this.redrawTowerBeam(0)
+    this.lighting = new IslandLighting(this, this.towerColor)
   }
 
   private applyLighthouseColor(hex: string): void {
     const parsed = Number.parseInt(hex.replace('#', ''), 16)
     if (!Number.isFinite(parsed)) return
     this.towerColor = parsed
-    this.towerGlass?.setFillStyle(parsed)
     this.towerDayBeacon?.setFillStyle(parsed, .32)
-    this.towerGlowLayers.forEach(e => e.setFillStyle(parsed, .055))
+    this.lighting?.setTowerColor(parsed)
+    this.syncLighting(this.time.now, true)
   }
 
-  private redrawTowerBeam(angle: number): void {
-    if (!this.towerBeam) return
-    this.towerBeam.clear()
-    const spread = 0.24
-    const len = 110
-    const x1 = Math.cos(angle - spread) * len
-    const y1 = Math.sin(angle - spread) * len * 0.52
-    const x2 = Math.cos(angle + spread) * len
-    const y2 = Math.sin(angle + spread) * len * 0.52
-    this.towerBeam.fillStyle(this.towerColor, 0.11).fillTriangle(0, 0, x1, y1, x2, y2)
-    this.towerBeam.fillStyle(this.towerColor, 0.08).fillTriangle(0, 0, x1 * 0.55, y1 * 0.55, x2 * 0.55, y2 * 0.55)
+  private syncLighting(timeMs: number, force = false): void {
+    this.lighting?.update({
+      hour: this.currentHour,
+      timeMs,
+      towerColor: this.towerColor,
+      studyRoofLit: this.studyRoofLit,
+      reducedMotion: this.reducedMotion.matches,
+    }, force)
   }
 
   update(time: number, delta: number): void {
@@ -504,7 +405,6 @@ export class IslandScene extends Phaser.Scene {
           lf.img.setAlpha(0)
         }
       }
-      if (this.nightLights?.visible) this.redrawTowerBeam(Math.sin(time * 0.00055) * 0.95 + 0.35)
       const cx0 = HOME.x + COTTAGE_META.chimneyTop.dx
       const cy0 = HOME.y + COTTAGE_META.chimneyTop.dy
       for (const puff of this.chimneySmoke) {
@@ -518,6 +418,7 @@ export class IslandScene extends Phaser.Scene {
     } else {
       for (const puff of this.chimneySmoke) puff.img.setAlpha(0)
     }
+    this.syncLighting(time)
     this.updatePrompt()
     if (Phaser.Input.Keyboard.JustDown(this.keys.E) || Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) this.tryInteract()
     this.secondTimer += delta
@@ -577,8 +478,8 @@ export class IslandScene extends Phaser.Scene {
   }
   private updateDayNight(): void {
     const now = new Date(), h = now.getHours() + now.getMinutes() / 60, phase = phaseAtHour(h)
-    this.tintOverlay.fillColor = tintAtHour(PHASE_OVERRIDE ? ({ day: 12, dusk: 18, dawn: 6.5, night: 22 }[phase]) : h)
-    this.nightLights.setVisible(phase !== 'day')
+    this.currentHour = PHASE_OVERRIDE ? ({ day: 12, dusk: 18.2, dawn: 6.5, night: 22 }[phase]) : h
+    this.syncLighting(this.time.now, true)
     eventBus.emit('DAY_TICK', { time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, phase })
   }
 }
