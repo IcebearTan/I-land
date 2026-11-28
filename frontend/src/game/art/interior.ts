@@ -11,12 +11,16 @@ export function interiorNight(hour: number): number {
   return h < 5 || h >= 20 ? 1 : h < 8 ? 1 - (h - 5) / 3 : h < 17 ? 0 : (h - 17) / 3
 }
 
-/** 日夜家具已经带受光；只在同尺寸夜版上渐变，不能再整屋乘色。 */
+/** 室外窗景按昼夜渐变到星空夜景；室内主体保留暖木原色，由 InteriorLighting 双通道光影统一渲染暖光与阴影。 */
 export function paintInteriorBackdrop(scene: Phaser.Scene, hour: number): void {
   const night = interiorNight(hour)
   for (const child of scene.children.list) {
     const image = child as Phaser.GameObjects.Image
-    if (image.getData?.('home-night-layer')) image.setAlpha(night)
+    const mode = image.getData?.('home-night-layer') as string | boolean | undefined
+    if (!mode) continue
+    if (mode === 'window-view') image.setAlpha(night)
+    else if (mode === 'window-frame') image.setAlpha(night * 0.35)
+    else image.setAlpha(0)
   }
 }
 
@@ -137,15 +141,13 @@ function buildWallCalendar(scene: Phaser.Scene, key: string, night: boolean): vo
 export function createInteriorArt(scene: Phaser.Scene): void {
   paintInteriorTV(scene, 0, 0, true, false)
   buildWallCalendar(scene, 'home-calendar-day', false)
-  buildWallCalendar(scene, 'home-calendar-night', true)
   for (const [key, x, y, depth] of HOME_LAYERS) {
     scene.add.image(x, y, HOME_ATLAS, `${key}-day`).setOrigin(0).setDepth(depth)
-    scene.add.image(x, y, HOME_ATLAS, `${key}-night`).setOrigin(0).setDepth(depth + .01).setData('home-night-layer', true)
+    if (key === 'window-view' || key === 'window-frame') {
+      scene.add.image(x, y, HOME_ATLAS, `${key}-night`).setOrigin(0).setDepth(depth + .01).setData('home-night-layer', key)
+    }
   }
   scene.add.image(WALL_CALENDAR.x, WALL_CALENDAR.y, 'home-calendar-day').setOrigin(0).setDepth(3.5)
-  scene.add.image(WALL_CALENDAR.x, WALL_CALENDAR.y, 'home-calendar-night').setOrigin(0).setDepth(3.51).setData('home-night-layer', true)
   buildAtticLadder(scene, 'home-ladder-day', false)
-  buildAtticLadder(scene, 'home-ladder-night', true)
   scene.add.image(ATTIC_LADDER.x, ATTIC_LADDER.y, 'home-ladder-day').setOrigin(0).setDepth(3.5)
-  scene.add.image(ATTIC_LADDER.x, ATTIC_LADDER.y, 'home-ladder-night').setOrigin(0).setDepth(3.51).setData('home-night-layer', true)
 }

@@ -8,7 +8,8 @@ import { CHARACTER_ATLAS, CHARACTER_ORIGIN, HOME_ATLAS, actorFrame, pickFacing, 
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeSegmentClear, homeWalkable, type Point, type Rect } from '../../interior/navigation'
 import { eventBus, type GameEvents, type InteriorState, type IslandIdentity, type Phase, type SceneState } from '../EventBus'
-import { ATTIC_LADDER, createInteriorArt, HOME_LAYOUT, paintInteriorBackdrop, paintInteriorTV } from '../art/interior'
+import { ATTIC_LADDER, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV } from '../art/interior'
+import { InteriorLighting } from '../art/interiorLighting'
 
 const WALL_CALENDAR = { visual: { x: 200, y: 41, w: 26, h: 30 }, stand: { x: 213, y: 122 } } as const
 type Interaction = { point: Point; label: string; kind: 'fireplace' | 'tv' | 'sofa' | 'door' | 'calendar' | 'study'; seat?: 0 | 1 }
@@ -31,7 +32,7 @@ export class InteriorScene extends Phaser.Scene {
   private shadow!: Phaser.GameObjects.Ellipse
   private fire!: Phaser.GameObjects.Image
   private screen!: Phaser.GameObjects.Image
-  private fireGlow!: Phaser.GameObjects.Ellipse
+  private lighting!: InteriorLighting
   private destination!: Phaser.GameObjects.Graphics
   private prompt!: Phaser.GameObjects.Container
   private promptText!: Phaser.GameObjects.Text
@@ -96,7 +97,7 @@ export class InteriorScene extends Phaser.Scene {
     this.readClock()
     this.screen = this.add.image(HOME_LAYOUT.tvScreen.x, HOME_LAYOUT.tvScreen.y, 'home-tv').setOrigin(0).setDepth(117.5)
     this.fire = this.add.image(HOME_LAYOUT.fire.x, HOME_LAYOUT.fire.y, HOME_ATLAS, 'fire-0-day').setOrigin(0).setDepth(117.5)
-    this.fireGlow = this.add.ellipse(74, 123, 55, 20, 0xffd98a, .08).setDepth(1)
+    this.lighting = new InteriorLighting(this)
     this.player = this.add.sprite(HOME_LAYOUT.door.x, HOME_LAYOUT.door.y, CHARACTER_ATLAS, actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
     this.shadow = this.add.ellipse(this.player.x, this.player.y - 1, 12, 4, 0x4a3b55, .23).setDepth(1)
     this.destination = this.add.graphics().setDepth(2).setVisible(false)
@@ -199,6 +200,14 @@ export class InteriorScene extends Phaser.Scene {
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup); this.events.once(Phaser.Scenes.Events.DESTROY, cleanup)
     this.fitView(); this.drawTV(); this.drawPlayer(); this.updatePrompt(true); this.publish()
+    this.lighting.update({
+      night: interiorNight(this.hour),
+      elapsed: 0,
+      boosted: false,
+      tvOn: this.television,
+      tvChannel: this.channel,
+      reducedMotion: this.reducedMotion.matches,
+    }, true)
     if (!this.reducedMotion.matches) this.cameras.main.fadeIn(280)
     const lifetime = this.lifetime
     this.room = new HomeRoomClient({ account: this.identity.account ?? this.identity.character,
@@ -504,8 +513,15 @@ export class InteriorScene extends Phaser.Scene {
     this.cameras.main.centerOn(this.cameraCenter.x, this.cameraCenter.y)
     const boosted = !this.reducedMotion.matches && this.elapsed < this.fireBoostUntil
     const frame = this.reducedMotion.matches ? 0 : Math.floor(this.elapsed / (boosted ? 150 : 200)) % 4
-    this.fire.setTexture(HOME_ATLAS, `fire-${frame}-${this.phase === 'night' ? 'night' : 'day'}`)
-    this.fireGlow.setAlpha(this.reducedMotion.matches ? .08 : boosted ? .15 : .075 + Math.sin(this.elapsed / 1600) * .015)
+    this.fire.setTexture(HOME_ATLAS, `fire-${frame}-day`)
+    this.lighting.update({
+      night: interiorNight(this.hour),
+      elapsed: this.elapsed,
+      boosted,
+      tvOn: this.television,
+      tvChannel: this.channel,
+      reducedMotion: this.reducedMotion.matches,
+    })
     this.clockTimer += delta; this.tvTimer += delta
     if (this.clockTimer >= 1000) { this.clockTimer = 0; this.readClock(); this.publish() }
     if (this.tvTimer >= 160 && !this.tvTween) { this.tvTimer = 0; if (this.television) this.drawTV() }
