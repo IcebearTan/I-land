@@ -85,6 +85,7 @@ export type GameEvents = {
   STUDY_RECONNECT: Record<string, never>
   STUDY_AUDIO_MODE: { mode: StudyAudioMode }
   STUDY_SYNC_SNAPSHOT: StudySnapshot
+  STUDY_SPEECH_BUBBLE: { sender: 'bear' | 'her'; text: string; hasImage?: boolean; isMine?: boolean }
   STUDY_ROOF_STATUS: { lit: boolean; companionFocusing?: boolean; companionName?: string }
   SESSION_EXPIRED: Record<string, never>
   SEASIDE_CLOCK_REQUEST: { action: 'rate'; rate: SceneryRate } | { action: 'reset' }

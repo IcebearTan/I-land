@@ -1,28 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, uploadImage } from '../api/client'
 import { PixelIcon } from '../components/PixelIcon'
+import { eventBus } from '../game/EventBus'
+import { StudyChatMessageList } from './StudyChatMessageList'
 import type {
   StudyAccount,
   StudyAttachment,
   StudyMessageItem,
-  StudyNudgeEvent,
-  StudyNudgeKind,
   StudyPhase,
   StudySnapshot,
 } from './types'
-
-const NUDGES: Array<{ kind: StudyNudgeKind; label: string }> = [
-  { kind: 'tea', label: '递杯热茶' },
-  { kind: 'pat', label: '摸摸头' },
-  { kind: 'poke', label: '戳一下' },
-  { kind: 'flower', label: '送朵小花' },
-]
-
-function shortTime(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
 
 function mergeMessages(prev: StudyMessageItem[], incoming: StudyMessageItem[]): StudyMessageItem[] {
   const map = new Map<number, StudyMessageItem>()
@@ -35,17 +22,19 @@ export function StudyChatPanel({
   myAccount,
   myPhase,
   latestMessageId,
-  lastNudge,
   collapsed,
+  mobileHidden,
   onToggleCollapse,
+  onUnreadChange,
   onSyncSnapshot,
 }: {
   myAccount: StudyAccount
   myPhase: StudyPhase
   latestMessageId: number
-  lastNudge: StudyNudgeEvent | null
   collapsed: boolean
+  mobileHidden: boolean
   onToggleCollapse: () => void
+  onUnreadChange: (count: number) => void
   onSyncSnapshot: (snap: StudySnapshot) => void
 }) {
   const [messages, setMessages] = useState<StudyMessageItem[]>([])
@@ -56,21 +45,32 @@ export function StudyChatPanel({
   const [uploadPct, setUploadPct] = useState<number | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const [nudgeCooldown, setNudgeCooldown] = useState(0)
-  const [nudgeBanner, setNudgeBanner] = useState<string | null>(null)
+  const [unreadCount, setUnreadCount] = useState(0)
   const [unreadPreview, setUnreadPreview] = useState<string | null>(null)
   const [lightbox, setLightbox] = useState<StudyAttachment | null>(null)
 
   const listRef = useRef<HTMLDivElement | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const maxIdRef = useRef(0)
-  const seenNudgeRef = useRef<number | null>(null)
   const prevPhaseRef = useRef<StudyPhase>(myPhase)
+  const isHidden = collapsed || mobileHidden
 
   const scrollToBottom = () => {
     const el = listRef.current
     if (el) el.scrollTop = el.scrollHeight
   }
+
+  useEffect(() => {
+    onUnreadChange(unreadCount)
+  }, [unreadCount, onUnreadChange])
+
+  useEffect(() => {
+    if (!isHidden) {
+      setUnreadCount(0)
+      setUnreadPreview(null)
+      window.requestAnimationFrame(scrollToBottom)
+    }
+  }, [isHidden])
 
   useEffect(() => {
     api<{ messages: StudyMessageItem[]; has_more: boolean; latest_message_id: number }>('/api/study/messages?limit=40')
@@ -93,16 +93,27 @@ export function StudyChatPanel({
         const el = listRef.current
         const nearBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 96
         setMessages((prev) => mergeMessages(prev, res.messages))
+
         const last = res.messages[res.messages.length - 1]
-        if (last.sender !== myAccount && (collapsed || (myPhase === 'focusing' && !nearBottom))) {
-          setUnreadPreview(`${last.sender_display}：${last.body || '[发来一张截图]'}`)
+        eventBus.emit('STUDY_SPEECH_BUBBLE', {
+          sender: last.sender,
+          text: last.body,
+          hasImage: Boolean(last.attachment),
+          isMine: last.sender === myAccount,
+        })
+
+        const incomingFromPartner = res.messages.filter((m) => m.sender !== myAccount)
+        if (incomingFromPartner.length > 0 && (isHidden || (myPhase === 'focusing' && !nearBottom))) {
+          const latestPartner = incomingFromPartner[incomingFromPartner.length - 1]
+          setUnreadCount((c) => c + incomingFromPartner.length)
+          setUnreadPreview(`${latestPartner.sender_display}：${latestPartner.body || '[发来一张截图]'}`)
         }
-        if (nearBottom || last.sender === myAccount) {
+        if (!isHidden && (nearBottom || last.sender === myAccount)) {
           window.requestAnimationFrame(scrollToBottom)
         }
       })
       .catch(() => {})
-  }, [latestMessageId, myAccount, myPhase, collapsed])
+  }, [latestMessageId, myAccount, myPhase, isHidden])
 
   useEffect(() => {
     if (prevPhaseRef.current !== 'resting' && myPhase === 'resting') {
@@ -111,30 +122,6 @@ export function StudyChatPanel({
     }
     prevPhaseRef.current = myPhase
   }, [myPhase, collapsed, onToggleCollapse])
-
-  useEffect(() => {
-    if (!lastNudge) {
-      if (seenNudgeRef.current === null) seenNudgeRef.current = 0
-      return
-    }
-    if (seenNudgeRef.current !== null && lastNudge.seq > seenNudgeRef.current) {
-      const text =
-        lastNudge.from_account === myAccount
-          ? `已轻轻送出「${lastNudge.label}」`
-          : `${lastNudge.from_display}悄悄给你「${lastNudge.label}」`
-      setNudgeBanner(text)
-      const t = window.setTimeout(() => setNudgeBanner(null), 4200)
-      seenNudgeRef.current = lastNudge.seq
-      return () => window.clearTimeout(t)
-    }
-    seenNudgeRef.current = lastNudge.seq
-  }, [lastNudge, myAccount])
-
-  useEffect(() => {
-    if (nudgeCooldown <= 0) return
-    const id = window.setInterval(() => setNudgeCooldown((s) => Math.max(0, s - 1)), 1000)
-    return () => window.clearInterval(id)
-  }, [nudgeCooldown])
 
   async function handleLoadOlder() {
     if (!messages.length || loadingMore) return
@@ -185,6 +172,12 @@ export function StudyChatPanel({
       setMessages((prev) => mergeMessages(prev, [res.message]))
       setDraft('')
       setPendingAtt(null)
+      eventBus.emit('STUDY_SPEECH_BUBBLE', {
+        sender: res.message.sender,
+        text: res.message.body,
+        hasImage: Boolean(res.message.attachment),
+        isMine: true,
+      })
       if (res.snapshot) onSyncSnapshot(res.snapshot)
       window.requestAnimationFrame(scrollToBottom)
     } catch (err) {
@@ -203,124 +196,74 @@ export function StudyChatPanel({
     }
   }
 
-  async function handleNudge(kind: StudyNudgeKind) {
-    if (nudgeCooldown > 0) return
-    setError('')
-    try {
-      const res = await api<{ snapshot?: StudySnapshot }>('/api/study/nudge', {
-        method: 'POST',
-        body: JSON.stringify({ kind }),
-      })
-      setNudgeCooldown(15)
-      if (res.snapshot) onSyncSnapshot(res.snapshot)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '轻互动稍后再试')
-    }
-  }
-
   return (
-    <section className={`study-chat px-panel-compact${collapsed ? ' is-collapsed' : ''}`} aria-label="书房专属轻聊">
+    <section
+      className={`study-chat px-panel-compact${collapsed ? ' is-collapsed' : ''}${mobileHidden ? ' is-mobile-hidden' : ''}`}
+      aria-label="书房专属轻聊"
+    >
       <div className="study-chat-head">
         <div className="study-chat-title">
           <PixelIcon name="chat" size={16} />
           <span>书房轻聊</span>
-          {myPhase === 'focusing' && <span className="study-dnd-tag">专注柔光免打扰</span>}
-          {unreadPreview && <span className="study-unread-dot" aria-hidden="true" />}
+          {myPhase === 'focusing' && <span className="study-dnd-tag">柔光免打扰</span>}
+          {unreadCount > 0 && collapsed && <span className="study-unread-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
         </div>
         <button
           type="button"
           className="study-collapse-btn"
           onClick={() => {
+            setUnreadCount(0)
             setUnreadPreview(null)
             onToggleCollapse()
           }}
         >
-          {collapsed ? '展开聊天' : '收起'}
+          {collapsed ? '展开轻聊' : '收起'}
         </button>
       </div>
 
-      {nudgeBanner && <div className="study-nudge-toast" role="status">{nudgeBanner}</div>}
-      {unreadPreview && collapsed && (
+      {collapsed && (
         <button
           type="button"
-          className="study-unread-strip"
+          className={`study-collapsed-bar${unreadPreview ? ' has-unread' : ''}`}
           onClick={() => {
+            setUnreadCount(0)
             setUnreadPreview(null)
             onToggleCollapse()
           }}
         >
-          {unreadPreview}
+          {unreadPreview || '轻聊已收起 · 新消息仍会浮现在小人头顶'}
         </button>
       )}
 
       {!collapsed && (
         <>
-          <div className="study-nudge-bar" aria-label="桌边零打字轻互动">
-            {NUDGES.map((item) => (
-              <button
-                key={item.kind}
-                type="button"
-                className="study-nudge-btn"
-                disabled={nudgeCooldown > 0}
-                onClick={() => handleNudge(item.kind)}
-              >
-                {item.label}
-              </button>
-            ))}
-            {nudgeCooldown > 0 && <span className="study-nudge-cd">{nudgeCooldown}s</span>}
-          </div>
-
           <div
             ref={listRef}
             className="study-msg-list"
             onScroll={() => {
               const el = listRef.current
-              if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 40) setUnreadPreview(null)
+              if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
+                setUnreadCount(0)
+                setUnreadPreview(null)
+              }
             }}
           >
-            {hasMore && (
-              <button type="button" className="study-older-btn" disabled={loadingMore} onClick={handleLoadOlder}>
-                {loadingMore ? '翻阅中…' : '翻看更早的书房便签'}
-              </button>
-            )}
-            {messages.length === 0 ? (
-              <p className="study-chat-empty">不用切出去看微信啦，遇到难题截张图或留句话在这儿就好。</p>
-            ) : (
-              messages.map((m) => {
-                const mine = m.sender === myAccount
-                return (
-                  <article key={m.id} className={`study-msg${mine ? ' is-mine' : ' is-partner'}`}>
-                    <header className="study-msg-meta">
-                      <span>{m.sender_display}</span>
-                      <span>{shortTime(m.created_at)}</span>
-                      {mine && (
-                        <button type="button" className="study-msg-del" onClick={() => handleDeleteMessage(m.id)}>
-                          撤回
-                        </button>
-                      )}
-                    </header>
-                    {m.body && <p className="study-msg-body">{m.body}</p>}
-                    {m.attachment && (
-                      <button
-                        type="button"
-                        className="study-msg-img-btn"
-                        onClick={() => setLightbox(m.attachment)}
-                        aria-label="放大查看截图"
-                      >
-                        <img src={m.attachment.urls.thumb} alt={m.attachment.original_name || '题目截图'} loading="lazy" />
-                      </button>
-                    )}
-                  </article>
-                )
-              })
-            )}
+            <StudyChatMessageList
+              messages={messages}
+              myAccount={myAccount}
+              hasMore={hasMore}
+              loadingMore={loadingMore}
+              onLoadOlder={handleLoadOlder}
+              onDeleteMessage={handleDeleteMessage}
+              onOpenLightbox={setLightbox}
+            />
           </div>
 
           {pendingAtt && (
             <div className="study-att-preview">
               <img src={pendingAtt.urls.thumb} alt="待发送截图" />
-              <span>已附截图，可配文字发出</span>
-              <button type="button" className="study-msg-del" onClick={() => setPendingAtt(null)}>移除</button>
+              <span>已附截图，可配一句短聊发出</span>
+              <button type="button" className="study-att-remove" onClick={() => setPendingAtt(null)}>移除</button>
             </div>
           )}
           {uploadPct !== null && <div className="study-att-preview">正在上传截图 {uploadPct}%…</div>}
@@ -346,17 +289,17 @@ export function StudyChatPanel({
               disabled={uploadPct !== null}
               onClick={() => fileRef.current?.click()}
             >
-              <PixelIcon name="spark" size={18} />
+              <PixelIcon name="spark" size={16} />
             </button>
             <textarea
               className="px-input study-chat-input"
               rows={1}
               maxLength={1000}
               value={draft}
-              placeholder="说句话，或直接 Ctrl+V 粘贴截图…"
+              placeholder="发句轻聊，小人头顶会同步吐泡…"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 680) {
+                if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 820) {
                   e.preventDefault()
                   void handleSend()
                 }

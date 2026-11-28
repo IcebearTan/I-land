@@ -2,7 +2,6 @@ import Phaser from 'phaser'
 import { nightWeight } from '../../audio/types'
 import { CHARACTER_ATLAS, CHARACTER_ORIGIN } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
-import { makeTexture } from '../pixels'
 import { eventBus, type IslandIdentity, type LighthouseSignal, type Phase } from '../EventBus'
 import {
   createStudyArt,
@@ -19,13 +18,13 @@ import {
   StudyLighting,
   studyNightFactor,
 } from '../art/study'
+import { StudySpeechBubbles, type StudySpeechPayload } from '../art/studySpeechBubble'
 import { StudyRoomClient, type StudyRoomView } from '../../study/StudyRoomClient'
 import type {
   StudyAccount,
   StudyAudioMode,
   StudyMember,
   StudyNudgeEvent,
-  StudyNudgeKind,
   StudySnapshot,
   StudyTimer,
 } from '../../study/types'
@@ -42,42 +41,7 @@ const IDLE_TIMER = (account: StudyAccount): StudyTimer => ({
   version: 1,
 })
 
-function ensureNudgeTextures(scene: Phaser.Scene): void {
-  if (scene.textures.exists('study-nudge-pat')) return
-  makeTexture(scene, 'study-nudge-pat', [
-    '.rr.rr.',
-    'rrrrrrr',
-    'rrrrrrr',
-    '.rrrrr.',
-    '..rrr..',
-    '...r...',
-  ], { r: '#e8637c' })
-  makeTexture(scene, 'study-nudge-tea', [
-    '..w.w..',
-    '.w...w.',
-    'bbbbbb.',
-    'bccccbb',
-    'bccccb.',
-    '.bbbb..',
-  ], { w: '#fffaf0', b: '#8a5a38', c: '#ffd98a' })
-  makeTexture(scene, 'study-nudge-flower', [
-    '..rrr..',
-    '.rryrr.',
-    '..rrr..',
-    '...g...',
-    '..ggg..',
-    '...g...',
-  ], { r: '#ff9f8c', y: '#ffd98a', g: '#5a944a' })
-  makeTexture(scene, 'study-nudge-poke', [
-    '...y...',
-    '..yyy..',
-    'yyyyyyy',
-    '..yyy..',
-    '...y...',
-  ], { y: '#ffd98a' })
-}
-
-/** 二楼星光阁楼书房：固定 320×304 精致箱庭、双通道 WebGL 昼夜光影与双端智能构图。 */
+/** 二楼星光阁楼书房：固定 320×304 精致箱庭、双通道 WebGL 昼夜光影、人物吐云气泡与双端智能构图。 */
 export class StudyScene extends Phaser.Scene {
   private identity: IslandIdentity = { character: 'bear', display: '小熊' }
   private room?: StudyRoomClient
@@ -86,11 +50,11 @@ export class StudyScene extends Phaser.Scene {
   private timers: { bear: StudyTimer; her: StudyTimer } = { bear: IDLE_TIMER('bear'), her: IDLE_TIMER('her') }
   private latestMessageId = 0
   private lastNudge: StudyNudgeEvent | null = null
-  private seenNudgeSeq: number | null = null
   private serverOffsetMs = 0
   private audioMode: StudyAudioMode = 'whitenoise'
   private lighthouseHex = '#ffd98a'
   private lighting!: StudyLighting
+  private speechBubbles!: StudySpeechBubbles
   private actors = new Map<StudyAccount, Phaser.GameObjects.Image>()
   private goalTags = new Map<StudyAccount, Phaser.GameObjects.Text>()
   private compactView = false
@@ -113,7 +77,6 @@ export class StudyScene extends Phaser.Scene {
     this.timers = { bear: IDLE_TIMER('bear'), her: IDLE_TIMER('her') }
     this.latestMessageId = 0
     this.lastNudge = null
-    this.seenNudgeSeq = null
     this.serverOffsetMs = 0
     this.connection = { state: 'joining', pending: false }
     this.elapsed = 0
@@ -125,12 +88,14 @@ export class StudyScene extends Phaser.Scene {
     const lifetime = this.lifetime
     this.cameras.main.setBackgroundColor('#2a1b14')
     createStudyArt(this)
-    ensureNudgeTextures(this)
 
     this.add.image(0, 0, STUDY_ROOM_KEY).setOrigin(0).setDepth(0)
     this.add.image(0, 0, STUDY_DYNAMIC_KEY).setOrigin(0).setDepth(6)
     this.add.image(0, 0, STUDY_CHAIRS_KEY).setOrigin(0).setDepth(16)
     this.lighting = new StudyLighting(this)
+    this.speechBubbles = new StudySpeechBubbles(this, () => {
+      if (!this.disposed) this.dirty = true
+    })
 
     this.fitViewport()
     this.paintScene(true)
@@ -167,6 +132,11 @@ export class StudyScene extends Phaser.Scene {
     const onSyncSnap = (snapshot: StudySnapshot) => {
       if (!this.disposed && !this.travelling) this.applySnapshot(snapshot)
     }
+    const onSpeechBubble = (payload: StudySpeechPayload) => {
+      if (this.disposed || this.travelling) return
+      this.speechBubbles.show(payload)
+      this.bounceSpeaker(payload.sender)
+    }
     const onReconnect = () => {
       if (!this.disposed && !this.travelling) this.room?.retry()
     }
@@ -190,6 +160,7 @@ export class StudyScene extends Phaser.Scene {
     }
 
     eventBus.on('STUDY_SYNC_SNAPSHOT', onSyncSnap)
+    eventBus.on('STUDY_SPEECH_BUBBLE', onSpeechBubble)
     eventBus.on('STUDY_RECONNECT', onReconnect)
     eventBus.on('STUDY_REQUEST_STATE', onRequestState)
     eventBus.on('STUDY_AUDIO_MODE', onAudioMode)
@@ -203,9 +174,11 @@ export class StudyScene extends Phaser.Scene {
       this.disposed = true; this.lifetime++
       abort.abort()
       this.room?.dispose(); this.room = undefined
+      this.speechBubbles?.destroy()
       this.actors.forEach((img) => img.destroy()); this.actors.clear()
       this.goalTags.forEach((txt) => txt.destroy()); this.goalTags.clear()
       eventBus.off('STUDY_SYNC_SNAPSHOT', onSyncSnap)
+      eventBus.off('STUDY_SPEECH_BUBBLE', onSpeechBubble)
       eventBus.off('STUDY_RECONNECT', onReconnect)
       eventBus.off('STUDY_REQUEST_STATE', onRequestState)
       eventBus.off('STUDY_AUDIO_MODE', onAudioMode)
@@ -249,18 +222,20 @@ export class StudyScene extends Phaser.Scene {
         .centerOn(STUDY_LAYOUT.cx, 144)
       const textScale = screenTextScale(zoom)
       this.goalTags.forEach((tag) => tag.setScale(textScale))
+      this.speechBubbles.setZoom(zoom, this.reducedMotion.matches)
     } else {
       const viewW = Math.max(160, fullW)
-      const viewH = Math.max(116, Math.round(fullH * 0.32))
-      // Compact mobile framing centered on the 3-bay window, desk, lamps & seated couple
+      const viewH = Math.max(120, Math.round(fullH * 0.34))
+      // Compact mobile framing centered on the 3-bay window, desk, lamps & seated couple (with headroom for speech bubbles)
       const zoomFocus = Math.min(viewW / STUDY_MOBILE_FOCUS.w, viewH / STUDY_MOBILE_FOCUS.h)
       const zoom = Math.max(viewW / STUDY_W, zoomFocus)
       this.cameras.main
         .setViewport(0, 0, viewW, viewH)
         .setZoom(zoom)
-        .centerOn(STUDY_MOBILE_FOCUS.cx, 128)
+        .centerOn(STUDY_MOBILE_FOCUS.cx, 124)
       const textScale = screenTextScale(zoom)
       this.goalTags.forEach((tag) => tag.setScale(textScale))
+      this.speechBubbles.setZoom(zoom, this.reducedMotion.matches)
     }
 
     this.dirty = true
@@ -278,39 +253,25 @@ export class StudyScene extends Phaser.Scene {
     this.members = snapshot.members.map((m) => ({ ...m }))
     this.timers = { bear: { ...snapshot.timers.bear }, her: { ...snapshot.timers.her } }
     this.latestMessageId = Math.max(this.latestMessageId, snapshot.latest_message_id)
-    if (snapshot.last_nudge) {
-      if (this.seenNudgeSeq !== null && snapshot.last_nudge.seq > this.seenNudgeSeq) {
-        this.playNudgeFx(snapshot.last_nudge)
-      }
-      this.seenNudgeSeq = snapshot.last_nudge.seq
-      this.lastNudge = snapshot.last_nudge
-    } else if (this.seenNudgeSeq === null) {
-      this.seenNudgeSeq = 0
-    }
+    this.lastNudge = snapshot.last_nudge
     this.dirty = true
     this.paintScene()
     this.publish()
   }
 
-  private playNudgeFx(nudge: StudyNudgeEvent): void {
+  private bounceSpeaker(account: StudyAccount): void {
     if (this.reducedMotion.matches) return
-    const targetIdx = nudge.from_account === 'bear' ? 1 : 0
-    const x = STUDY_LAYOUT.seats[targetIdx]
-    const y = STUDY_LAYOUT.desk.y - 16
-    const keyMap: Record<StudyNudgeKind, string> = {
-      pat: 'study-nudge-pat',
-      tea: 'study-nudge-tea',
-      flower: 'study-nudge-flower',
-      poke: 'study-nudge-poke',
-    }
-    const icon = this.add.image(x, y, keyMap[nudge.kind] || 'study-nudge-pat').setDepth(40)
+    const actor = this.actors.get(account)
+    if (!actor || !actor.visible) return
+    this.tweens.killTweensOf(actor)
+    actor.setY(STUDY_LAYOUT.actorY)
     this.tweens.add({
-      targets: icon,
-      y: y - 16,
-      alpha: { from: 1, to: 0 },
-      duration: 1500,
-      ease: 'Sine.easeOut',
-      onComplete: () => icon.destroy(),
+      targets: actor,
+      y: STUDY_LAYOUT.actorY - 2,
+      duration: 110,
+      yoyo: true,
+      ease: 'Stepped',
+      easeParams: [2],
     })
   }
 
@@ -378,7 +339,7 @@ export class StudyScene extends Phaser.Scene {
       actor.setPosition(sx, STUDY_LAYOUT.actorY + bow).setTexture(CHARACTER_ATLAS, `${acc}-sit-up`).setVisible(true)
 
       const goal = this.timers[acc].goal_text.trim()
-      if ((phase === 'focusing' || phase === 'stopwatch') && goal && !this.compactView) {
+      if ((phase === 'focusing' || phase === 'stopwatch') && goal && !this.compactView && !this.speechBubbles.isShowing(acc)) {
         if (!tag) {
           tag = this.add.text(sx, STUDY_LAYOUT.desk.y - 22, '', {
             fontFamily: PIXEL_FONT_FAMILY,

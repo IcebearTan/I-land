@@ -65,6 +65,11 @@ export function StudyWorkspace({
   const [recentGoals, setRecentGoals] = useState<string[]>([])
   const [timerBusy, setTimerBusy] = useState(false)
   const [chatCollapsed, setChatCollapsed] = useState(false)
+  const [mobileTab, setMobileTab] = useState<'timer' | 'chat'>('timer')
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 820 : false,
+  )
+  const [unreadChatCount, setUnreadChatCount] = useState(0)
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   const [wakeLocked, setWakeLocked] = useState(false)
   const wakeRef = useRef<{ release: () => Promise<void> } | null>(null)
@@ -111,12 +116,15 @@ export function StudyWorkspace({
     prevPhaseRef.current = myPhase
   }, [myPhase, sceneState.audioMode, audio.settings.muted])
 
-  // 手机软键盘弹起智能避让（监听 visualViewport 高度收缩）
+  // 监听响应式视口与手机软键盘弹起智能避让
   useEffect(() => {
+    const syncViewport = () => setIsMobileViewport(window.innerWidth <= 820)
+    window.addEventListener('resize', syncViewport)
     const vv = window.visualViewport
-    if (!vv) return
+    if (!vv) return () => window.removeEventListener('resize', syncViewport)
     let baseline = Math.max(window.innerHeight, vv.height)
     const check = () => {
+      syncViewport()
       if (window.innerWidth > 820) {
         setKeyboardOpen(false)
         return
@@ -125,7 +133,10 @@ export function StudyWorkspace({
       setKeyboardOpen(baseline - vv.height > 125)
     }
     vv.addEventListener('resize', check)
-    return () => vv.removeEventListener('resize', check)
+    return () => {
+      window.removeEventListener('resize', syncViewport)
+      vv.removeEventListener('resize', check)
+    }
   }, [])
 
   // 退出书房时释放屏幕常亮锁
@@ -197,12 +208,16 @@ export function StudyWorkspace({
 
   const retryNeeded = ['taken-over', 'error'].includes(sceneState.connection.state)
   const canWakeLock = typeof navigator !== 'undefined' && 'wakeLock' in navigator
+  const desktopCollapsed = !isMobileViewport && chatCollapsed
+  const mobileShowChat = isMobileViewport && (mobileTab === 'chat' || keyboardOpen)
+  const mobileShowTimer = isMobileViewport && !mobileShowChat
 
   return (
     <div
       className={`study-shell px-font${keyboardOpen ? ' is-keyboard-open' : ''}`}
       data-study-state={sceneState.connection.state}
       data-my-phase={myPhase}
+      data-mobile-tab={mobileShowChat ? 'chat' : 'timer'}
     >
       <header className="study-topbar">
         <div className="study-nav-btns">
@@ -253,19 +268,7 @@ export function StudyWorkspace({
         </div>
       </header>
 
-      {keyboardOpen && (
-        <div className="study-kb-mini-bar px-panel-compact">
-          {([myAccount, partnerAcc] as const).map((acc) => (
-            <div key={acc} className="study-kb-mini-seat">
-              <CharacterPortrait character={acc} size={20} />
-              <span>{names[acc]}</span>
-              <StudyTimerReadout timer={sceneState.timers[acc]} serverOffsetMs={sceneState.serverOffsetMs} />
-            </div>
-          ))}
-        </div>
-      )}
-
-      <aside className="study-console">
+      <aside className={`study-console${desktopCollapsed ? ' is-chat-collapsed' : ''}`}>
         {retryNeeded && (
           <div className="study-reconnect-bar px-panel-dark">
             <span>{sceneState.connection.message || '连接暂时断开'}</span>
@@ -279,7 +282,51 @@ export function StudyWorkspace({
           </div>
         )}
 
-        {!keyboardOpen && (
+        {isMobileViewport && !keyboardOpen && (
+          <nav className="study-mobile-tabs" role="tablist" aria-label="书房视图切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === 'timer'}
+              className={`study-mobile-tab${mobileTab === 'timer' ? ' is-active' : ''}`}
+              onClick={() => setMobileTab('timer')}
+            >
+              <PixelIcon name="clock" size={16} />
+              <span>自习钟</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === 'chat'}
+              className={`study-mobile-tab${mobileTab === 'chat' ? ' is-active' : ''}`}
+              onClick={() => setMobileTab('chat')}
+            >
+              <PixelIcon name="chat" size={16} />
+              <span>书房轻聊</span>
+              {unreadChatCount > 0 && mobileTab !== 'chat' && (
+                <span className="study-unread-badge">{unreadChatCount > 9 ? '9+' : unreadChatCount}</span>
+              )}
+            </button>
+          </nav>
+        )}
+
+        {mobileShowChat && (
+          <div className="study-mobile-mini-timer">
+            {([myAccount, partnerAcc] as const).map((acc) => (
+              <div key={acc} className="study-mini-seat">
+                <CharacterPortrait character={acc} size={20} />
+                <span className="study-mini-name">{names[acc]}</span>
+                <StudyTimerReadout
+                  timer={sceneState.timers[acc]}
+                  serverOffsetMs={sceneState.serverOffsetMs}
+                  className="study-mini-clock"
+                />
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className={`study-pomo-wrap${mobileShowChat ? ' is-mobile-hidden' : ''}`}>
           <StudyPomodoroBar
             myAccount={myAccount}
             names={names}
@@ -292,15 +339,16 @@ export function StudyWorkspace({
             onCommand={handleTimerCommand}
             onTimerExpire={handleTimerExpire}
           />
-        )}
+        </div>
 
         <StudyChatPanel
           myAccount={myAccount}
           myPhase={myPhase}
           latestMessageId={sceneState.latestMessageId}
-          lastNudge={sceneState.lastNudge}
-          collapsed={chatCollapsed && !keyboardOpen}
+          collapsed={desktopCollapsed}
+          mobileHidden={mobileShowTimer}
           onToggleCollapse={() => setChatCollapsed((v) => !v)}
+          onUnreadChange={setUnreadChatCount}
           onSyncSnapshot={handleSyncSnapshot}
         />
       </aside>
