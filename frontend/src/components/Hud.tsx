@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { useIslandAudio } from '../audio/useIslandAudio'
 import { characterId } from '../characters'
@@ -40,11 +40,32 @@ function daysTogether(startDate: string): number {
   return Math.floor((today.getTime() - start.getTime()) / 86400000) + 1
 }
 
+/** Crisp 16x16 pixel menu glyph matching the carved-oak icon set (no rounded strokes). */
+function PixelMenuGlyph() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      className="px-icon"
+      shapeRendering="crispEdges"
+    >
+      <rect x="2" y="3" width="12" height="2" fill="#3b2117" />
+      <rect x="2" y="7" width="12" height="2" fill="#3b2117" />
+      <rect x="2" y="11" width="12" height="2" fill="#3b2117" />
+      <rect x="3" y="3" width="10" height="1" fill="#6e4529" />
+      <rect x="3" y="7" width="10" height="1" fill="#6e4529" />
+      <rect x="3" y="11" width="10" height="1" fill="#6e4529" />
+    </svg>
+  )
+}
+
 /**
  * Stardew-inspired unified HUD:
- * - Desktop: single carved wooden board (clock + phase + days + companion badge) + 4 inventory-style slots underneath.
- * - Mobile: single compact 44px top strip leaving the whole island unobstructed.
- * - Quiet scenes (interior / seaside): only compact sound/settings/depart slots on top-right.
+ * - Uncrushed carved wooden clock/day board + compact 2-slot quick bar (audio + vertical right drawer).
+ * - Secondary actions (study room, calendar, settings, depart) live neatly in the right-side dropdown
+ *   so the top bar stays spacious on mobile phones and scales cleanly as island features grow.
  */
 export function Hud({
   user,
@@ -63,8 +84,10 @@ export function Hud({
   const [presence, setPresence] = useState<Visit | null | undefined>(undefined)
   const [presenceError, setPresenceError] = useState(false)
   const [presenceOpen, setPresenceOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [showTip, setShowTip] = useState(true)
   const [tick, setTick] = useState<DayTick | null>(null)
+  const hudRef = useRef<HTMLDivElement | null>(null)
   const character = characterId(user.sprite, user.account)
   const companion = character === 'bear' ? 'her' : 'bear'
   const islanders = useIslanders()
@@ -72,13 +95,41 @@ export function Hud({
   useEffect(() => {
     api<Meta>('/api/meta').then(setMeta).catch(() => setMeta(null))
     const onTick = (t: DayTick) => setTick(t)
+    const onPanelOpened = () => {
+      setMenuOpen(false)
+      setPresenceOpen(false)
+    }
     eventBus.on('DAY_TICK', onTick)
+    eventBus.on('PANEL_OPENED', onPanelOpened)
     const tipTimer = window.setTimeout(() => setShowTip(false), 5500)
     return () => {
       eventBus.off('DAY_TICK', onTick)
+      eventBus.off('PANEL_OPENED', onPanelOpened)
       window.clearTimeout(tipTimer)
     }
   }, [])
+
+  useEffect(() => {
+    if (!menuOpen && !presenceOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (hudRef.current && !hudRef.current.contains(e.target as Node)) {
+        setMenuOpen(false)
+        setPresenceOpen(false)
+      }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        setPresenceOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen, presenceOpen])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -108,8 +159,13 @@ export function Hud({
     else audio.change({ muted: true }, true)
   }
 
+  function runMenuAction(action: () => void) {
+    setMenuOpen(false)
+    action()
+  }
+
   return (
-    <div className={`hud px-font${quiet ? ' hud-quiet' : ''}`}>
+    <div ref={hudRef} className={`hud px-font${quiet ? ' hud-quiet' : ''}`}>
       <div className="hud-cluster">
         {!quiet && (
           <button
@@ -117,7 +173,10 @@ export function Hud({
             className="hud-board px-panel-compact"
             aria-expanded={presenceOpen}
             title="查看对方足迹"
-            onClick={() => setPresenceOpen((v) => !v)}
+            onClick={() => {
+              setMenuOpen(false)
+              setPresenceOpen((v) => !v)
+            }}
           >
             <div className="hud-board-top">
               <PixelIcon name={phase as PixelIconName} size={20} />
@@ -138,29 +197,6 @@ export function Hud({
         )}
 
         <div className="hud-slots" role="toolbar" aria-label="小岛工具栏">
-          {!quiet && (
-            <button
-              type="button"
-              className="px-slot hud-slot-rel"
-              title={studyLit ? '星光阁楼书房（正在亮灯）' : '直达阁楼书房'}
-              aria-label="进入阁楼双人自习室"
-              onClick={() => eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'study' })}
-            >
-              <PixelIcon name="book" size={22} />
-              {studyLit && <span className="hud-study-dot" aria-hidden="true" />}
-            </button>
-          )}
-          {!quiet && (
-            <button
-              type="button"
-              className="px-slot"
-              title="记忆日历"
-              aria-label="打开记忆日历"
-              onClick={() => eventBus.emit('OPEN_CALENDAR', {})}
-            >
-              <PixelIcon name="calendar" size={22} />
-            </button>
-          )}
           <button
             type="button"
             className={`px-slot${muted ? ' is-active' : ''}`}
@@ -173,22 +209,68 @@ export function Hud({
           </button>
           <button
             type="button"
-            className="px-slot"
-            title="小岛设置"
-            aria-label="打开小岛设置"
-            onClick={() => eventBus.emit('OPEN_SETTINGS', {})}
+            className={`px-slot hud-slot-rel${menuOpen ? ' is-active' : ''}`}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            title={menuOpen ? '收起小岛菜单' : !quiet && studyLit ? '小岛菜单（阁楼正在亮灯）' : '展开小岛菜单'}
+            aria-label={menuOpen ? '收起小岛菜单' : '打开小岛菜单'}
+            onClick={() => {
+              setPresenceOpen(false)
+              setMenuOpen((v) => !v)
+            }}
           >
-            <PixelIcon name="settings" size={22} />
+            {menuOpen ? <PixelIcon name="close" size={18} /> : <PixelMenuGlyph />}
+            {!quiet && studyLit && !menuOpen && <span className="hud-study-dot" aria-hidden="true" />}
           </button>
-          <button
-            type="button"
-            className="px-slot"
-            title="暂别小岛"
-            aria-label="暂别小岛"
-            onClick={onDepart}
-          >
-            <PixelIcon name="boat" size={22} />
-          </button>
+
+          {menuOpen && (
+            <div className="hud-menu-pop px-panel-compact px-pop" role="menu" aria-label="小岛快捷菜单">
+              {!quiet && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="hud-menu-item"
+                  onClick={() =>
+                    runMenuAction(() => eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'study' }))
+                  }
+                >
+                  <PixelIcon name="book" size={18} />
+                  <span className="hud-menu-label">阁楼书房</span>
+                  {studyLit && <span className="hud-menu-badge">亮灯</span>}
+                </button>
+              )}
+              {!quiet && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="hud-menu-item"
+                  onClick={() => runMenuAction(() => eventBus.emit('OPEN_CALENDAR', {}))}
+                >
+                  <PixelIcon name="calendar" size={18} />
+                  <span className="hud-menu-label">记忆日历</span>
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                className="hud-menu-item"
+                onClick={() => runMenuAction(() => eventBus.emit('OPEN_SETTINGS', {}))}
+              >
+                <PixelIcon name="settings" size={18} />
+                <span className="hud-menu-label">小岛设置</span>
+              </button>
+              <div className="hud-menu-divider" aria-hidden="true" />
+              <button
+                type="button"
+                role="menuitem"
+                className="hud-menu-item"
+                onClick={() => runMenuAction(onDepart)}
+              >
+                <PixelIcon name="boat" size={18} />
+                <span className="hud-menu-label">暂别小岛</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

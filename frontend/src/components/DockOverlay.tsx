@@ -205,42 +205,46 @@ export function DockOverlay({
               </div>
             </div>
 
-            <div className="dock-actions">
+            <div className="dock-actions dock-actions-stack">
               <button type="button" className="px-btn px-btn-accent dock-main-btn" onClick={onEmbark}>
                 <PixelIcon name="boat" size={22} />
                 <span>乘船登岛</span>
               </button>
-              {onEmbarkStudy && (
-                <button
-                  type="button"
-                  className={`px-btn dock-study-btn${studySubCopy ? ' px-btn-accent' : ''}`}
-                  onClick={onEmbarkStudy}
-                >
-                  <PixelIcon name="book" size={20} />
-                  <span>{studySubCopy ? `去陪${islanders[companion]}自习` : '直达书房'}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className={`px-slot${muted ? ' is-active' : ''}`}
-                aria-pressed={muted}
-                title={muted ? '当前静音，点击开启声音' : '点击静音登岛'}
-                aria-label={muted ? '开启声音' : '静音登岛'}
-                onClick={onToggleMute}
-              >
-                <PixelIcon name={muted ? 'sound-off' : 'sound-on'} size={22} />
-              </button>
-              {embedded && (
-                <button
-                  type="button"
-                  className="px-slot"
-                  title="回到 Donut"
-                  aria-label="回到 Donut"
-                  onClick={onReturnPortal}
-                >
-                  <PixelIcon name="chat" size={22} />
-                </button>
-              )}
+              <div className="dock-actions-sub">
+                {onEmbarkStudy && (
+                  <button
+                    type="button"
+                    className={`px-btn dock-study-btn${studySubCopy ? ' px-btn-accent' : ''}`}
+                    onClick={onEmbarkStudy}
+                  >
+                    <PixelIcon name="book" size={20} />
+                    <span>{studySubCopy ? `去陪${islanders[companion]}自习` : '直达书房'}</span>
+                  </button>
+                )}
+                <div className="dock-actions-tools">
+                  <button
+                    type="button"
+                    className={`px-slot${muted ? ' is-active' : ''}`}
+                    aria-pressed={muted}
+                    title={muted ? '当前静音，点击开启声音' : '点击静音登岛'}
+                    aria-label={muted ? '开启声音' : '静音登岛'}
+                    onClick={onToggleMute}
+                  >
+                    <PixelIcon name={muted ? 'sound-off' : 'sound-on'} size={22} />
+                  </button>
+                  {embedded && (
+                    <button
+                      type="button"
+                      className="px-slot"
+                      title="回到 Donut"
+                      aria-label="回到 Donut"
+                      onClick={onReturnPortal}
+                    >
+                      <PixelIcon name="chat" size={22} />
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         ) : (
@@ -264,7 +268,7 @@ export function DockOverlay({
                 <span>再次上岛</span>
               </button>
               {embedded && (
-                <button type="button" className="px-btn" onClick={onReturnPortal}>
+                <button type="button" className="px-btn dock-farewell-back" onClick={onReturnPortal}>
                   <PixelIcon name="chat" size={20} />
                   <span>回到 Donut</span>
                 </button>

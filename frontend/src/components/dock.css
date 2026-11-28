@@ -252,7 +252,28 @@
 .dock-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.dock-actions-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.dock-actions-sub {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dock-actions-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .dock-sub.is-study-live {
@@ -260,20 +281,38 @@
 }
 
 .dock-study-btn {
+  flex: 1;
+  min-width: 0;
   font-size: 14px;
+  white-space: nowrap;
 }
 
 .dock-main-btn {
-  flex: 1;
+  flex: 1 1 160px;
+  min-height: 48px;
   font-size: 16px;
+  white-space: nowrap;
+}
+
+.dock-actions-stack .dock-main-btn {
+  flex: none;
+  width: 100%;
+}
+
+.dock-farewell-back {
+  flex: 1 1 132px;
+  white-space: nowrap;
 }
 
 @media (max-width: 480px) {
   .dock-center { gap: 12px; }
   .dock-card { padding: 2px 4px; gap: 12px; }
+  .dock-card.px-panel { border-width: 14px; }
   .dock-dialog-row { gap: 10px; }
   .dock-avatar { width: 58px; height: 58px; }
   .dock-heading { font-size: 16px; }
   .dock-farewell-text { font-size: 14px; }
-  .dock-actions { flex-wrap: wrap; }
+  .dock-actions-sub,
+  .dock-actions-tools { gap: 6px; }
+  .dock-study-btn { padding: 2px 6px; }
 }
