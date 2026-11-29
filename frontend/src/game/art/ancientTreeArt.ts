@@ -56,6 +56,42 @@ function buildTreeEcoSprites(scene: Phaser.Scene): void {
     }
     b.texture(scene, `tree-bird-${frame}`)
   }
+
+  // 树下时间胶囊极克制自然痕迹（松动新土 / 鹅卵石 / 三叶草 / 久未开启时盛开的小野花）
+  const soil = new PixelArt(9, 5)
+  soil.rect(2, 1, 5, 1, '#a97349')
+  soil.rect(1, 2, 7, 2, '#8a5a38')
+  soil.rect(3, 2, 3, 1, '#b88255')
+  soil.rect(0, 4, 9, 1, '#5d3820')
+  soil.rect(1, 3, 1, 1, '#639b4d')
+  soil.rect(7, 3, 1, 1, '#639b4d')
+  soil.texture(scene, 'capsule-trace-soil')
+
+  const pebble = new PixelArt(7, 5)
+  pebble.rect(2, 1, 3, 1, '#efe7d6')
+  pebble.rect(1, 2, 5, 2, '#d1c6b0')
+  pebble.rect(2, 2, 2, 1, '#f8f2e4')
+  pebble.rect(1, 4, 5, 1, '#7f7565')
+  pebble.rect(0, 3, 1, 1, '#5c9149')
+  pebble.texture(scene, 'capsule-trace-pebble')
+
+  const clover = new PixelArt(7, 6)
+  clover.rect(2, 0, 3, 2, '#89c462')
+  clover.rect(3, 0, 1, 1, '#b8e084')
+  clover.rect(0, 2, 3, 2, '#69a64f')
+  clover.rect(4, 2, 3, 2, '#69a64f')
+  clover.rect(2, 2, 3, 2, '#497e3e')
+  clover.rect(3, 4, 1, 2, '#3d6935')
+  clover.texture(scene, 'capsule-trace-clover')
+
+  const matureFlower = new PixelArt(6, 7)
+  matureFlower.rect(2, 0, 2, 1, '#ffe680')
+  matureFlower.rect(1, 1, 4, 2, '#f5c04f')
+  matureFlower.rect(2, 1, 2, 1, '#fff6cc')
+  matureFlower.rect(2, 3, 2, 1, '#639b4d')
+  matureFlower.rect(2, 4, 1, 3, '#4c7f3f')
+  matureFlower.rect(3, 5, 2, 1, '#75b257')
+  matureFlower.texture(scene, 'capsule-mature-flower')
 }
 
 export function buildAncientTreeArt(scene: Phaser.Scene): void {

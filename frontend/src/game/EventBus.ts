@@ -6,6 +6,7 @@ import type { RoomMember, RoomPose, RoomView } from '../seaside/types'
 import type { HomeMember, HomeView } from '../interior/room'
 import type { StudyAudioMode, StudySceneState, StudySnapshot } from '../study/types'
 import type { FlowerId, GardenState } from '../garden/types'
+import type { CapsuleFieldTrace } from '../capsules/types'
 
 export interface IslandIdentity { character: CharacterId; display: string; account?: 'bear' | 'her' }
 export type SceneId = 'login' | 'island' | 'seaside' | 'interior' | 'study' | 'garden'
@@ -39,7 +40,7 @@ export interface InteriorState {
  * 游戏层（Phaser）与 UI 层（React）之间唯一允许的通信通道。
  * 规则：Phaser 不知道 React 存在，React 不碰 canvas。
  */
-export type PanelName = 'mailbox' | 'calendar' | 'bottle' | 'settings' | 'lighthouse'
+export type PanelName = 'mailbox' | 'calendar' | 'bottle' | 'settings' | 'lighthouse' | 'capsule'
 
 export interface LighthouseSignal {
   preset: string
@@ -106,8 +107,14 @@ export type GameEvents = {
   MOVE_INPUT: { x: number; y: number }
   INTERACT: Record<string, never>
   INTERACT_SECONDARY: Record<string, never>
-  INTERACTION_CHANGED: { label: string | null; secondaryLabel?: string | null }
+  INTERACT_TERTIARY: Record<string, never>
+  INTERACTION_CHANGED: { label: string | null; secondaryLabel?: string | null; tertiaryLabel?: string | null }
   INTERACTION_REQUEST_STATE: Record<string, never>
+  CAPSULE_FIELD_UPDATED: { traces: CapsuleFieldTrace[] }
+  CAPSULE_REQUEST_FIELD: Record<string, never>
+  OPEN_CAPSULE_BURY: { treeId: string; treeName: string; isAncient?: boolean; hasMine?: boolean }
+  OPEN_CAPSULE_INSPECT: { treeId: string; treeName: string; viaDig?: boolean }
+  TREE_WHISPER: { text: string }
   OPEN_MAILBOX: { unread: number }
   MAILBOX_UNREAD_CHANGED: { count: number }
   OPEN_CALENDAR: Record<string, never>

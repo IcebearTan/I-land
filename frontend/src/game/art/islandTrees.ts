@@ -6,6 +6,7 @@ import {
   ANCIENT_TRUNK_KEY,
 } from './ancientTreeArt'
 import { eventBus } from '../EventBus'
+import type { CapsuleFieldTrace } from '../../capsules/types'
 
 export interface LiveTree {
   id: string
@@ -62,9 +63,18 @@ interface TreeFirefly {
   maxAge: number
 }
 
+interface RootTraceVisual {
+  marker: Phaser.GameObjects.Image
+  matureFlower: Phaser.GameObjects.Image | null
+  matureFirefly: Phaser.GameObjects.Rectangle | null
+  bx: number
+  by: number
+  phase: number
+}
+
 /**
  * 管理主岛百年古橡树（高精 16-bit 盘根古树 + 宽阔层次树荫与斑驳光斑）以及全部 18 棵普通树的
- * 摇树回弹动画、落叶/橡果/惊鸟/萤火虫彩蛋与靠树乘凉锚点。
+ * 摇树回弹动画、落叶/橡果/惊鸟/萤火虫彩蛋、靠树乘凉锚点与树根时间胶囊极简自然痕迹。
  */
 export class IslandTreesController {
   readonly trees: LiveTree[] = []
@@ -73,6 +83,8 @@ export class IslandTreesController {
   private acorns: DropAcorn[] = []
   private birds: StartledBird[] = []
   private fireflies: TreeFirefly[] = []
+  private rootTraces = new Map<string, CapsuleFieldTrace>()
+  private rootVisuals = new Map<string, RootTraceVisual>()
   private dappledSpots: Array<{ rect: Phaser.GameObjects.Ellipse; bx: number; by: number; phase: number }> = []
   private ecoSeq = 0
   private restLeafClock = 0
@@ -205,6 +217,110 @@ export class IslandTreesController {
       return { x: tree.x - 14, y: tree.y + 9 }
     }
     return { x: tree.x, y: tree.y + 8 }
+  }
+
+  private rootAnchorFor(tree: LiveTree): { x: number; y: number } {
+    if (tree.kind === 'ancient') {
+      return { x: tree.x + 17, y: tree.y + 11 }
+    }
+    return { x: tree.x + 7, y: tree.y + 4 }
+  }
+
+  getTrace(treeId: string): CapsuleFieldTrace | undefined {
+    return this.rootTraces.get(treeId)
+  }
+
+  syncCapsuleTraces(traces: CapsuleFieldTrace[]): void {
+    const nextMap = new Map<string, CapsuleFieldTrace>()
+    for (const t of traces) nextMap.set(t.tree_id, t)
+    this.rootTraces = nextMap
+
+    for (const [treeId, vis] of this.rootVisuals.entries()) {
+      if (!nextMap.has(treeId)) {
+        vis.marker.destroy()
+        vis.matureFlower?.destroy()
+        vis.matureFirefly?.destroy()
+        this.rootVisuals.delete(treeId)
+      }
+    }
+
+    for (const trace of traces) {
+      const tree = this.trees.find((item) => item.id === trace.tree_id)
+      if (!tree) continue
+      const pos = this.rootAnchorFor(tree)
+      const texKey = `capsule-trace-${trace.marker_style}`
+      const existing = this.rootVisuals.get(trace.tree_id)
+      if (existing) {
+        if (this.scene.textures.exists(texKey)) existing.marker.setTexture(texKey)
+        if (trace.mature_signal && !existing.matureFlower) {
+          existing.matureFlower = this.scene.add
+            .image(pos.x + 5, pos.y - 1, 'capsule-mature-flower')
+            .setOrigin(0.5, 1)
+            .setDepth(tree.y + 2.5)
+          existing.matureFirefly = this.scene.add
+            .rectangle(pos.x + 3, pos.y - 7, 2, 2, 0xffe699, 0)
+            .setDepth(5130)
+            .setBlendMode(Phaser.BlendModes.ADD)
+        } else if (!trace.mature_signal && existing.matureFlower) {
+          existing.matureFlower.destroy()
+          existing.matureFirefly?.destroy()
+          existing.matureFlower = null
+          existing.matureFirefly = null
+        }
+        continue
+      }
+
+      const marker = this.scene.add
+        .image(pos.x, pos.y, this.scene.textures.exists(texKey) ? texKey : 'capsule-trace-soil')
+        .setOrigin(0.5, 1)
+        .setDepth(tree.y + 2)
+      let matureFlower: Phaser.GameObjects.Image | null = null
+      let matureFirefly: Phaser.GameObjects.Rectangle | null = null
+      if (trace.mature_signal) {
+        matureFlower = this.scene.add
+          .image(pos.x + 5, pos.y - 1, 'capsule-mature-flower')
+          .setOrigin(0.5, 1)
+          .setDepth(tree.y + 2.5)
+        matureFirefly = this.scene.add
+          .rectangle(pos.x + 3, pos.y - 7, 2, 2, 0xffe699, 0)
+          .setDepth(5130)
+          .setBlendMode(Phaser.BlendModes.ADD)
+      }
+      this.rootVisuals.set(trace.tree_id, {
+        marker,
+        matureFlower,
+        matureFirefly,
+        bx: pos.x,
+        by: pos.y,
+        phase: tree.phase * 1.7,
+      })
+    }
+  }
+
+  emitRootGlint(tree: LiveTree, reducedMotion: boolean): void {
+    if (reducedMotion) return
+    const pos = this.rootAnchorFor(tree)
+    for (let i = 0; i < 6; i++) {
+      const rect = this.scene.add
+        .rectangle(
+          pos.x + (Math.random() - 0.5) * 10,
+          pos.y - 2 + (Math.random() - 0.5) * 4,
+          2,
+          2,
+          i % 2 === 0 ? 0xffeb9c : 0xfff8dc,
+          0.95,
+        )
+        .setDepth(5134)
+        .setBlendMode(Phaser.BlendModes.ADD)
+      this.fireflies.push({
+        rect,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -16 - Math.random() * 14,
+        phase: Math.random() * Math.PI * 2,
+        age: 0,
+        maxAge: 1100 + Math.random() * 450,
+      })
+    }
   }
 
   shake(tree: LiveTree, nowMs: number, hour: number, reducedMotion: boolean): boolean {
@@ -427,6 +543,20 @@ export class IslandTreesController {
       const twinkle = 0.55 + Math.sin(f.age * 0.014 + f.phase) * 0.45
       f.rect.setAlpha((p > 0.68 ? (1 - p) / 0.32 : 1) * twinkle)
     }
+
+    // 更新久未发现的树根微光萤火虫（仅夜间低掠树根）
+    const isNight = hour < 5.8 || hour >= 19.2
+    for (const vis of this.rootVisuals.values()) {
+      if (!vis.matureFirefly) continue
+      if (!isNight) {
+        vis.matureFirefly.setAlpha(0)
+        continue
+      }
+      const dx = reducedMotion ? 0 : Math.sin(time * 0.0018 + vis.phase) * 4
+      const dy = reducedMotion ? 0 : Math.cos(time * 0.0023 + vis.phase) * 2.5
+      const glow = 0.4 + (Math.sin(time * 0.004 + vis.phase) * 0.5 + 0.5) * 0.5
+      vis.matureFirefly.setPosition(Math.round(vis.bx + 2 + dx), Math.round(vis.by - 8 + dy)).setAlpha(glow)
+    }
   }
 
   destroy(): void {
@@ -434,6 +564,13 @@ export class IslandTreesController {
     for (const ac of this.acorns) ac.img.destroy()
     for (const b of this.birds) b.img.destroy()
     for (const f of this.fireflies) f.rect.destroy()
+    for (const vis of this.rootVisuals.values()) {
+      vis.marker.destroy()
+      vis.matureFlower?.destroy()
+      vis.matureFirefly?.destroy()
+    }
+    this.rootVisuals.clear()
+    this.rootTraces.clear()
     this.leaves = []
     this.acorns = []
     this.birds = []

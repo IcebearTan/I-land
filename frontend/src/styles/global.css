@@ -220,6 +220,24 @@ body {
   font-size: 14px;
   animation: px-bob 900ms steps(2) infinite;
 }
+.island-tree-whisper {
+  position: absolute;
+  left: 50%;
+  top: max(68px, calc(env(safe-area-inset-top) + 56px));
+  transform: translateX(-50%);
+  max-width: min(360px, 88vw);
+  padding: 8px 14px;
+  background: var(--ui-paper-raised);
+  border: 2px solid var(--ui-wood-dark);
+  box-shadow: var(--ui-shadow-control);
+  color: var(--ui-ink);
+  font-family: var(--px-font);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+}
 @media (pointer: coarse), (max-width: 680px) {
   .dpad-wrap { display: block; }
 }

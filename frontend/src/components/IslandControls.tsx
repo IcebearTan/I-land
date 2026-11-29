@@ -10,9 +10,12 @@ import { PixelIcon } from './PixelIcon'
 export function IslandControls() {
   const [label, setLabel] = useState<string | null>(null)
   const [secondaryLabel, setSecondaryLabel] = useState<string | null>(null)
+  const [tertiaryLabel, setTertiaryLabel] = useState<string | null>(null)
+  const [whisper, setWhisper] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
   const [stick, setStick] = useState({ x: 0, y: 0 })
   const pointer = useRef<number | null>(null)
+  const whisperTimer = useRef<number | null>(null)
 
   function stop() {
     pointer.current = null
@@ -24,15 +27,27 @@ export function IslandControls() {
     const onInteraction = ({
       label: next,
       secondaryLabel: nextSec,
+      tertiaryLabel: nextTer,
     }: {
       label: string | null
       secondaryLabel?: string | null
+      tertiaryLabel?: string | null
     }) => {
       setLabel(next)
       setSecondaryLabel(nextSec ?? null)
+      setTertiaryLabel(nextTer ?? null)
+    }
+    const onWhisper = ({ text }: { text: string }) => {
+      setWhisper(text)
+      if (whisperTimer.current !== null) window.clearTimeout(whisperTimer.current)
+      whisperTimer.current = window.setTimeout(() => {
+        setWhisper(null)
+        whisperTimer.current = null
+      }, 3600)
     }
     const onOpen = () => {
       setPanelOpen(true)
+      setWhisper(null)
       stop()
     }
     const onClose = () => setPanelOpen(false)
@@ -40,6 +55,7 @@ export function IslandControls() {
       if (document.hidden) stop()
     }
     eventBus.on('INTERACTION_CHANGED', onInteraction)
+    eventBus.on('TREE_WHISPER', onWhisper)
     eventBus.on('PANEL_OPENED', onOpen)
     eventBus.on('PANEL_CLOSED', onClose)
     eventBus.emit('INTERACTION_REQUEST_STATE', {})
@@ -47,8 +63,10 @@ export function IslandControls() {
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       eventBus.off('INTERACTION_CHANGED', onInteraction)
+      eventBus.off('TREE_WHISPER', onWhisper)
       eventBus.off('PANEL_OPENED', onOpen)
       eventBus.off('PANEL_CLOSED', onClose)
+      if (whisperTimer.current !== null) window.clearTimeout(whisperTimer.current)
       window.removeEventListener('blur', stop)
       document.removeEventListener('visibilitychange', onVisibility)
       eventBus.emit('MOVE_INPUT', { x: 0, y: 0 })
@@ -111,9 +129,27 @@ export function IslandControls() {
         </button>
       </div>
 
+      {whisper && (
+        <div className="island-tree-whisper px-pop" role="status" aria-live="polite">
+          <span>{whisper}</span>
+        </div>
+      )}
+
       {/* Only pops up when near an interactive object — never clutters the island */}
-      {(label || secondaryLabel) && (
+      {(label || secondaryLabel || tertiaryLabel) && (
         <div className="island-interact-stack">
+          {tertiaryLabel && (
+            <button
+              type="button"
+              className="island-interact-secondary px-btn px-btn-sm px-pop"
+              onClick={(e) => {
+                e.currentTarget.blur()
+                eventBus.emit('INTERACT_TERTIARY', {})
+              }}
+            >
+              <span>{tertiaryLabel}</span>
+            </button>
+          )}
           {secondaryLabel && (
             <button
               type="button"

@@ -4,6 +4,7 @@ import { api } from './api/client'
 import { eventBus, type IslandIdentity, type SceneState } from './game/EventBus'
 import type { StudyOverview } from './study/types'
 import { fetchGarden, type GardenState } from './garden/types'
+import { fetchCapsuleField, type CapsuleFieldTrace } from './capsules/types'
 import type { User } from './types'
 import { GameShell } from './components/GameShell'
 import { DockOverlay, type DockMode } from './components/DockOverlay'
@@ -33,6 +34,9 @@ const MailboxPanel = lazy(() =>
 )
 const LighthousePanel = lazy(() =>
   import('./components/panels/LighthousePanel').then((m) => ({ default: m.LighthousePanel })),
+)
+const CapsulePanel = lazy(() =>
+  import('./components/capsules/CapsulePanel').then((m) => ({ default: m.CapsulePanel })),
 )
 const ComingSoonPanel = lazy(() =>
   import('./components/panels/ComingSoonPanel').then((m) => ({ default: m.ComingSoonPanel })),
@@ -78,6 +82,7 @@ export default function App() {
   const unreadLettersRef = useRef(0)
   const studyRoofRef = useRef<{ lit: boolean; companionFocusing?: boolean; companionName?: string }>({ lit: false })
   const gardenRef = useRef<GardenState | null>(null)
+  const capsuleTracesRef = useRef<CapsuleFieldTrace[] | null>(null)
   const enteredUser = useRef<number | null>(null)
   const audio = useIslandAudio(user?.id ?? null)
 
@@ -115,6 +120,7 @@ export default function App() {
     const onScene = (value: SceneState) => setScene(value)
     const expired = () => {
       enteredUser.current = null
+      capsuleTracesRef.current = null
       setUser(null)
       setStage('embark')
       eventBus.emit('EXIT_TO_LOGIN', {})
@@ -172,6 +178,13 @@ export default function App() {
           eventBus.emit('GARDEN_STATE_UPDATED', gs)
         })
         .catch(() => {})
+    const syncCapsules = () =>
+      fetchCapsuleField()
+        .then((traces) => {
+          capsuleTracesRef.current = traces
+          eventBus.emit('CAPSULE_FIELD_UPDATED', { traces })
+        })
+        .catch(() => {})
     const onUnread = ({ count }: { count: number }) => {
       unreadLettersRef.current = count
     }
@@ -186,33 +199,47 @@ export default function App() {
       if (gardenRef.current) eventBus.emit('GARDEN_STATE_UPDATED', gardenRef.current)
       else void syncGarden()
     }
+    const onCapsuleRequest = () => {
+      if (capsuleTracesRef.current) {
+        eventBus.emit('CAPSULE_FIELD_UPDATED', { traces: capsuleTracesRef.current })
+      } else {
+        void syncCapsules()
+      }
+    }
     const onSceneReady = ({ scene: readyScene }: { scene: string }) => {
       if (readyScene === 'island') {
         eventBus.emit('MAILBOX_UNREAD_CHANGED', { count: unreadLettersRef.current })
         eventBus.emit('STUDY_ROOF_STATUS', studyRoofRef.current)
         if (gardenRef.current) eventBus.emit('GARDEN_STATE_UPDATED', gardenRef.current)
+        if (capsuleTracesRef.current) {
+          eventBus.emit('CAPSULE_FIELD_UPDATED', { traces: capsuleTracesRef.current })
+        }
       }
     }
     eventBus.on('MAILBOX_UNREAD_CHANGED', onUnread)
     eventBus.on('STUDY_ROOF_STATUS', onRoof)
     eventBus.on('GARDEN_STATE_UPDATED', onGardenUpdated)
     eventBus.on('GARDEN_REQUEST_STATE', onGardenRequest)
+    eventBus.on('CAPSULE_REQUEST_FIELD', onCapsuleRequest)
     eventBus.on('SCENE_READY', onSceneReady)
     beat()
     syncMailbox()
     syncStudy()
     syncGarden()
+    syncCapsules()
     const timer = window.setInterval(() => {
       beat()
       syncMailbox()
       syncStudy()
       syncGarden()
+      syncCapsules()
     }, 30_000)
     return () => {
       eventBus.off('MAILBOX_UNREAD_CHANGED', onUnread)
       eventBus.off('STUDY_ROOF_STATUS', onRoof)
       eventBus.off('GARDEN_STATE_UPDATED', onGardenUpdated)
       eventBus.off('GARDEN_REQUEST_STATE', onGardenRequest)
+      eventBus.off('CAPSULE_REQUEST_FIELD', onCapsuleRequest)
       eventBus.off('SCENE_READY', onSceneReady)
       window.clearInterval(timer)
     }
@@ -255,6 +282,7 @@ export default function App() {
 
   function handleDepart() {
     enteredUser.current = null
+    capsuleTracesRef.current = null
     setStage('farewell')
     eventBus.emit('EXIT_TO_LOGIN', {})
   }
@@ -362,6 +390,16 @@ export default function App() {
           )}
           <MailboxPanel user={user} />
           <LighthousePanel />
+          <CapsulePanel
+            onFieldRefresh={() => {
+              fetchCapsuleField()
+                .then((traces) => {
+                  capsuleTracesRef.current = traces
+                  eventBus.emit('CAPSULE_FIELD_UPDATED', { traces })
+                })
+                .catch(() => {})
+            }}
+          />
           <ComingSoonPanel />
           <CalendarFeature />
           <SettingsPanel
