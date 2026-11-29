@@ -23,6 +23,17 @@ function readableDate(key: string) { const [y, m, d] = dateParts(key); return `$
 function photoSnapshot(draft: MemoryDraft): string {
   return JSON.stringify(draft.photos.map(photo => [photo.key, photo.attachmentId]))
 }
+function safeRandomUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const b = crypto.getRandomValues(new Uint8Array(16))
+    b[6] = (b[6] & 0x0f) | 0x40
+    b[8] = (b[8] & 0x3f) | 0x80
+    const h = Array.from(b, n => n.toString(16).padStart(2, '0')).join('')
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+  }
+  return `mem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
 
 export function CalendarFeature() {
   const [open, setOpen] = useState(false)
@@ -208,7 +219,7 @@ export function CalendarFeature() {
       ? { id: memory.id, version: memory.version, clientId: '', date: memory.date, title: memory.title, description: memory.description,
           mood: memory.mood, weatherType: memory.weather.type || '', weatherNote: memory.weather.note, location: memory.location,
           photos: memory.attachments.map(id => ({ key: `server-${id}`, attachmentId: id, name: 'photo', previewUrl: fileUrl(id, 'thumb'), status: 'done' as const, progress: 1, error: '' })) }
-      : { id: null, version: 0, clientId: crypto.randomUUID(), date: selectedDay, title: '', description: '', mood: '', weatherType: '', weatherNote: '', location: '', photos: [] }
+      : { id: null, version: 0, clientId: safeRandomUuid(), date: selectedDay, title: '', description: '', mood: '', weatherType: '', weatherNote: '', location: '', photos: [] }
     releaseDrafts()
     setMemoryEditing(base)
     initialMemory.current = JSON.stringify({ ...base, photos: [] }) + '|' + photoSnapshot(base)
@@ -255,7 +266,7 @@ export function CalendarFeature() {
     if (files.length > room) setMemoryError(`一条记忆最多放 ${MAX_PHOTOS} 张照片，多出来的 ${files.length - room} 张没有加入。`)
     if (!accepted.length) return
     const additions = accepted.map(file => {
-      const key = crypto.randomUUID()
+      const key = safeRandomUuid()
       return { entry: { key, attachmentId: null, name: file.name, previewUrl: URL.createObjectURL(file), status: 'uploading' as const, progress: 0, error: '' }, file, key }
     })
     setMemoryEditing({ ...current, photos: [...current.photos, ...additions.map(item => item.entry)] })
