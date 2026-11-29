@@ -26,6 +26,12 @@ interface Petal {
   phase: number
 }
 
+interface SeaSparkle {
+  dot: Phaser.GameObjects.Rectangle
+  phase: number
+  speed: number
+}
+
 interface BurstParticle {
   dot: Phaser.GameObjects.Rectangle
   vx: number
@@ -35,8 +41,10 @@ interface BurstParticle {
   maxLife: number
 }
 
-/** 海风花圃 60FPS 纯 GPU 氛围动效（彩蝶、萤火虫、风吹花瓣与浇水/双人爱心粒子反馈）。 */
+/** 海风花圃 60FPS 纯 GPU 氛围动效（远海粼光、夜空星芒、彩蝶、萤火虫、风吹花瓣与照料粒子）。 */
 export class GardenAmbience {
+  private seaSparkles: SeaSparkle[] = []
+  private skyStars: SeaSparkle[] = []
   private butterflies: Butterfly[] = []
   private fireflies: Firefly[] = []
   private petals: Petal[] = []
@@ -45,6 +53,21 @@ export class GardenAmbience {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene
+    // 远海粼光带（y = 38..51，随昼夜自动变色与轻柔闪烁）
+    for (let i = 0; i < 12; i++) {
+      const sx = -40 + i * 36 + (i % 2) * 10
+      const sy = 38 + (i % 4) * 4
+      const w = 5 + (i % 3) * 3
+      const dot = scene.add.rectangle(sx, sy, w, 1, 0xfff8dc).setDepth(2).setAlpha(0.45)
+      this.seaSparkles.push({ dot, phase: i * 0.9, speed: 1.8 + (i % 3) * 0.5 })
+    }
+    // 夜晚天空呼吸星芒（位于远海上方的可见天幕）
+    for (const [idx, [sx, sy]] of [
+      [-18, -32], [44, -22], [116, -38], [184, -26], [232, -40], [312, -18],
+    ].entries()) {
+      const dot = scene.add.rectangle(sx, sy, 2, 2, 0xfff7dc).setDepth(2).setAlpha(0)
+      this.skyStars.push({ dot, phase: idx * 1.4, speed: 2.2 + (idx % 2) * 0.6 })
+    }
     const bColors = [0xffcf6e, 0x9bd6f7, 0xf7a1b8]
     for (let i = 0; i < 3; i++) {
       const bed = GARDEN_BEDS[i * 2]
@@ -141,6 +164,19 @@ export class GardenAmbience {
     const dayVis = Math.max(0, 1 - mood.night * 1.4)
     const nightVis = Math.max(mood.night, mood.dusk * 0.6)
 
+    const seaTint = mood.night > 0.45 ? 0xd2e8ff : mood.dusk > 0.25 ? 0xffe0aa : 0xfffdf2
+    for (const sp of this.seaSparkles) {
+      const wave = reducedMotion ? 0.42 : 0.16 + 0.52 * Math.max(0, Math.sin(elapsedSec * sp.speed + sp.phase))
+      sp.dot.setFillStyle(seaTint).setAlpha(wave)
+    }
+    for (const st of this.skyStars) {
+      const show = mood.night > 0.2
+      st.dot.setVisible(show)
+      if (!show) continue
+      const twinkle = reducedMotion ? 0.72 : 0.28 + 0.72 * Math.max(0, Math.sin(elapsedSec * st.speed + st.phase))
+      st.dot.setAlpha(mood.night * twinkle)
+    }
+
     for (const b of this.butterflies) {
       const show = dayVis > 0.08 && hasBloom
       b.img.setVisible(show)
@@ -192,6 +228,8 @@ export class GardenAmbience {
   }
 
   destroy(): void {
+    for (const sp of this.seaSparkles) sp.dot.destroy()
+    for (const st of this.skyStars) st.dot.destroy()
     for (const b of this.butterflies) { b.img.destroy(); b.wingL.destroy(); b.wingR.destroy() }
     for (const f of this.fireflies) f.dot.destroy()
     for (const p of this.petals) p.dot.destroy()
