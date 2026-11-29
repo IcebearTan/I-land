@@ -1,7 +1,8 @@
 import Phaser from 'phaser'
 import { COTTAGE_META } from './cottage'
-import { GARDEN_ARCH, HOME, LAMPS, landDistance, TOWER, WORLD } from './island'
+import { ANCIENT_TREE, GARDEN_ARCH, HOME, LAMPS, landDistance, TOWER, WORLD } from './island'
 import {
+  ANCIENT_TREE_NIGHT_LIGHTS,
   buildSeaBeamGlints,
   buildSeaStarReflections,
   NIGHT_MICRO_LAMPS,
@@ -44,6 +45,10 @@ const LAND_AMBIENT_STOPS: ReadonlyArray<{ h: number; rgb: readonly [number, numb
 const FIREFLY_ANCHORS: ReadonlyArray<readonly [number, number]> = [
   [148, 266], [176, 286], [194, 256], [162, 304],
   [214, 154], [254, 138], [312, 146], [358, 166],
+  [ANCIENT_TREE.x - 32, ANCIENT_TREE.y - 16],
+  [ANCIENT_TREE.x + 26, ANCIENT_TREE.y - 24],
+  [ANCIENT_TREE.x - 6, ANCIENT_TREE.y + 12],
+  [ANCIENT_TREE.x + 36, ANCIENT_TREE.y - 54],
   [364, 296], [392, 314], [418, 246], [234, 326],
 ]
 
@@ -201,6 +206,11 @@ export class IslandLighting {
     for (const bx of [GARDEN_ARCH.x - 10, GARDEN_ARCH.x, GARDEN_ARCH.x + 10]) {
       this.nightEmissives.add(scene.add.rectangle(bx, GARDEN_ARCH.y - 15, 3, 2, 0xffe69c))
       this.nightEmissives.add(scene.add.rectangle(bx, GARDEN_ARCH.y - 15, 1, 1, 0xfffaf0))
+    }
+    // 百年古树枝间微光星点（白天完全隐形，黄昏/夜晚亮起柔和暖金微光）
+    for (const [lx, ly, warm] of ANCIENT_TREE_NIGHT_LIGHTS) {
+      this.nightEmissives.add(scene.add.rectangle(lx, ly, 2, 2, warm ? 0xffe094 : 0xfff2c2))
+      this.nightEmissives.add(scene.add.rectangle(lx, ly, 1, 1, 0xfffdf2))
     }
     for (const win of COTTAGE_META.floorWindows) {
       const wx = HOME.x + win.dx, wy = HOME.y + win.dy
@@ -422,6 +432,9 @@ export class IslandLighting {
       addRadial(ctx, GARDEN_ARCH.x * S, (GARDEN_ARCH.y - 6) * S, 38, 22, `rgba(255, 216, 148, ${mA * 0.72})`, `rgba(214, 152, 92, ${mA * 0.30})`)
       addRadial(ctx, NIGHT_MICRO_LAMPS.gardenSouth.lightX * S, NIGHT_MICRO_LAMPS.gardenSouth.lightY * S, 38, 28, `rgba(255, 212, 142, ${mA * 0.88})`, `rgba(210, 148, 92, ${mA * 0.38})`)
       addRadial(ctx, NIGHT_MICRO_LAMPS.benchLantern.lightX * S, NIGHT_MICRO_LAMPS.benchLantern.lightY * S, 36, 25, `rgba(255, 210, 138, ${mA * 0.9})`, `rgba(214, 148, 88, ${mA * 0.4})`)
+      // 百年古橡树树荫与树冠柔暖光源：根畔灯罐照亮盘根树荫，枝下提灯与枝间微光轻拂树冠
+      addRadial(ctx, (ANCIENT_TREE.x + 10) * S, (ANCIENT_TREE.y - 2) * S, 58, 36, `rgba(255, 214, 142, ${0.76 * lamp})`, `rgba(218, 154, 90, ${0.34 * lamp})`)
+      addRadial(ctx, (ANCIENT_TREE.x - 6) * S, (ANCIENT_TREE.y - 46) * S, 64, 44, `rgba(255, 218, 148, ${0.62 * lamp})`, `rgba(210, 152, 96, ${0.24 * lamp})`)
       addRadial(ctx, HOME.x * S, (HOME.y - 6) * S, 58, 38, `rgba(255, 210, 136, ${0.86 * lamp})`, `rgba(224, 150, 86, ${0.41 * lamp})`)
       addRadial(ctx, HOME.x * S, (HOME.y - 62) * S, 36, 26, `rgba(255, 214, 142, ${0.46 * lamp})`, `rgba(212, 148, 88, ${0.2 * lamp})`)
       const [tr, tg, tb] = unpackRgb(state.towerColor)
@@ -463,6 +476,10 @@ export class IslandLighting {
       for (const bx of [GARDEN_ARCH.x - 10, GARDEN_ARCH.x, GARDEN_ARCH.x + 10]) {
         addRadial(ctx, bx * S, (GARDEN_ARCH.y - 15) * S, 8, 7, `rgba(255, 218, 134, ${0.22 * lamp})`, `rgba(255, 168, 82, ${0.08 * lamp})`)
       }
+      for (const [lx, ly] of ANCIENT_TREE_NIGHT_LIGHTS) {
+        addRadial(ctx, lx * S, ly * S, 9, 8, `rgba(255, 222, 142, ${0.18 * lamp})`, `rgba(255, 174, 88, ${0.06 * lamp})`)
+      }
+      addRadial(ctx, ANCIENT_TREE.x * S, (ANCIENT_TREE.y - 30) * S, 34, 24, `rgba(255, 210, 132, ${0.14 * lamp})`, `rgba(255, 166, 86, ${0.05 * lamp})`)
       for (const win of COTTAGE_META.floorWindows) {
         addRadial(ctx, (HOME.x + win.dx) * S, (HOME.y + win.dy + 2) * S, 16, 12, `rgba(255, 206, 118, ${0.24 * lamp})`, `rgba(255, 156, 72, ${0.08 * lamp})`)
       }

@@ -83,21 +83,16 @@ export class IslandTreesController {
     scene.add.ellipse(ANCIENT_TREE.x + 1, ANCIENT_TREE.y - 2, 98, 28, 0x1b3a25, 0.2).setDepth(1.12)
     scene.add.ellipse(ANCIENT_TREE.x, ANCIENT_TREE.y - 2, 68, 17, 0x16301f, 0.16).setDepth(1.18)
 
-    // 树荫草地上的自然细节点缀（几片落叶与树根旁零星野雏菊）
+    // 树荫草地上的自然细节点缀（几片落叶轻落于树荫中）
     const groundLeaves: ReadonlyArray<readonly [number, number, number]> = [
-      [-34, 6, 0.2], [-22, 13, -0.35], [27, 10, 0.5], [38, 4, -0.25], [8, 15, 0.15],
+      [-34, 6, 0.2], [-22, 13, -0.35], [22, 11, 0.5], [38, 4, -0.25], [8, 15, 0.15],
     ]
     for (const [dx, dy, rot] of groundLeaves) {
       scene.add
         .image(ANCIENT_TREE.x + dx, ANCIENT_TREE.y + dy, 'tree-leaf-oak-v1')
         .setRotation(rot)
-        .setAlpha(0.75)
+        .setAlpha(0.72)
         .setDepth(1.24)
-    }
-    for (const [fx, fy, col] of [
-      [-30, 11, 0xfdf6e9], [-28, 12, 0xffd98a], [31, 12, 0xfdf6e9], [18, 14, 0xffe49e],
-    ] as const) {
-      scene.add.rectangle(ANCIENT_TREE.x + fx, ANCIENT_TREE.y + fy, 2, 2, col, 0.85).setDepth(1.26)
     }
 
     const spots: ReadonlyArray<readonly [number, number, number]> = [

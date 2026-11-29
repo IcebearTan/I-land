@@ -1,6 +1,6 @@
 import type Phaser from 'phaser'
 import { hash2 } from '../art'
-import { DOCK, HOME, ISLAND_GARDEN_PLOTS, PixelArt, TOWER } from './island'
+import { ANCIENT_TREE, DOCK, HOME, ISLAND_GARDEN_PLOTS, PixelArt, TOWER } from './island'
 import { drawCompanionPebble, drawMossWisp, drawOrganicStone } from './stonework'
 
 function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
@@ -310,12 +310,57 @@ function paintDockAndHeadland(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-/** 合成四大主岛精致功能区地面细节到当前地形画布。 */
+/** 5. 北坡百年古橡树荫小径、根畔苔石与野花过渡带（自然融入全岛星露谷手工石径画风）。 */
+function paintAncientOakGlade(ctx: CanvasRenderingContext2D): void {
+  const ax = ANCIENT_TREE.x
+  const ay = ANCIENT_TREE.y
+
+  // 从东侧长椅草坪蜿蜒通往古树树荫的 5 块天然鹅卵步石
+  for (const [sx, sy, shape, pal, flip] of [
+    [388, 229, 7, 1, false],
+    [382, 220, 6, 0, true],
+    [376, 211, 8, 2, false],
+    [372, 202, 7, 1, true],
+    [369, 194, 6, 0, false],
+  ] as const) {
+    drawOrganicStone(ctx, sx, sy, shape, pal, sx * 3 + sy, 'grass', flip)
+  }
+  // 树根右侧放玻璃灯罐的小苔石底座（与夜间灯罐精准对齐）
+  drawOrganicStone(ctx, ax + 31, ay + 9, 7, 2, 163, 'grass', false)
+  drawCompanionPebble(ctx, ax + 24, ay + 13, false, 1, 'grass')
+  drawCompanionPebble(ctx, ax - 28, ay + 12, true, 0, 'grass')
+  drawCompanionPebble(ctx, 384, 216, false, 2, 'grass')
+
+  // 树根外缘柔化苔草与零星小雏菊，让盘根自然长进草坡里
+  for (const [mx, my, bloom] of [
+    [ax - 39, ay + 2, false],
+    [ax - 30, ay + 10, true],
+    [ax - 18, ay + 16, false],
+    [ax + 12, ay + 15, true],
+    [ax + 37, ay + 4, false],
+    [374, 216, false],
+  ] as const) {
+    drawMossWisp(ctx, mx, my, bloom)
+  }
+  for (const [fx, fy, col] of [
+    [ax - 44, ay + 7, '#fff6dc'],
+    [ax - 34, ay + 16, '#ffe18c'],
+    [ax - 22, ay + 20, '#f4b0bd'],
+    [ax + 24, ay + 18, '#fff6dc'],
+    [ax + 42, ay + 10, '#ffe18c'],
+    [394, 222, '#fff6dc'],
+  ] as const) {
+    drawMicroBlossom(ctx, fx, fy, col)
+  }
+}
+
+/** 合成主岛精致功能区地面细节到当前地形画布。 */
 export function paintIslandZones(ctx: CanvasRenderingContext2D): void {
   paintCottageCourtyard(ctx)
   paintGardenZone(ctx)
   paintPicnicCorner(ctx)
   paintDockAndHeadland(ctx)
+  paintAncientOakGlade(ctx)
 }
 
 /**

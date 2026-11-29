@@ -1,6 +1,6 @@
 import type Phaser from 'phaser'
 import { hash2 } from '../art'
-import { landDistance, PixelArt, WORLD } from './island'
+import { ANCIENT_TREE, landDistance, PixelArt, WORLD } from './island'
 
 export const NIGHT_MICRO_LAMPS = {
   dockPost: { x: 336, y: 429, lightX: 336, lightY: 424 },
@@ -8,7 +8,21 @@ export const NIGHT_MICRO_LAMPS = {
   gardenNorth: { x: 131, y: 245, lightX: 131, lightY: 241 },
   gardenSouth: { x: 201, y: 308, lightX: 201, lightY: 304 },
   benchLantern: { x: 421, y: 240, lightX: 421, lightY: 234 },
+  ancientRootJar: { x: ANCIENT_TREE.x + 31, y: ANCIENT_TREE.y + 8, lightX: ANCIENT_TREE.x + 31, lightY: ANCIENT_TREE.y + 4 },
+  ancientBoughLamp: { x: ANCIENT_TREE.x - 25, y: ANCIENT_TREE.y - 36, lightX: ANCIENT_TREE.x - 25, lightY: ANCIENT_TREE.y - 39 },
 } as const
+
+/** 百年古树枝叶间极克制的微光小灯点（仅黄昏/夜间柔和亮起，白天保持纯自然树冠）。 */
+export const ANCIENT_TREE_NIGHT_LIGHTS: ReadonlyArray<readonly [number, number, boolean]> = [
+  [ANCIENT_TREE.x - 42, ANCIENT_TREE.y - 52, false],
+  [ANCIENT_TREE.x - 28, ANCIENT_TREE.y - 72, true],
+  [ANCIENT_TREE.x - 10, ANCIENT_TREE.y - 58, false],
+  [ANCIENT_TREE.x + 8, ANCIENT_TREE.y - 78, true],
+  [ANCIENT_TREE.x + 26, ANCIENT_TREE.y - 62, false],
+  [ANCIENT_TREE.x + 41, ANCIENT_TREE.y - 48, true],
+  [ANCIENT_TREE.x + 16, ANCIENT_TREE.y - 44, false],
+  [ANCIENT_TREE.x - 14, ANCIENT_TREE.y - 84, false],
+]
 
 export interface SeaGlintSpec {
   x: number
@@ -87,6 +101,17 @@ export function placeIslandNightProps(scene: Phaser.Scene): void {
     p.texture(scene, 'micro-lantern-post')
   }
 
+  if (!scene.textures.exists('micro-lantern-hanging')) {
+    const p = new PixelArt(5, 9)
+    p.rect(2, 0, 1, 2, '#523221')
+    p.rect(1, 2, 3, 1, '#6e4529')
+    p.rect(0, 3, 5, 5, '#523221')
+    p.rect(1, 4, 3, 3, '#ffd98a')
+    p.rect(2, 4, 1, 2, '#fffaf0')
+    p.rect(1, 8, 3, 1, '#6e4529')
+    p.texture(scene, 'micro-lantern-hanging')
+  }
+
   scene.add.image(NIGHT_MICRO_LAMPS.dockPost.x, NIGHT_MICRO_LAMPS.dockPost.y, 'micro-lantern-dock')
     .setOrigin(0.5, 1).setDepth(NIGHT_MICRO_LAMPS.dockPost.y + 1)
   scene.add.image(NIGHT_MICRO_LAMPS.picnicCandle.x, NIGHT_MICRO_LAMPS.picnicCandle.y, 'micro-lantern-jar')
@@ -97,4 +122,8 @@ export function placeIslandNightProps(scene: Phaser.Scene): void {
     .setOrigin(0.5, 1).setDepth(NIGHT_MICRO_LAMPS.gardenSouth.y + 1)
   scene.add.image(NIGHT_MICRO_LAMPS.benchLantern.x, NIGHT_MICRO_LAMPS.benchLantern.y, 'micro-lantern-post')
     .setOrigin(0.5, 1).setDepth(NIGHT_MICRO_LAMPS.benchLantern.y)
+  scene.add.image(NIGHT_MICRO_LAMPS.ancientRootJar.x, NIGHT_MICRO_LAMPS.ancientRootJar.y, 'micro-lantern-jar')
+    .setOrigin(0.5, 1).setDepth(NIGHT_MICRO_LAMPS.ancientRootJar.y + 1)
+  scene.add.image(NIGHT_MICRO_LAMPS.ancientBoughLamp.x, NIGHT_MICRO_LAMPS.ancientBoughLamp.y, 'micro-lantern-hanging')
+    .setOrigin(0.5, 1).setDepth(ANCIENT_TREE.y + 23)
 }
