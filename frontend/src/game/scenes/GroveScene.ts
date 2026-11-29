@@ -30,8 +30,18 @@ interface ActorVisual {
   member: RoomMember
   image: Phaser.GameObjects.Image
   arriving: boolean
+  stepping: 'none' | 'to-seat' | 'to-stand'
+  walkFacing: Facing
+  baseX: number
+  baseY: number
+  baseRot: number
   generation: number
   tween?: Phaser.Tweens.Tween
+}
+
+function facingDelta(dx: number, dy: number, fallback: Facing): Facing {
+  if (Math.hypot(dx, dy) < 1) return fallback
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
 }
 
 const WALK_SPEED = 74
@@ -86,6 +96,7 @@ export class GroveScene extends Phaser.Scene {
   private panelOpen = false
   private travelling = false
   private disposed = false
+  private resumingConnection = false
   private lifetime = 0
   private width = 0
   private height = 0
@@ -117,7 +128,7 @@ export class GroveScene extends Phaser.Scene {
     this.identity = { ...identity }
     this.members = []; this.actors = new Map(); this.snapshot = undefined
     this.connection = { state: 'joining', pending: false }
-    this.panelOpen = false; this.travelling = false; this.disposed = false
+    this.panelOpen = false; this.travelling = false; this.disposed = false; this.resumingConnection = false
     this.elapsed = 0; this.paintTimer = 0; this.stateTimer = 0; this.notice = undefined
     this.effects = undefined; this.pressedKeys.clear(); this.moveInput = { x: 0, y: 0 }
     this.roamPos = null; this.roamed = false; this.roamFacing = 'down'; this.walkClock = 0
@@ -139,7 +150,10 @@ export class GroveScene extends Phaser.Scene {
         if (lifetime !== this.lifetime || this.disposed || this.travelling) return
         this.connection = view
         if (view.state === 'connected' && view.snapshot && view.snapshot !== this.snapshot) return
-        if (view.state !== 'connected') { this.clearActors(); this.resetRoamState() }
+        if (view.state !== 'connected') {
+          if (view.state === 'away' || view.state === 'reconnecting') this.resumingConnection = true
+          this.clearActors(); this.resetRoamState()
+        }
         this.publish(); this.updateNearbyPrompt(true)
       },
       onSnapshot: (snap) => { if (lifetime === this.lifetime) this.receive(snap) },
@@ -148,6 +162,10 @@ export class GroveScene extends Phaser.Scene {
     const onAction = ({ action }: GameEvents['GROVE_ACTION']) => {
       if (!this.canAct() || this.pose() === 'arriving') return
       this.cancelPath(); this.afterStand = undefined; this.standRequested = false
+      if (action === 'sit' && this.pose() === 'standing') {
+        this.walkToSeatAndSit('seated')
+        return
+      }
       const pose = action === 'stand' ? 'standing' : action === 'lean' ? 'leaning' : 'seated'
       void this.room?.setPose(pose)
     }
@@ -312,6 +330,25 @@ export class GroveScene extends Phaser.Scene {
     this.goTo(hit.point, () => this.executeInteraction(hit))
   }
 
+  private walkToSeatAndSit(targetPose: 'seated' | 'leaning' = 'seated'): void {
+    const actor = this.selfActor()
+    if (!actor) return
+    const layout = groveLayout(this.width, this.height)
+    const stand = nearestGroveStand(this.width, this.height, this.currentSelfPos(actor), [
+      { x: layout.seats[actor.member.seat], y: layout.standingY },
+      { x: layout.center, y: layout.standingY },
+    ])
+    const from = this.currentSelfPos(actor)
+    if (Math.hypot(stand.x - from.x, stand.y - from.y) <= 10) {
+      this.cancelPath()
+      void this.room?.setPose(targetPose)
+      return
+    }
+    this.goTo(stand, () => {
+      if (this.canAct() && this.pose() === 'standing') void this.room?.setPose(targetPose)
+    })
+  }
+
   private tryInteract(): void {
     if (!this.canAct() || this.pose() === 'arriving') return
     if (this.pose() !== 'standing') { void this.room?.setPose('standing'); return }
@@ -355,6 +392,8 @@ export class GroveScene extends Phaser.Scene {
   private receive(snapshot: GroveSnapshot): void {
     if (this.disposed || this.travelling) return
     const prevMembers = this.members
+    const resuming = this.resumingConnection
+    this.resumingConnection = false
     this.snapshot = snapshot; this.members = snapshot.members.map((m) => ({ ...m }))
     const present = new Set(this.members.map((m) => m.account))
     for (const [acc, actor] of this.actors) if (!present.has(acc)) { this.stopActor(actor); actor.image.destroy(); this.actors.delete(acc) }
@@ -364,11 +403,13 @@ export class GroveScene extends Phaser.Scene {
       let actor = this.actors.get(member.account)
       const isSelf = member.account === this.account()
       const oldPose = actor?.member.pose, oldSeat = actor?.member.seat
-      const compChanged = prevMembers.find((o) => o.account !== member.account)?.pose !== this.members.find((o) => o.account !== member.account)?.pose
+      const comp = this.members.find((o) => o.account !== member.account)
+      const compChanged = prevMembers.find((o) => o.account !== member.account)?.pose !== comp?.pose
       if (!actor) {
-        const spawn = groveActorPosition(this.width, this.height, member.seat, member.pose)
+        const spawn = groveActorPosition(this.width, this.height, member.seat, member.pose, comp?.pose)
         actor = {
-          member, arriving: false, generation: 0,
+          member, arriving: false, stepping: 'none', walkFacing: 'down',
+          baseX: spawn.x, baseY: spawn.y, baseRot: 0, generation: 0,
           image: this.add.image(spawn.x, spawn.y, CHARACTER_ATLAS, actorFrame(member.sprite, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(14 + member.seat),
         }
         this.actors.set(member.account, actor)
@@ -384,7 +425,13 @@ export class GroveScene extends Phaser.Scene {
         if (this.afterStand) { triggerAfterStand = this.afterStand; this.afterStand = undefined }
       }
       if (oldPose !== member.pose || oldSeat !== member.seat || (member.pose === 'leaning' && compChanged)) {
-        this.stopActor(actor); actor.arriving = false; this.place(actor, oldPose !== undefined)
+        if (oldPose === 'standing' && member.pose !== 'standing' && !resuming && !this.reducedMotion.matches) {
+          this.arriveToSeat(actor)
+        } else if (oldPose && oldPose !== 'standing' && member.pose === 'standing' && !resuming && !triggerAfterStand && !this.reducedMotion.matches) {
+          this.stepOffSeat(actor)
+        } else {
+          this.stopActor(actor); actor.arriving = false; this.place(actor, !resuming && oldPose !== undefined)
+        }
       } else if (!actor.arriving && !actor.tween?.isPlaying()) {
         if (!(isSelf && member.pose === 'standing' && this.roamed)) this.place(actor)
       }
@@ -393,7 +440,12 @@ export class GroveScene extends Phaser.Scene {
     this.publish(); this.updateNearbyPrompt(true)
   }
 
-  private stopActor(actor: ActorVisual): void { actor.generation++; actor.tween?.stop(); actor.tween = undefined }
+  private stopActor(actor: ActorVisual): void {
+    actor.generation++
+    actor.stepping = 'none'
+    actor.tween?.stop()
+    actor.tween = undefined
+  }
   private stopAnimations(): void { this.actors.forEach((a) => this.stopActor(a)) }
   private clearActors(): void { this.stopAnimations(); this.actors.forEach((a) => a.image.destroy()); this.actors.clear(); this.members = [] }
 
@@ -410,27 +462,164 @@ export class GroveScene extends Phaser.Scene {
       actor.arriving = false
       if (actor.member.account === this.account() && actor.member.pose === 'standing' && this.roamed && this.roamPos) {
         const clamped = nearestGroveStand(this.width, this.height, this.roamPos, [this.roamPos, groveActorPosition(this.width, this.height, actor.member.seat, 'standing')])
-        this.roamPos = clamped; actor.image.setPosition(clamped.x, clamped.y)
+        this.roamPos = clamped; actor.baseX = clamped.x; actor.baseY = clamped.y; actor.image.setPosition(clamped.x, clamped.y)
       } else this.place(actor)
     })
     this.paint(true); this.backdrop.setCrop(0, 0, this.width, this.height); this.publish(); this.updateNearbyPrompt(true)
+  }
+
+  private settledFrame(actor: ActorVisual): string {
+    const { sprite, pose, seat } = actor.member
+    if (pose === 'standing') return actorFrame(sprite, 'down')
+    if (pose === 'leaning') return `${sprite}-sit-${seat === 0 ? 'right' : 'left'}`
+    return `${sprite}-sit-down`
+  }
+
+  private settledRotation(actor: ActorVisual): number {
+    if (actor.member.pose !== 'leaning') return 0
+    const comp = this.members.find((m) => m.account !== actor.member.account)
+    const angle = comp?.pose === 'leaning' ? 0.095 : 0.08
+    return actor.member.seat === 0 ? angle : -angle
+  }
+
+  /** 从站立走上蒲草凉垫，再轻轻转身落座回弹（绝不直接切换坐姿空中滑行）。 */
+  private arriveToSeat(actor: ActorVisual): void {
+    this.stopActor(actor)
+    const comp = this.members.find((m) => m.account !== actor.member.account)
+    const target = groveActorPosition(this.width, this.height, actor.member.seat, actor.member.pose, comp?.pose)
+    const dx = target.x - actor.image.x
+    const dy = target.y - actor.image.y
+    const dist = Math.hypot(dx, dy)
+    const walkMs = Math.max(220, Math.min(520, Math.round((dist / WALK_SPEED) * 1000)))
+    const gen = actor.generation
+    actor.arriving = true
+    actor.stepping = 'to-seat'
+    actor.walkFacing = facingDelta(dx, dy, 'up')
+    actor.baseX = target.x; actor.baseY = target.y; actor.baseRot = this.settledRotation(actor)
+    actor.image.setRotation(0).setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, actor.walkFacing, true, this.elapsed))
+    actor.tween = this.tweens.add({
+      targets: actor.image,
+      x: target.x,
+      y: target.y,
+      duration: walkMs,
+      ease: 'Sine.easeInOut',
+      onComplete: () => {
+        if (gen !== actor.generation || this.disposed || this.travelling) return
+        actor.stepping = 'none'
+        const frame = this.settledFrame(actor)
+        const rot = this.settledRotation(actor)
+        actor.baseX = target.x; actor.baseY = target.y; actor.baseRot = rot
+        actor.image
+          .setPosition(target.x, target.y - 2)
+          .setRotation(rot)
+          .setTexture(CHARACTER_ATLAS, frame)
+          .setDepth(14 + Math.round(target.y / 12))
+        this.effects?.burstSitPuff(target.x, target.y)
+        actor.tween = this.tweens.add({
+          targets: actor.image,
+          y: target.y,
+          duration: 180,
+          ease: 'Sine.easeOut',
+          onComplete: () => {
+            if (gen !== actor.generation || this.disposed || this.travelling) return
+            actor.tween = undefined
+            actor.arriving = false
+            this.publish()
+            this.updateNearbyPrompt(true)
+          },
+        })
+      },
+    })
+  }
+
+  /** 从凉垫起身并迈步走下到站立点。 */
+  private stepOffSeat(actor: ActorVisual): void {
+    this.stopActor(actor)
+    const target = groveActorPosition(this.width, this.height, actor.member.seat, 'standing')
+    const gen = actor.generation
+    actor.arriving = false
+    actor.stepping = 'to-stand'
+    actor.walkFacing = 'down'
+    actor.baseX = target.x; actor.baseY = target.y; actor.baseRot = 0
+    if (actor.member.account === this.account()) { this.roamPos = { ...target }; this.roamFacing = 'down' }
+    actor.image.setRotation(0).setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, 'down', true, this.elapsed))
+    actor.tween = this.tweens.add({
+      targets: actor.image,
+      x: target.x,
+      y: target.y,
+      duration: 240,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        if (gen !== actor.generation || this.disposed || this.travelling) return
+        actor.stepping = 'none'
+        actor.tween = undefined
+        actor.image.setPosition(target.x, target.y).setRotation(0).setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, 'down'))
+        actor.image.setDepth(14 + Math.round(target.y / 12))
+        this.updateNearbyPrompt(true)
+      },
+    })
   }
 
   private place(actor: ActorVisual, animate = false): void {
     const comp = this.members.find((m) => m.account !== actor.member.account)
     const { x, y } = groveActorPosition(this.width, this.height, actor.member.seat, actor.member.pose, comp?.pose)
     if (actor.member.account === this.account() && actor.member.pose === 'standing') { this.roamPos = { x, y }; this.roamFacing = 'down' }
-    const frame = actor.member.pose === 'standing' ? actorFrame(actor.member.sprite, 'down') : `${actor.member.sprite}-sit-down`
-    const rot = actor.member.pose === 'leaning' ? (actor.member.seat === 0 ? 0.08 : -0.08) : 0
+    const frame = this.settledFrame(actor)
+    const rot = this.settledRotation(actor)
+    actor.baseX = x; actor.baseY = y; actor.baseRot = rot
     if (animate && !this.reducedMotion.matches) {
       const gen = actor.generation
       actor.image.setTexture(CHARACTER_ATLAS, frame)
       actor.tween = this.tweens.add({
-        targets: actor.image, x, y, rotation: rot, duration: 360, ease: 'Sine.easeInOut',
+        targets: actor.image, x, y, rotation: rot, duration: 340, ease: 'Sine.easeInOut',
         onComplete: () => { if (gen === actor.generation) actor.tween = undefined },
       })
     } else actor.image.setPosition(x, y).setRotation(rot).setTexture(CHARACTER_ATLAS, frame)
     actor.image.setDepth(14 + Math.round(y / 12))
+  }
+
+  /** 古树坐下/并肩轻靠活态微动画：错拍轻呼吸、树荫微风轻晃、偶发相视望向身旁伴侣。 */
+  private updateSeatedAnimations(): void {
+    if (this.reducedMotion.matches) return
+    const seatedAccounts = this.members.filter((m) => m.pose !== 'standing')
+    const bothSeated = seatedAccounts.length >= 2
+    for (const actor of this.actors.values()) {
+      if (actor.stepping !== 'none') {
+        actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, actor.walkFacing, true, this.elapsed))
+        continue
+      }
+      if (actor.arriving || actor.tween?.isPlaying() || actor.member.pose === 'standing') continue
+      const { sprite, pose, seat } = actor.member
+      const phase = seat * 1.85
+      if (pose === 'leaning') {
+        // 并肩依偎：同步慢节拍舒缓呼吸与轻柔贴靠
+        const breath = Math.sin(this.elapsed * 0.0022) * 0.55
+        const sway = Math.sin(this.elapsed * 0.0017) * 0.016
+        actor.image
+          .setPosition(actor.baseX, actor.baseY + breath)
+          .setRotation(actor.baseRot + sway)
+          .setTexture(CHARACTER_ATLAS, `${sprite}-sit-${seat === 0 ? 'right' : 'left'}`)
+      } else {
+        // 树荫静坐：错拍轻呼吸 + 偶发温柔侧头望向身旁伴侣（单人时悠闲左右张望树荫风景）
+        const breath = Math.sin(this.elapsed * 0.002 + phase) * 0.45
+        const breezeSway = Math.sin(this.elapsed * 0.0014 + phase) * 0.015
+        const cycleMs = 6800
+        const t = (this.elapsed + seat * 2900) % cycleMs
+        let frame = `${sprite}-sit-down`
+        if (t > 4400 && t < 6100) {
+          if (bothSeated) {
+            frame = `${sprite}-sit-${seat === 0 ? 'right' : 'left'}`
+          } else {
+            const lookCycle = Math.floor(this.elapsed / cycleMs) % 2
+            frame = `${sprite}-sit-${lookCycle === 0 ? 'left' : 'right'}`
+          }
+        }
+        actor.image
+          .setPosition(actor.baseX, actor.baseY + breath)
+          .setRotation(breezeSway)
+          .setTexture(CHARACTER_ATLAS, frame)
+      }
+    }
   }
 
   private stepRoaming(dt: number): void {
@@ -492,13 +681,26 @@ export class GroveScene extends Phaser.Scene {
     this.prompt.setPosition(Math.max(42, Math.min(this.width - 42, next.promptX)), Math.max(36, next.promptY + bob)).setVisible(true)
   }
 
+  private effectsPayload(hour: number, force = false) {
+    const seatedCount = this.members.filter((m) => m.pose !== 'standing').length
+    const leaningCount = this.members.filter((m) => m.pose === 'leaning').length
+    return {
+      width: this.width,
+      height: this.height,
+      hour,
+      elapsed: this.reducedMotion.matches ? 0 : this.elapsed,
+      seatedCount,
+      leaningCount,
+      leaning: leaningCount > 0,
+      reducedMotion: this.reducedMotion.matches,
+      force,
+    }
+  }
+
   private paint(forceEffects = false): void {
     const { hour } = readGroveClock()
     paintGrove(this, this.width, this.height, hour)
-    this.effects?.update({
-      width: this.width, height: this.height, hour, elapsed: this.reducedMotion.matches ? 0 : this.elapsed,
-      leaning: this.members.some((m) => m.pose === 'leaning'), reducedMotion: this.reducedMotion.matches, force: forceEffects,
-    })
+    this.effects?.update(this.effectsPayload(hour, forceEffects))
   }
 
   private publish(): void {
@@ -521,15 +723,13 @@ export class GroveScene extends Phaser.Scene {
     const clampedMs = Math.min(delta, 100)
     this.elapsed += clampedMs
     this.stepRoaming(clampedMs / 1000)
+    this.updateSeatedAnimations()
     this.updateNearbyPrompt()
     this.paintTimer += delta; this.stateTimer += delta
     if (this.paintTimer > (this.reducedMotion.matches ? 3000 : 800)) { this.paintTimer = 0; this.paint() }
     else {
       const { hour } = readGroveClock()
-      this.effects?.update({
-        width: this.width, height: this.height, hour, elapsed: this.reducedMotion.matches ? 0 : this.elapsed,
-        leaning: this.members.some((m) => m.pose === 'leaning'), reducedMotion: this.reducedMotion.matches,
-      })
+      this.effects?.update(this.effectsPayload(hour))
     }
     if (this.stateTimer > 1000) { this.stateTimer = 0; this.publish() }
   }

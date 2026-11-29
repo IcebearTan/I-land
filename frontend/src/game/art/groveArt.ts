@@ -13,6 +13,8 @@ export interface GroveEffectsUpdate {
   height: number
   hour: number
   elapsed: number
+  seatedCount: number
+  leaningCount: number
   leaning: boolean
   reducedMotion: boolean
   force?: boolean
@@ -21,6 +23,7 @@ export interface GroveEffectsUpdate {
 export interface GroveEffectsController {
   update: (params: GroveEffectsUpdate) => void
   burstLeaves: (originX: number, originY: number) => void
+  burstSitPuff: (originX: number, originY: number) => void
   destroy: () => void
 }
 
@@ -241,23 +244,44 @@ export function paintGrove(scene: Phaser.Scene, width: number, height: number, h
     p.rect(center + dx - 3, rootY + dy - 1, Math.max(3, rx - 2), 1, mossHi)
   }
 
-  // 7. 树根前双人手工编织蒲草凉垫与软坐垫
+  // 7. 树根前双人手工编织蒲草凉垫、靠树软抱枕与小茶盘
   const matOut = tone('#6b472a', '#644026', '#2b222a')
   const matBase = tone('#d6b984', '#c9a16d', '#5d5558')
   const matStripe = tone('#b8915c', '#ab7e4e', '#46424a')
   const cushion = tone('#f4e4c2', '#e4c79a', '#78737a')
-  p.rect(center - 26, seatY - 6, 52, 14, matOut)
-  p.rect(center - 25, seatY - 5, 50, 12, matBase)
-  for (let x = center - 22; x <= center + 22; x += 6) p.rect(x, seatY - 5, 2, 12, matStripe)
-  // 凉垫左右小穗边
-  for (let y = seatY - 4; y <= seatY + 5; y += 3) {
-    p.rect(center - 28, y, 2, 1, matBase)
-    p.rect(center + 26, y, 2, 1, matBase)
+  const pillowL = tone('#e8c796', '#d8ae7b', '#6d6269')
+  const pillowR = tone('#d4ddb3', '#c2be8e', '#58696c')
+  const pillowHi = tone('#fbf0d6', '#ebd4ae', '#8e8a92')
+  // 靠在古树根前的两个松软像素抱枕（让坐下看起来是倚着树根纳凉，而非原地打坐）
+  for (const [px, fill] of [[center - 14, pillowL], [center + 14, pillowR]] as const) {
+    p.rect(px - 6, seatY - 12, 12, 7, matOut)
+    p.rect(px - 5, seatY - 11, 10, 5, fill)
+    p.rect(px - 4, seatY - 10, 8, 2, pillowHi)
   }
-  p.rect(center - 20, seatY - 4, 14, 9, matOut)
-  p.rect(center - 19, seatY - 3, 12, 7, cushion)
-  p.rect(center + 6, seatY - 4, 14, 9, matOut)
-  p.rect(center + 7, seatY - 3, 12, 7, cushion)
+  p.rect(center - 28, seatY - 6, 56, 15, matOut)
+  p.rect(center - 27, seatY - 5, 54, 13, matBase)
+  for (let x = center - 24; x <= center + 24; x += 6) p.rect(x, seatY - 5, 2, 13, matStripe)
+  // 凉垫左右小穗边
+  for (let y = seatY - 4; y <= seatY + 6; y += 3) {
+    p.rect(center - 30, y, 2, 1, matBase)
+    p.rect(center + 28, y, 2, 1, matBase)
+  }
+  p.rect(center - 21, seatY - 4, 15, 9, matOut)
+  p.rect(center - 20, seatY - 3, 13, 7, cushion)
+  p.rect(center + 6, seatY - 4, 15, 9, matOut)
+  p.rect(center + 7, seatY - 3, 13, 7, cushion)
+  // 凉垫前缘精致双人原木小茶盘与两只小青瓷茶盏
+  const trayWood = tone('#8c5a37', '#7f4d30', '#443235')
+  const trayHi = tone('#b47c4f', '#a66b43', '#5c4648')
+  const cupBody = tone('#e8f0df', '#dec8a8', '#839199')
+  const cupTea = tone('#7ea964', '#8e9e56', '#4a6b5c')
+  p.rect(center - 9, seatY + 4, 18, 6, matOut)
+  p.rect(center - 8, seatY + 5, 16, 4, trayWood)
+  p.rect(center - 7, seatY + 5, 14, 1, trayHi)
+  p.rect(center - 6, seatY + 3, 4, 3, cupBody)
+  p.rect(center - 5, seatY + 3, 2, 1, cupTea)
+  p.rect(center + 2, seatY + 3, 4, 3, cupBody)
+  p.rect(center + 3, seatY + 3, 2, 1, cupTea)
 
   // 8. 左侧小树桩茶座与温热青瓷茶杯
   p.ellipse(stumpX, stumpY + 4, 10, 4, grassDeep)
@@ -314,7 +338,30 @@ export function paintGrove(scene: Phaser.Scene, width: number, height: number, h
   p.texture(scene, GROVE_BACKDROP)
 }
 
-/** 60fps 活态光影层：树荫斑驳光斑、飘落橡树叶、夜间罐灯暖晕、萤火虫与并肩轻靠暖心星尘。 */
+/** 绘制 16-bit 精致像素小红心（纯 1px 点阵构成，无抗锯齿矢量圆）。 */
+function drawPixelHeart(g: Phaser.GameObjects.Graphics, fill: number, highlight: number, outline: number): void {
+  g.clear()
+  const rows = [
+    '..oo.oo..',
+    '.oHHoFFo.',
+    'oHFFFFFFo',
+    'oFFFFFFFo',
+    '.oFFFFFo.',
+    '..oFFFo..',
+    '...oFo...',
+    '....o....',
+  ]
+  for (let r = 0; r < rows.length; r++) {
+    for (let c = 0; c < rows[r].length; c++) {
+      const ch = rows[r][c]
+      if (ch === '.') continue
+      g.fillStyle(ch === 'o' ? outline : ch === 'H' ? highlight : fill, 1)
+      g.fillRect(c - 4, r - 4, 1, 1)
+    }
+  }
+}
+
+/** 60fps 活态光影层：树荫斑驳光斑、温茶热气、飘落橡树叶、夜间罐灯暖晕、萤火虫与并肩轻靠像素暖心。 */
 export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController {
   const spots: Array<{ el: Phaser.GameObjects.Ellipse; fx: number; fy: number; phase: number }> = []
   const spotDefs: ReadonlyArray<readonly [number, number, number]> = [
@@ -337,16 +384,38 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
     phase: i * 1.37,
     speed: 0.001 + (i % 4) * 0.0003,
   }))
+  // 夜晚两人并肩静坐/轻靠时，有两只好奇的小萤火虫在身旁轻绕
+  const companionFlies = Array.from({ length: 2 }, (_, i) => ({
+    rect: scene.add.rectangle(0, 0, 2, 2, i === 0 ? 0xfff7c8 : 0xffe38a, 0).setDepth(35),
+    phase: i * Math.PI + 0.6,
+  }))
 
-  const leaves = Array.from({ length: 6 }, (_, i) => ({
-    rect: scene.add.rectangle(0, 0, 3, 2, i % 2 === 0 ? 0x8cc262 : 0xd5a558, 0).setDepth(30),
-    originFrac: 0.18 + i * 0.13,
-    life: i * 1400,
-    maxLife: 7600 + (i % 3) * 1400,
+  // 温热青瓷茶杯袅袅像素热气（左木桩 2 缕 + 凉垫茶盘 2 缕）
+  const steams = Array.from({ length: 4 }, (_, i) => ({
+    rect: scene.add.rectangle(0, 0, 1, 2, 0xfdf8ec, 0).setDepth(31),
+    matCup: i >= 2,
+    slot: i % 2,
+    offset: i * 740,
+  }))
+
+  const leaves = Array.from({ length: 7 }, (_, i) => ({
+    rect: scene.add.rectangle(0, 0, 3, 2, i % 3 === 0 ? 0x8cc262 : i % 3 === 1 ? 0xd5a558 : 0xa5cf68, 0).setDepth(30),
+    originFrac: 0.14 + i * 0.12,
+    life: i * 1250,
+    maxLife: 7200 + (i % 3) * 1400,
   }))
 
   const burst: Array<{ rect: Phaser.GameObjects.Rectangle; vx: number; vy: number; age: number; max: number }> = []
-  const leanSpark = scene.add.rectangle(0, 0, 3, 3, 0xffdf9e, 0).setDepth(36)
+
+  // 并肩轻靠时的 16-bit 像素小暖心与星光微粒
+  const heartPrimary = scene.add.graphics().setDepth(37).setAlpha(0)
+  drawPixelHeart(heartPrimary, 0xf28680, 0xffd7ce, 0x5c2623)
+  const heartSecondary = scene.add.graphics().setDepth(36).setAlpha(0)
+  drawPixelHeart(heartSecondary, 0xffd078, 0xfff6d2, 0x6b4322)
+  const leanSparkles = Array.from({ length: 3 }, (_, i) => ({
+    rect: scene.add.rectangle(0, 0, 2, 2, i === 1 ? 0xfff4c6 : 0xffd699, 0).setDepth(36),
+    phase: i * 2.1,
+  }))
 
   return {
     burstLeaves(originX: number, originY: number) {
@@ -357,7 +426,16 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
         burst.push({ rect, vx: (i - 2.5) * 7, vy: 14 + (i % 3) * 4, age: 0, max: 1400 })
       }
     },
-    update({ width, height, hour, elapsed, leaning, reducedMotion }: GroveEffectsUpdate) {
+    burstSitPuff(originX: number, originY: number) {
+      for (let i = 0; i < 4; i++) {
+        const dir = i < 2 ? -1 : 1
+        const rect = scene.add
+          .rectangle(originX + dir * (4 + (i % 2) * 3), originY - 2, 2, 1, i % 2 === 0 ? 0xf5e5bc : 0xc7d98a, 0.85)
+          .setDepth(33)
+        burst.push({ rect, vx: dir * (7 + (i % 2) * 4), vy: -6 - (i % 2) * 3, age: 0, max: 520 })
+      }
+    },
+    update({ width, height, hour, elapsed, seatedCount, leaningCount, leaning, reducedMotion }: GroveEffectsUpdate) {
       const m = seasideMoodAt(hour)
       const layout = groveLayout(width, height)
       const dayLight = Math.max(0, 1 - m.night * 1.15)
@@ -376,6 +454,22 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
       lanternOuter.setPosition(layout.lanternX, layout.lanternY - 2).setAlpha(nightGlow * (0.24 + pulse))
       lanternInner.setPosition(layout.lanternX, layout.lanternY - 3).setAlpha(nightGlow * (0.36 + pulse))
 
+      // 温茶热气：木桩茶杯常有轻雾；凉垫坐下后茶盘小杯也袅袅生烟
+      for (const st of steams) {
+        if (reducedMotion || (st.matCup && seatedCount <= 0)) {
+          st.rect.setAlpha(0)
+          continue
+        }
+        const cycle = ((elapsed + st.offset) % 2600) / 2600
+        const bx = st.matCup
+          ? layout.center + (st.slot === 0 ? -4 : 4)
+          : layout.stumpX + (st.slot === 0 ? -2 : 4)
+        const by = st.matCup ? layout.seatY + 2 : layout.stumpY - 9
+        st.rect
+          .setPosition(Math.round(bx + Math.sin(cycle * Math.PI * 2 + st.slot) * 1.6), Math.round(by - cycle * 9))
+          .setAlpha(Math.sin(cycle * Math.PI) * (st.matCup ? 0.52 : 0.42))
+      }
+
       for (const f of fireflies) {
         if (nightGlow < 0.2) { f.rect.setAlpha(0); continue }
         const t = reducedMotion ? f.phase : elapsed * f.speed + f.phase
@@ -385,17 +479,35 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
         f.rect.setPosition(Math.round(x), Math.round(y)).setAlpha(nightGlow * blink)
       }
 
+      // 夜晚入座/轻靠时，近处小萤火虫温柔盘旋陪伴
+      for (const cf of companionFlies) {
+        if (reducedMotion || nightGlow < 0.22 || seatedCount <= 0) {
+          cf.rect.setAlpha(0)
+          continue
+        }
+        const t = elapsed * 0.0011 + cf.phase
+        const rx = leaning ? 22 : 30
+        const ry = leaning ? 10 : 14
+        const blink = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 2.8))
+        cf.rect
+          .setPosition(
+            Math.round(layout.center + Math.cos(t) * rx),
+            Math.round(layout.seatY - 14 + Math.sin(t * 1.4) * ry),
+          )
+          .setAlpha(nightGlow * blink * 0.9)
+      }
+
       for (const lf of leaves) {
         if (reducedMotion) { lf.rect.setAlpha(0); continue }
         const p = ((elapsed + lf.life) % lf.maxLife) / lf.maxLife
-        if (p < 0.5) {
-          const t = p / 0.5
+        if (p < 0.55) {
+          const t = p / 0.55
           lf.rect
             .setPosition(
-              Math.round(width * lf.originFrac + t * 22 + Math.sin(t * 7) * 5),
-              Math.round(layout.canopyBottom - 8 + t * (height - layout.canopyBottom) * 0.68),
+              Math.round(width * lf.originFrac + t * 24 + Math.sin(t * 7.5) * 6),
+              Math.round(layout.canopyBottom - 8 + t * (height - layout.canopyBottom) * 0.7),
             )
-            .setAlpha(Math.sin(t * Math.PI) * 0.82)
+            .setAlpha(Math.sin(t * Math.PI) * (seatedCount > 0 ? 0.88 : 0.76))
         } else lf.rect.setAlpha(0)
       }
 
@@ -408,12 +520,32 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
       }
 
       if (leaning && !reducedMotion) {
-        const cycle = (elapsed % 2800) / 2800
-        leanSpark
-          .setPosition(Math.round(layout.center + Math.sin(cycle * 6) * 3), Math.round(layout.seatY - 22 - cycle * 12))
-          .setAlpha(Math.sin(cycle * Math.PI) * 0.85)
+        const cycle = (elapsed % 3200) / 3200
+        const arcAlpha = Math.sin(cycle * Math.PI)
+        heartPrimary
+          .setPosition(Math.round(layout.center + Math.sin(cycle * Math.PI * 2) * 3.5), Math.round(layout.seatY - 26 - cycle * 14))
+          .setAlpha(arcAlpha * 0.92)
+        if (leaningCount >= 2) {
+          const cycle2 = ((elapsed + 1600) % 3200) / 3200
+          heartSecondary
+            .setPosition(Math.round(layout.center - 6 + Math.cos(cycle2 * Math.PI * 2) * 4), Math.round(layout.seatY - 24 - cycle2 * 13))
+            .setAlpha(Math.sin(cycle2 * Math.PI) * 0.78)
+        } else {
+          heartSecondary.setAlpha(0)
+        }
+        for (const sp of leanSparkles) {
+          const sc = ((elapsed * 0.0005 + sp.phase) % 1)
+          sp.rect
+            .setPosition(
+              Math.round(layout.center + Math.cos(sp.phase + sc * 5) * 14),
+              Math.round(layout.seatY - 18 - sc * 18),
+            )
+            .setAlpha(Math.sin(sc * Math.PI) * 0.78)
+        }
       } else {
-        leanSpark.setAlpha(0)
+        heartPrimary.setAlpha(0)
+        heartSecondary.setAlpha(0)
+        leanSparkles.forEach((sp) => sp.rect.setAlpha(0))
       }
     },
     destroy() {
@@ -422,9 +554,13 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
       lanternOuter.destroy()
       lanternInner.destroy()
       fireflies.forEach((f) => f.rect.destroy())
+      companionFlies.forEach((cf) => cf.rect.destroy())
+      steams.forEach((st) => st.rect.destroy())
       leaves.forEach((lf) => lf.rect.destroy())
       burst.forEach((b) => b.rect.destroy())
-      leanSpark.destroy()
+      heartPrimary.destroy()
+      heartSecondary.destroy()
+      leanSparkles.forEach((sp) => sp.rect.destroy())
     },
   }
 }
