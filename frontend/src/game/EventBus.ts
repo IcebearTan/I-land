@@ -5,9 +5,10 @@ import type { SceneryRate, SceneryTime } from '../seaside/clock'
 import type { RoomMember, RoomPose, RoomView } from '../seaside/types'
 import type { HomeMember, HomeView } from '../interior/room'
 import type { StudyAudioMode, StudySceneState, StudySnapshot } from '../study/types'
+import type { FlowerId, GardenState } from '../garden/types'
 
 export interface IslandIdentity { character: CharacterId; display: string; account?: 'bear' | 'her' }
-export type SceneId = 'login' | 'island' | 'seaside' | 'interior' | 'study'
+export type SceneId = 'login' | 'island' | 'seaside' | 'interior' | 'study' | 'garden'
 export interface IslandEntry extends IslandIdentity { returnPoint?: { x: number; y: number } }
 export interface SceneState { scene: SceneId; transitioning: boolean }
 export interface SeasideState {
@@ -87,6 +88,12 @@ export type GameEvents = {
   STUDY_SYNC_SNAPSHOT: StudySnapshot
   STUDY_SPEECH_BUBBLE: { sender: 'bear' | 'her'; text: string; hasImage?: boolean; isMine?: boolean }
   STUDY_ROOF_STATUS: { lit: boolean; companionFocusing?: boolean; companionName?: string }
+  GARDEN_STATE_UPDATED: GardenState
+  GARDEN_REQUEST_STATE: Record<string, never>
+  GARDEN_PLOT_SELECTED: { slot: number }
+  GARDEN_SELECT_SLOT: { slot: number | null }
+  GARDEN_OPEN_MODAL: { modal: 'almanac' | 'bouquets' }
+  GARDEN_EFFECT: { type: 'plant' | 'water' | 'harvest'; slot: number; coNurtured?: boolean; flowerId?: FlowerId }
   SESSION_EXPIRED: Record<string, never>
   SEASIDE_CLOCK_REQUEST: { action: 'rate'; rate: SceneryRate } | { action: 'reset' }
   /** React → 游戏：下岛回登录 */

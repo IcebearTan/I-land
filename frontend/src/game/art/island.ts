@@ -13,6 +13,12 @@ export const MAIL = { x: 316, y: 244 }
 export const BOTTLE = { x: 432, y: 355 }
 export const SEASIDE_ENTRY = { x: 360, y: 376 }
 export const SEASIDE_RETURN = { x: 360, y: 338 }
+export const GARDEN_ENTRY = { x: 196, y: 280 }
+export const GARDEN_RETURN = { x: 214, y: 280 }
+export const ISLAND_GARDEN_PLOTS: ReadonlyArray<readonly [number, number]> = [
+  [148, 267], [168, 267], [188, 267],
+  [148, 287], [168, 287], [188, 287],
+]
 export const ISLAND_WAVE_FRAMES = 6
 export type Obstacle = { x: number; y: number; w: number; h: number }
 
@@ -145,13 +151,15 @@ function terrain(scene: Phaser.Scene): void {
     const x = 218 + col * 11 + row % 2 * 5, y = 232 + row * 6
     p.rect(x, y, 10, 5, '#b5b097'); p.rect(x, y, 9, 3, '#d3cdb3')
   }
-  // 西侧花圃：浅色栅栏、翻好的土地、两排花。
+  // 西侧海风花圃：浅色木栅栏 + 2x3 高架木花床（具体花株由 IslandScene 按真实花圃数据动态同步渲染）。
   p.rect(131, 246, 75, 61, '#659e50')
   fence(p, 129, 242, 6); fence(p, 129, 305, 6)
-  for (let row = 0; row < 3; row++) {
-    p.rect(139, 263 + row * 13, 58, 9, '#8a5a38')
-    p.rect(140, 263 + row * 13, 56, 2, '#ab7950')
-    for (let col = 0; col < 7; col++) flower(p, 144 + col * 8, 264 + row * 13, [C.rose, C.cream, C.warm][row])
+  for (const [bx, by] of ISLAND_GARDEN_PLOTS) {
+    p.rect(bx - 8, by - 6, 16, 13, '#5c361d')
+    p.rect(bx - 7, by - 5, 14, 11, '#b57e4a')
+    p.rect(bx - 6, by - 4, 12, 9, '#7d4d2e')
+    p.rect(bx - 5, by - 2, 10, 1, '#98633e')
+    p.rect(bx - 5, by + 1, 10, 1, '#663c22')
   }
   // 东侧双人野餐角，留出通行空间。
   p.rect(357, 300, 46, 29, '#60974d')

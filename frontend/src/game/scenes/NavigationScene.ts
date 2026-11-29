@@ -1,9 +1,10 @@
 import Phaser from 'phaser'
 import { eventBus, type GameEvents, type IslandEntry, type IslandIdentity, type SceneId } from '../EventBus'
 
-const SCENE_KEYS: Record<SceneId, string> = { login: 'Login', island: 'Island', seaside: 'Seaside', interior: 'Interior', study: 'Study' }
+const SCENE_KEYS: Record<SceneId, string> = { login: 'Login', island: 'Island', seaside: 'Seaside', interior: 'Interior', study: 'Study', garden: 'Garden' }
 const SAFE_RETURN = { x: 360, y: 338 }
 const HOME_RETURN = { x: 266, y: 246 }
+const GARDEN_RETURN = { x: 214, y: 280 }
 
 /** 常驻的导航状态；视觉场景负责自己的显示与输入，导航只安排交接。 */
 export class NavigationScene extends Phaser.Scene {
@@ -50,12 +51,13 @@ export class NavigationScene extends Phaser.Scene {
     }
     const travel = ({ from, to, returnPoint }: GameEvents['TRAVEL_REQUEST']) => {
       if (this.exitRequested || this.transitioning || !this.identity || from !== this.current || from === to) return
-      if (from === 'island' && (to === 'seaside' || to === 'interior' || to === 'study')) {
+      if (from === 'island' && (to === 'seaside' || to === 'interior' || to === 'study' || to === 'garden')) {
+        const fallback = to === 'seaside' ? SAFE_RETURN : to === 'garden' ? GARDEN_RETURN : HOME_RETURN
         this.returnPoint = returnPoint && Number.isFinite(returnPoint.x) && Number.isFinite(returnPoint.y)
-          ? { ...returnPoint } : { ...(to === 'seaside' ? SAFE_RETURN : HOME_RETURN) }
+          ? { ...returnPoint } : { ...fallback }
       } else if ((from === 'interior' && to === 'study') || (from === 'study' && to === 'interior')) {
         // 小屋一楼客厅与二楼阁楼书房上下互通，保留回岛落点
-      } else if ((from !== 'seaside' && from !== 'interior' && from !== 'study') || to !== 'island') return
+      } else if ((from !== 'seaside' && from !== 'interior' && from !== 'study' && from !== 'garden') || to !== 'island') return
       this.begin(to)
     }
     const exit = () => {

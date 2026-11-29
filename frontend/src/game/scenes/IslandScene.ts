@@ -5,7 +5,9 @@ import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } f
 import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal } from '../EventBus'
 import { makeTexture } from '../pixels'
 import { hash2 } from '../art'
-import { createIslandArt, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
+import { createIslandArt, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, GARDEN_ENTRY, GARDEN_RETURN, ISLAND_GARDEN_PLOTS, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
+import { ensureGardenFlowerTextures, flowerTextureKey } from '../art/gardenFlowers'
+import type { GardenState } from '../../garden/types'
 import { COTTAGE_KEY, COTTAGE_META } from '../art/cottage'
 import { IslandLighting } from '../art/islandLighting'
 import { nightWeight } from '../../audio/types'
@@ -22,7 +24,7 @@ function phaseAtHour(h: number): Phase {
   return 'dusk'
 }
 
-interface Interactable { x: number; y: number; label: string; event: 'mailbox' | 'lighthouse' | 'bottle' | 'seaside' | 'interior' }
+interface Interactable { x: number; y: number; label: string; event: 'mailbox' | 'lighthouse' | 'bottle' | 'seaside' | 'interior' | 'garden' }
 interface SwayingCanopy { img: Phaser.GameObjects.Image; baseX: number; phase: number; amp: number }
 interface WindLeaf { img: Phaser.GameObjects.Image; originX: number; originY: number; life: number; maxLife: number; drift: number }
 interface SmokePuff { img: Phaser.GameObjects.Rectangle; phase: number }
@@ -61,6 +63,8 @@ export class IslandScene extends Phaser.Scene {
   private unreadLetters = 0
   private studyRoofLit = false
   private studyCompanionNote: string | null = null
+  private gardenPlotsSprites: Phaser.GameObjects.Image[] = []
+  private gardenHint: string | null = null
   private canopies: SwayingCanopy[] = []
   private windLeaves: WindLeaf[] = []
   private chimneySmoke: SmokePuff[] = []
@@ -70,6 +74,7 @@ export class IslandScene extends Phaser.Scene {
     { ...BOTTLE, label: '海边漂流瓶', event: 'bottle' },
     { ...SEASIDE_ENTRY, label: '去海边坐一会儿', event: 'seaside' },
     { x: HOME.x, y: HOME.y + 10, label: '回家 · 进屋休息', event: 'interior' },
+    { ...GARDEN_ENTRY, label: '海风花圃 · 进园照料', event: 'garden' },
   ]
 
   constructor() { super('Island') }
@@ -88,12 +93,22 @@ export class IslandScene extends Phaser.Scene {
   create(): void {
     this.sceneLabels = []
     this.panelOpen = false; this.tapTarget = null; this.secondTimer = 0; this.audioTimer = 0
-    this.ripples = []; this.canopies = []; this.windLeaves = []; this.chimneySmoke = []; this.waveFrame = 0
+    this.ripples = []; this.canopies = []; this.windLeaves = []; this.chimneySmoke = []; this.gardenPlotsSprites = []; this.waveFrame = 0
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height)
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height)
     createIslandArt(this)
+    ensureGardenFlowerTextures(this)
     this.add.image(0, 0, 'island-ground-v3').setOrigin(0).setDepth(0)
     this.shoreWave = this.add.image(0, 0, 'island-waves-0').setOrigin(0).setDepth(0.5)
+    for (const [gx, gy] of ISLAND_GARDEN_PLOTS) {
+      const sp = this.add
+        .image(gx, gy + 4, flowerTextureKey('sunflower', 'seed'))
+        .setOrigin(0.5, 1)
+        .setScale(0.58)
+        .setDepth(gy + 1)
+        .setVisible(false)
+      this.gardenPlotsSprites.push(sp)
+    }
     this.placeScenery()
     this.setupLights()
     this.shadow = this.add.ellipse(this.spawn.x, this.spawn.y - 1, 12, 4, 0x345b40, .24).setDepth(1)
@@ -153,6 +168,22 @@ export class IslandScene extends Phaser.Scene {
       this.syncLighting(this.time.now, true)
       this.updatePrompt(true)
     }
+    const onGardenState = (state: GardenState) => {
+      for (let i = 0; i < this.gardenPlotsSprites.length; i++) {
+        const sp = this.gardenPlotsSprites[i]
+        const plot = state.plots[i]
+        if (!plot || plot.stage === 'empty' || !plot.flower_id) {
+          sp.setVisible(false)
+          continue
+        }
+        const key = flowerTextureKey(plot.flower_id, plot.stage, plot.stage === 'bloom' && plot.co_nurtured)
+        if (this.textures.exists(key)) sp.setTexture(key).setVisible(true)
+      }
+      if (state.stats.unopened_bouquets > 0) this.gardenHint = `${state.stats.unopened_bouquets} 束新花待拆`
+      else if (state.stats.blooming_count > 0) this.gardenHint = `${state.stats.blooming_count} 朵盛开中`
+      else this.gardenHint = null
+      this.updatePrompt(true)
+    }
     const onScene = (state: SceneState) => {
       if (state.scene !== 'island' || !state.transitioning) return
       this.leaving = true; this.clearInput(); this.promptTarget = null; this.prompt.setVisible(false)
@@ -167,6 +198,7 @@ export class IslandScene extends Phaser.Scene {
     eventBus.on('LIGHTHOUSE_UPDATED', onLighthouse)
     eventBus.on('MAILBOX_UNREAD_CHANGED', onMailboxUnread)
     eventBus.on('STUDY_ROOF_STATUS', onStudyRoof)
+    eventBus.on('GARDEN_STATE_UPDATED', onGardenState)
     this.scale.on('resize', this.fitZoom, this)
     let disposed = false
     const cleanup = () => {
@@ -177,6 +209,7 @@ export class IslandScene extends Phaser.Scene {
       eventBus.off('LIGHTHOUSE_UPDATED', onLighthouse)
       eventBus.off('MAILBOX_UNREAD_CHANGED', onMailboxUnread)
       eventBus.off('STUDY_ROOF_STATUS', onStudyRoof)
+      eventBus.off('GARDEN_STATE_UPDATED', onGardenState)
       this.scale.off('resize', this.fitZoom, this)
       this.game.events.off('blur', onBlur)
       document.removeEventListener('visibilitychange', onVisibility)
@@ -195,6 +228,7 @@ export class IslandScene extends Phaser.Scene {
     this.updateAudioContext()
     if (!this.reducedMotion.matches) this.cameras.main.fadeIn(280)
     eventBus.emit('SCENE_READY', { scene: 'island', identity: { ...this.identity } })
+    eventBus.emit('GARDEN_REQUEST_STATE', {})
   }
 
   private clearInput(): void {
@@ -277,7 +311,7 @@ export class IslandScene extends Phaser.Scene {
       fontFamily: PIXEL_FONT_FAMILY, fontSize: SCREEN_LABEL_PX, color: '#fffaf0', resolution: 3,
     }).setOrigin(.5).setDepth(SEASIDE_ENTRY.y + 1))
     // 位置标识统一使用 ArkPixel 像素字，并在字体加载完成后重绘一次确保无回退。
-    for (const [x, y, text] of [[HOME.x, 254, '我们的家'], [164, 324, '慢慢开花'], [TOWER.x, 277, '灯语灯塔']] as const) {
+    for (const [x, y, text] of [[HOME.x, 254, '我们的家'], [164, 324, '海风花圃'], [TOWER.x, 277, '灯语灯塔']] as const) {
       this.sceneLabels.push(this.add.text(x, y, text, { fontFamily: PIXEL_FONT_FAMILY, fontSize: SCREEN_LABEL_PX, color: '#3b2117',
         backgroundColor: '#f8e1b8', padding: { x: 5, y: 2 }, resolution: 3 }).setOrigin(.5).setDepth(2))
     }
@@ -453,7 +487,9 @@ export class IslandScene extends Phaser.Scene {
           ? `${this.promptTarget.label} · ${this.unreadLetters} 封未拆`
           : this.promptTarget.event === 'interior' && this.studyCompanionNote
             ? `回家 · ${this.studyCompanionNote}`
-            : this.promptTarget.label
+            : this.promptTarget.event === 'garden' && this.gardenHint
+              ? `海风花圃 · ${this.gardenHint}`
+              : this.promptTarget.label
         : null
     if (label !== this.interactionLabel || force) {
       this.interactionLabel = label
@@ -474,6 +510,7 @@ export class IslandScene extends Phaser.Scene {
     else if (this.promptTarget.event === 'lighthouse') eventBus.emit('OPEN_LIGHTHOUSE', {})
     else if (this.promptTarget.event === 'bottle') eventBus.emit('OPEN_BOTTLE', { id: 'shore' })
     else if (this.promptTarget.event === 'interior') eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'interior', returnPoint: { x: HOME.x, y: HOME.y + 16 } })
+    else if (this.promptTarget.event === 'garden') eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'garden', returnPoint: { ...GARDEN_RETURN } })
     else eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'seaside', returnPoint: { ...SEASIDE_RETURN } })
   }
   private updateDayNight(): void {
