@@ -492,7 +492,10 @@ export class SeasideScene extends Phaser.Scene {
       const companionChanged = previousMembers.find(other => other.account !== member.account)?.pose !== this.members.find(other => other.account !== member.account)?.pose
       if (!actor) {
         const layout = seasideLayout(this.width, this.height)
-        actor = { member, arriving: false, generation: 0, image: this.add.image(layout.seats[member.seat] + 22, layout.seatY + 46, CHARACTER_ATLAS, actorFrame(member.sprite, 'up')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(10 + member.seat) }
+        const spawn = member.pose === 'standing'
+          ? seasideActorPosition(this.width, this.height, member.seat, 'standing')
+          : { x: layout.seats[member.seat] + 22, y: layout.seatY + 46 }
+        actor = { member, arriving: false, generation: 0, image: this.add.image(spawn.x, spawn.y, CHARACTER_ATLAS, actorFrame(member.sprite, 'up')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(10 + member.seat) }
         this.actors.set(member.account, actor)
         if (member.pose === 'seated' && !this.reducedMotion.matches) { this.arrive(actor, 1400); continue }
       }
@@ -512,7 +515,7 @@ export class SeasideScene extends Phaser.Scene {
       }
       if (oldPose !== member.pose || oldSeat !== member.seat || (member.pose === 'leaning' && companionChanged)) {
         if (oldPose === 'standing' && member.pose === 'seated' && !this.reducedMotion.matches) this.arrive(actor, 500)
-        else { this.stopActor(actor); actor.arriving = false; this.place(actor, true) }
+        else { this.stopActor(actor); actor.arriving = false; this.place(actor, oldPose !== undefined) }
       } else if (!actor.arriving && !actor.tween?.isPlaying()) {
         if (!(isSelf && member.pose === 'standing' && this.roamed)) this.place(actor)
       }

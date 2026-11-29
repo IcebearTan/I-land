@@ -120,6 +120,8 @@ def test_cross_room_transfer_rejects_old_and_late_first_join(client, second_clie
     page, old_client = str(uuid4()), str(uuid4())
     one = join(client, SEA, client_id=old_client, page_id=page, entry_generation=1)
     two = join(second_client, SEA)
+    client.put(SEA + '/pose', json={'lease_id': one['lease_id'], 'pose': 'seated'})
+    second_client.put(SEA + '/pose', json={'lease_id': two['lease_id'], 'pose': 'seated'})
     second_client.put(SEA + '/pose', json={'lease_id': two['lease_id'], 'pose': 'leaning'})
     home = join(client, page_id=page, entry_generation=2)
     assert [m['account'] for m in home['snapshot']['members']] == ['bear']

@@ -298,17 +298,11 @@ export function StudyWorkspace({
       </header>
 
       <div className="study-canvas-dock" aria-live="polite">
-        {roamNotice ? (
+        {roamNotice && (
           <p className="study-roam-notice px-panel-dark" role="status">
             {roamNotice}
           </p>
-        ) : !isMobileViewport && !transitioning ? (
-          <p className="study-roam-hint">
-            {localPose === 'seated'
-              ? '按 WASD / 点地板起身漫步 · 按 E 切换坐姿'
-              : 'WASD / 点地板自由漫步 · 按 E 或点家具互动'}
-          </p>
-        ) : null}
+        )}
         {isMobileViewport && !keyboardOpen && localPose === 'walking' && nearbyLabel && !transitioning && (
           <button
             type="button"

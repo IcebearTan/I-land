@@ -76,17 +76,6 @@
   pointer-events: auto;
 }
 
-.study-roam-hint {
-  margin: 0;
-  padding: 4px 10px;
-  border: 2px solid var(--px-wood-dark);
-  background: rgba(42, 27, 20, 0.82);
-  color: #f6e4c4;
-  font-size: 12px;
-  line-height: 1.4;
-  box-shadow: 0 2px 0 rgba(24, 14, 10, 0.45);
-}
-
 .study-interact-chip {
   pointer-events: auto;
 }

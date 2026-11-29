@@ -357,7 +357,7 @@ class RoomRuntime:
             occupied = {member.seat for member in self.members.values() if member.user_id != user.id}
             if self.room == "seaside":
                 seat = current.seat if current else next(seat for seat in (0, 1) if seat not in occupied)
-                default_pose = "seated"
+                default_pose = "standing"
             elif self.room == "study":
                 seat = 0 if user.name == "bear" else 1
                 default_pose = "seated"

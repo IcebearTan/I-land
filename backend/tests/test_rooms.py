@@ -114,7 +114,7 @@ def test_join_assigns_arrival_seats_identity_and_retry_is_idempotent(client, sec
         ("her", 0, "her"), ("bear", 1, "bear"),
     ]
     assert [row["user_id"] for row in members] == [her["id"], bear["id"]]
-    assert all(row["pose"] == "seated" for row in members)
+    assert all(row["pose"] == "standing" for row in members)
     assert "lease_id" not in str(second["snapshot"]) and "client_id" not in str(second["snapshot"])
     assert second["snapshot"]["revision"] > first["snapshot"]["revision"]
 
@@ -167,19 +167,24 @@ def test_cannot_control_partner_lease_and_leave_is_retry_safe(client, second_cli
 def test_takeover_ends_partner_leaning_before_new_page_sits(client, second_client):
     login(client, "bear")
     login(second_client, "her")
-    join(client)
+    bear = join(client)
     her = join(second_client)
+    pose(client, bear["lease_id"], "seated")
+    pose(second_client, her["lease_id"], "seated")
     pose(second_client, her["lease_id"], "leaning")
     snapshot = join(client)["snapshot"]
-    assert [member["pose"] for member in snapshot["members"]] == ["seated", "seated"]
+    assert [member["pose"] for member in snapshot["members"]] == ["standing", "seated"]
 
 
 def test_lean_only_while_both_sit_and_standing_or_leaving_releases_it(client, second_client):
     login(client, "bear")
     login(second_client, "her")
     bear = join(client)
+    pose(client, bear["lease_id"], "seated")
     assert pose(client, bear["lease_id"], "leaning").status_code == 409
     her = join(second_client)
+    assert pose(client, bear["lease_id"], "leaning").status_code == 409
+    pose(second_client, her["lease_id"], "seated")
     assert pose(client, bear["lease_id"], "leaning").status_code == 200
     snapshot = pose(second_client, her["lease_id"], "standing").json()["snapshot"]
     assert [row["pose"] for row in snapshot["members"]] == ["seated", "standing"]
@@ -197,6 +202,8 @@ def test_expiry_uses_real_monotonic_time_and_rejoin_same_page_allowed(client, se
     room_runtime.monotonic_seconds = lambda: now[0]
     page = str(uuid4())
     bear, her = join(client, page), join(second_client)
+    pose(client, bear["lease_id"], "seated")
+    pose(second_client, her["lease_id"], "seated")
     pose(client, bear["lease_id"], "leaning")
     clock(client, bear["lease_id"], bear["snapshot"]["clock"]["version"], 120)
     now[0] += 29
@@ -310,6 +317,8 @@ def test_own_expired_session_on_heartbeat_is_removed_immediately(client, second_
     login(client, "bear")
     login(second_client, "her")
     bear, her = join(client), join(second_client)
+    pose(client, bear["lease_id"], "seated")
+    pose(second_client, her["lease_id"], "seated")
     pose(second_client, her["lease_id"], "leaning")
     with Session(engine) as db:
         auth = db.get(AuthSession, client.cookies.get(SESSION_COOKIE))
@@ -326,6 +335,8 @@ def test_logout_and_password_revoke_other_device_room_members(client, second_cli
     bear_user = login(client, "bear")
     login(second_client, "her")
     bear, her = join(client), join(second_client)
+    pose(client, bear["lease_id"], "seated")
+    pose(second_client, her["lease_id"], "seated")
     pose(second_client, her["lease_id"], "leaning")
     # 改密设备与海边设备是不同 Cookie；当前改密会话保留，海边旧会话被撤销。
     other_device = TestClient(app)
@@ -382,6 +393,10 @@ def test_websocket_pushes_full_snapshot_and_close_releases_only_self(client, sec
         her = join(second_client)
         arrived = websocket.receive_json()
         assert len(arrived["members"]) == 2 and arrived["revision"] > initial["revision"]
+        pose(client, bear["lease_id"], "seated")
+        websocket.receive_json()
+        pose(second_client, her["lease_id"], "seated")
+        websocket.receive_json()
         pose(second_client, her["lease_id"], "leaning")
         leaned = websocket.receive_json()
         assert leaned["members"][1]["pose"] == "leaning"
