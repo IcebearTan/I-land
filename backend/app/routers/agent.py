@@ -183,5 +183,6 @@ def get_agent_digest(
             "seaside": room_runtimes["seaside"].read_summary(db),
             "interior": room_runtimes["interior"].read_summary(db),
             "study": study_room,
+            "grove": room_runtimes["grove"].read_summary(db),
         },
     }

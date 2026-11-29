@@ -12,7 +12,7 @@ from app.models import RoomTelevision, RoomClock
 from app.room_runtime import RoomRuntime, home_runtime, room_runtime, room_runtimes
 from .conftest import current_login
 
-HOME, SEA = '/api/rooms/interior', '/api/rooms/seaside'
+HOME, SEA, GROVE = '/api/rooms/interior', '/api/rooms/seaside', '/api/rooms/grove'
 ORIGIN = {'origin': 'http://testserver'}
 
 
@@ -219,3 +219,41 @@ def test_auth_origin_foreign_lease_and_entry_validation(client, second_client):
     with pytest.raises(WebSocketDisconnect) as error:
         with second_client.websocket_connect(HOME + '/events?lease_id=' + one['lease_id'], headers=ORIGIN): pass
     assert error.value.code == 4403
+
+
+def test_grove_entry_standing_sit_lean_and_cross_room_transfer(client, second_client):
+    login(client, 'bear'); login(second_client, 'her')
+    one = join(client, GROVE)
+    two = join(second_client, GROVE)
+    assert one['snapshot']['room'] == 'grove'
+    assert 'clock' not in one['snapshot'] and 'television' not in one['snapshot']
+    assert [(m['account'], m['seat'], m['pose']) for m in two['snapshot']['members']] == [
+        ('bear', 0, 'standing'),
+        ('her', 1, 'standing'),
+    ]
+
+    # 站立或单人坐下时不可轻靠
+    assert client.put(GROVE + '/pose', json={'lease_id': one['lease_id'], 'pose': 'leaning'}).status_code == 409
+    assert client.put(GROVE + '/pose', json={'lease_id': one['lease_id'], 'pose': 'seated'}).status_code == 200
+    assert client.put(GROVE + '/pose', json={'lease_id': one['lease_id'], 'pose': 'leaning'}).status_code == 409
+
+    # 两人均坐下后可轻靠，任意一人起身或跨房间离开时自动解除对方轻靠
+    assert second_client.put(GROVE + '/pose', json={'lease_id': two['lease_id'], 'pose': 'seated'}).status_code == 200
+    leaned = client.put(GROVE + '/pose', json={'lease_id': one['lease_id'], 'pose': 'leaning'})
+    assert leaned.status_code == 200
+    assert next(m for m in leaned.json()['snapshot']['members'] if m['account'] == 'bear')['pose'] == 'leaning'
+
+    stood = second_client.put(GROVE + '/pose', json={'lease_id': two['lease_id'], 'pose': 'standing'})
+    assert stood.status_code == 200
+    assert [(m['account'], m['pose']) for m in stood.json()['snapshot']['members']] == [
+        ('bear', 'seated'),
+        ('her', 'standing'),
+    ]
+
+    # 再次并肩轻靠后，her 跨房间去海边，应自动从古树荫下退场并结束 bear 的轻靠
+    second_client.put(GROVE + '/pose', json={'lease_id': two['lease_id'], 'pose': 'seated'})
+    client.put(GROVE + '/pose', json={'lease_id': one['lease_id'], 'pose': 'leaning'})
+    sea = join(second_client, SEA)
+    assert [m['account'] for m in sea['snapshot']['members']] == ['her']
+    assert [(m['account'], m['pose']) for m in client.get(GROVE).json()['members']] == [('bear', 'seated')]
+    assert client.post(GROVE + '/leave', json={'lease_id': one['lease_id']}).json()['snapshot']['members'] == []

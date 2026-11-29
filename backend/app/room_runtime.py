@@ -85,7 +85,7 @@ class RoomCoordinator:
 class RoomRuntime:
     def __init__(self, *, target_engine=engine, utc_ms=None, monotonic_seconds=None,
                  room=ROOM, coordinator=None):
-        if room not in ("seaside", "interior", "study"):
+        if room not in ("seaside", "interior", "study", "grove"):
             raise ValueError("未知房间")
         self.room = room
         self.coordinator = coordinator or RoomCoordinator()
@@ -173,9 +173,11 @@ class RoomRuntime:
             state = {"clock": self._clock(db).model_dump(exclude={"room"})}
         elif self.room == "interior":
             state = {"television": self._television(db).model_dump(exclude={"room"})}
-        else:
+        elif self.room == "study":
             online_accounts = {member.account for member in self.members.values()}
             state = build_study_room_extra(db, self.utc_ms(), online_accounts, self.last_nudge)
+        else:
+            state = {}
         return {
             "room": self.room, "epoch": self.epoch, "revision": self.revision,
             "server_now_ms": self.utc_ms(),
@@ -208,7 +210,7 @@ class RoomRuntime:
         return snapshot
 
     def _end_leaning(self) -> bool:
-        if self.room != "seaside":
+        if self.room not in ("seaside", "grove"):
             return False
         if len(self.members) == 2 and all(
             member.pose in ("seated", "leaning") for member in self.members.values()
@@ -304,7 +306,7 @@ class RoomRuntime:
             tv = self._television(db)
             summary["tv_powered"] = tv.powered
             summary["tv_channel"] = tv.channel
-        else:
+        elif self.room == "study":
             rows, _ = settle_study_timers(
                 db, self.utc_ms(), {item["account"] for item in members}
             )
@@ -355,7 +357,7 @@ class RoomRuntime:
                     other._end_leaning()
                     other._publish(db)
             occupied = {member.seat for member in self.members.values() if member.user_id != user.id}
-            if self.room == "seaside":
+            if self.room in ("seaside", "grove"):
                 seat = current.seat if current else next(seat for seat in (0, 1) if seat not in occupied)
                 default_pose = "standing"
             elif self.room == "study":
@@ -560,4 +562,10 @@ class RoomRuntime:
 room_runtime = RoomRuntime()
 home_runtime = RoomRuntime(room="interior", coordinator=room_runtime.coordinator)
 study_runtime = RoomRuntime(room="study", coordinator=room_runtime.coordinator)
-room_runtimes = {"seaside": room_runtime, "interior": home_runtime, "study": study_runtime}
+grove_runtime = RoomRuntime(room="grove", coordinator=room_runtime.coordinator)
+room_runtimes = {
+    "seaside": room_runtime,
+    "interior": home_runtime,
+    "study": study_runtime,
+    "grove": grove_runtime,
+}

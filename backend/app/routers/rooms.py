@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from starlette.requests import HTTPConnection
 
 from ..config import SESSION_COOKIE
-from ..room_runtime import room_runtime, home_runtime, room_runtimes
+from ..room_runtime import room_runtime, home_runtime, grove_runtime, room_runtimes
 
 router = APIRouter(prefix="/api/rooms", tags=["rooms"])
 
@@ -175,6 +175,12 @@ def seat_interior(body: SeatIn, request: Request, iland_session: str | None = Co
 def television_interior(body: TelevisionIn, request: Request, iland_session: str | None = Cookie(default=None)):
     check_source(request)
     return home_runtime.change_television(iland_session, str(body.lease_id), body.version, body.action)
+
+
+@router.put("/grove/pose")
+def pose_grove(body: PoseIn, request: Request, iland_session: str | None = Cookie(default=None)):
+    check_source(request)
+    return grove_runtime.pose(iland_session, str(body.lease_id), body.pose)
 
 
 @router.websocket("/{room}/events")
