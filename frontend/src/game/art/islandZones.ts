@@ -1,4 +1,5 @@
 import type Phaser from 'phaser'
+import { hash2 } from '../art'
 import { DOCK, HOME, ISLAND_GARDEN_PLOTS, PixelArt, TOWER } from './island'
 
 function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
@@ -90,26 +91,49 @@ function paintGardenZone(ctx: CanvasRenderingContext2D): void {
     px(ctx, 201, py, 2, 1, '#fff3d4')
   }
 
-  // 2×3 精致雕花橡木高架花床（带深棕外框、暖木顶高光、黄铜四角铆钉、湿润翻土垄纹）
-  for (const [bx, by] of ISLAND_GARDEN_PLOTS) {
+  // 2×3 浅蜜橡木高架花床 + 真实松软有机壤土（与进园后的《海风花圃》材质完全呼应，告别深棕木箱感）
+  for (let slot = 0; slot < ISLAND_GARDEN_PLOTS.length; slot++) {
+    const [bx, by] = ISLAND_GARDEN_PLOTS[slot]
     const x = bx - 9
     const y = by - 7
-    px(ctx, x + 1, y + 14, 17, 2, 'rgba(72, 62, 44, 0.24)')
-    px(ctx, x, y, 18, 14, '#472716')
-    px(ctx, x + 1, y + 1, 16, 12, '#9a633a')
-    px(ctx, x + 1, y + 1, 16, 2, '#d49d62')
-    px(ctx, x + 1, y + 1, 2, 11, '#bc834c')
-    px(ctx, x + 1, y + 11, 16, 2, '#693d21')
-    // 黄铜四角铆钉
+    px(ctx, x + 1, y + 14, 17, 2, 'rgba(72, 62, 44, 0.22)')
+    // 浅暖蜜色橡木低矮边框（与深色土壤清晰分层）
+    px(ctx, x, y, 18, 14, '#56331b')
+    px(ctx, x + 1, y + 1, 16, 12, '#d8a866')
+    px(ctx, x + 1, y + 1, 16, 1, '#fae5b4')
+    px(ctx, x + 1, y + 1, 1, 11, '#ecd096')
+    px(ctx, x + 1, y + 11, 16, 2, '#a8723c')
+    px(ctx, x + 1, y + 12, 16, 1, '#84542a')
+    // 温和木榫角点
     for (const [nx, ny] of [[x + 1, y + 1], [x + 16, y + 1], [x + 1, y + 11], [x + 16, y + 11]] as const) {
-      px(ctx, nx, ny, 1, 1, '#f5d28c')
+      px(ctx, nx, ny, 1, 1, '#fff0ca')
     }
-    // 内部深润翻土与三道垄沟
-    px(ctx, x + 3, y + 3, 12, 8, '#6e4226')
-    px(ctx, x + 3, y + 3, 12, 1, '#502e19')
-    px(ctx, x + 4, y + 5, 10, 1, '#8f5a37')
-    px(ctx, x + 4, y + 7, 10, 1, '#58331c')
-    px(ctx, x + 4, y + 9, 10, 1, '#855332')
+    // 内部逐像素肥沃有机翻土（深褐腐殖土 + 碎土团粒 + 微沙矿粒 + 边角小苔叶）
+    for (let ly = 0; ly < 9; ly++) {
+      for (let lx = 0; lx < 14; lx++) {
+        if (ly === 0) {
+          px(ctx, x + 2 + lx, y + 2 + ly, 1, 1, '#3b2215')
+          continue
+        }
+        const nx = (lx - 6.5) / 6.5
+        const ny = (ly - 4.5) / 4.5
+        const mound = Math.max(0, 1 - Math.hypot(nx * 1.05, ny * 1.25)) * 0.42
+        const ridge = Math.sin((ly + hash2(lx + slot * 7, ly) * 1.4) * 1.25) * 0.22 + 0.22
+        const clod = hash2(lx * 3 + slot * 19, ly * 3 + slot * 31) * 0.42
+        const val = mound + ridge + clod
+        let col = '#533220'
+        if (val < 0.36) col = '#3f2518'
+        else if (val < 0.56) col = '#553421'
+        else if (val < 0.78) col = '#6f462d'
+        else col = '#8c5d3d'
+        if (hash2(lx * 5 + slot * 13, ly * 5 + slot * 23) > 0.94 && lx > 1 && lx < 12 && ly > 1 && ly < 7) {
+          col = '#bfa07a'
+        }
+        px(ctx, x + 2 + lx, y + 2 + ly, 1, 1, col)
+      }
+    }
+    // 边角微小苔芽，增加自然园艺呼吸感
+    px(ctx, x + (slot % 2 === 0 ? 3 : 14), y + 10, 1, 1, '#79b85c')
   }
 
   // 西北角迷你园艺台（铜洒水壶 + 种子小袋 + 红陶小花瓶）

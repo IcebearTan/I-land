@@ -90,9 +90,10 @@ export type GameEvents = {
   STUDY_ROOF_STATUS: { lit: boolean; companionFocusing?: boolean; companionName?: string }
   GARDEN_STATE_UPDATED: GardenState
   GARDEN_REQUEST_STATE: Record<string, never>
-  GARDEN_PLOT_SELECTED: { slot: number }
+  GARDEN_PLOT_SELECTED: { slot: number | null }
   GARDEN_SELECT_SLOT: { slot: number | null }
   GARDEN_OPEN_MODAL: { modal: 'almanac' | 'bouquets' }
+  GARDEN_UI_BUSY: { busy: boolean }
   GARDEN_EFFECT: { type: 'plant' | 'water' | 'harvest'; slot: number; coNurtured?: boolean; flowerId?: FlowerId }
   SESSION_EXPIRED: Record<string, never>
   SEASIDE_CLOCK_REQUEST: { action: 'rate'; rate: SceneryRate } | { action: 'reset' }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
+import { IslandControls } from '../components/IslandControls'
 import { eventBus } from '../game/EventBus'
 import { GardenAlmanacModal } from './GardenAlmanacModal'
 import { GardenBouquetModal } from './GardenBouquetModal'
@@ -54,7 +55,7 @@ export function GardenControls({ transitioning }: { transitioning: boolean }) {
 
   useEffect(() => {
     void reload()
-    const onSelect = ({ slot }: { slot: number }) => setSelectedSlot(slot)
+    const onSelect = ({ slot }: { slot: number | null }) => setSelectedSlot(slot)
     const onOpenModal = ({ modal: target }: { modal: 'almanac' | 'bouquets' }) => setModal(target)
     const onRequestState = () => {
       void reload()
@@ -69,10 +70,15 @@ export function GardenControls({ transitioning }: { transitioning: boolean }) {
       eventBus.off('GARDEN_PLOT_SELECTED', onSelect)
       eventBus.off('GARDEN_OPEN_MODAL', onOpenModal)
       eventBus.off('GARDEN_REQUEST_STATE', onRequestState)
+      eventBus.emit('GARDEN_UI_BUSY', { busy: false })
       window.clearInterval(timer)
       if (toastTimer.current) window.clearTimeout(toastTimer.current)
     }
   }, [reload])
+
+  useEffect(() => {
+    eventBus.emit('GARDEN_UI_BUSY', { busy: modal !== null })
+  }, [modal])
 
   function handleDeselect() {
     setSelectedSlot(null)
@@ -225,6 +231,8 @@ export function GardenControls({ transitioning }: { transitioning: boolean }) {
         </div>
       )}
 
+      {!selectedPlot && !modal && !transitioning && <IslandControls />}
+
       <div className="garden-bottom-dock">
         {selectedPlot && state ? (
           <GardenPlotDock
@@ -240,7 +248,7 @@ export function GardenControls({ transitioning }: { transitioning: boolean }) {
           />
         ) : (
           <div className="garden-hint-plaque">
-            点木花床播种浇水 · 点左桌看图鉴 · 点右篮拆花束
+            WASD / 点空地自由漫步 · 按 E 或点花床、工作台、邮花篮交互
           </div>
         )}
       </div>

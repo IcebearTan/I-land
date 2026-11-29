@@ -140,6 +140,12 @@
   text-align: center;
 }
 
+@media (max-width: 680px) {
+  .garden-hint-plaque {
+    display: none;
+  }
+}
+
 .garden-plot-card {
   padding: 10px 12px;
   border: 2px solid var(--px-wood-dark);
