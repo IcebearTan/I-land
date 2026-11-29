@@ -2,10 +2,8 @@ import Phaser from 'phaser'
 import { ANCIENT_TREE, ISLAND_TREES, type IslandTreeSpec } from './island'
 import {
   ANCIENT_CANOPY_KEY,
-  ANCIENT_MAT_KEY,
+  ANCIENT_OAK_META,
   ANCIENT_TRUNK_KEY,
-  ancientOrnamentKey,
-  type TreeOrnamentStyle,
 } from './ancientTreeArt'
 import { eventBus } from '../EventBus'
 
@@ -17,8 +15,6 @@ export interface LiveTree {
   kind: 'oak' | 'olive' | 'ancient'
   nearGarden: boolean
   canopy: Phaser.GameObjects.Image
-  ornament?: Phaser.GameObjects.Image
-  ornamentGlow?: Phaser.GameObjects.Ellipse
   baseX: number
   canopyBaseY: number
   phase: number
@@ -66,23 +62,13 @@ interface TreeFirefly {
   maxAge: number
 }
 
-const ORNAMENT_GLOW_COLOR: Record<TreeOrnamentStyle, number | null> = {
-  windchime: null,
-  anniversary: 0xffd98a,
-  spring: 0xff7b66,
-  qixi: 0xc9b6ff,
-  midautumn: 0xffcf73,
-  christmas: 0xffe099,
-}
-
 /**
- * 管理主岛百年古橡树（含节日挂饰、地面树荫与草席）以及全部 18 棵普通树的
+ * 管理主岛百年古橡树（高精 16-bit 盘根古树 + 宽阔层次树荫与斑驳光斑）以及全部 18 棵普通树的
  * 摇树回弹动画、落叶/橡果/惊鸟/萤火虫彩蛋与靠树乘凉锚点。
  */
 export class IslandTreesController {
   readonly trees: LiveTree[] = []
   readonly ancient: LiveTree
-  private ornamentStyle: TreeOrnamentStyle = 'windchime'
   private leaves: BurstLeaf[] = []
   private acorns: DropAcorn[] = []
   private birds: StartledBird[] = []
@@ -92,37 +78,54 @@ export class IslandTreesController {
   private restLeafClock = 0
 
   constructor(private readonly scene: Phaser.Scene, onTreeTap?: (tree: LiveTree) => void) {
-    // 1. 百年古橡树地面大树荫、暖阳斑驳光斑与编织草席
-    scene.add.ellipse(ANCIENT_TREE.x + 3, ANCIENT_TREE.y + 4, 86, 26, 0x2f5639, 0.24).setDepth(1.1)
-    scene.add.ellipse(ANCIENT_TREE.x + 1, ANCIENT_TREE.y + 3, 66, 18, 0x264830, 0.16).setDepth(1.15)
-    scene.add.image(ANCIENT_TREE.x - 2, ANCIENT_TREE.y + 11, ANCIENT_MAT_KEY).setOrigin(0.5, 0.5).setDepth(1.3)
+    // 1. 百年古橡树三层深浅树荫 + 落叶草花点缀 + 暖阳斑驳光斑（纯自然基底，无多余挂饰）
+    scene.add.ellipse(ANCIENT_TREE.x + 2, ANCIENT_TREE.y - 1, 126, 40, 0x22462d, 0.24).setDepth(1.05)
+    scene.add.ellipse(ANCIENT_TREE.x + 1, ANCIENT_TREE.y - 2, 98, 28, 0x1b3a25, 0.2).setDepth(1.12)
+    scene.add.ellipse(ANCIENT_TREE.x, ANCIENT_TREE.y - 2, 68, 17, 0x16301f, 0.16).setDepth(1.18)
+
+    // 树荫草地上的自然细节点缀（几片落叶与树根旁零星野雏菊）
+    const groundLeaves: ReadonlyArray<readonly [number, number, number]> = [
+      [-34, 6, 0.2], [-22, 13, -0.35], [27, 10, 0.5], [38, 4, -0.25], [8, 15, 0.15],
+    ]
+    for (const [dx, dy, rot] of groundLeaves) {
+      scene.add
+        .image(ANCIENT_TREE.x + dx, ANCIENT_TREE.y + dy, 'tree-leaf-oak-v1')
+        .setRotation(rot)
+        .setAlpha(0.75)
+        .setDepth(1.24)
+    }
+    for (const [fx, fy, col] of [
+      [-30, 11, 0xfdf6e9], [-28, 12, 0xffd98a], [31, 12, 0xfdf6e9], [18, 14, 0xffe49e],
+    ] as const) {
+      scene.add.rectangle(ANCIENT_TREE.x + fx, ANCIENT_TREE.y + fy, 2, 2, col, 0.85).setDepth(1.26)
+    }
 
     const spots: ReadonlyArray<readonly [number, number, number]> = [
-      [-22, 6, 7], [18, 5, 6], [-10, 12, 5], [24, 11, 6], [6, 9, 5],
+      [-36, 4, 8], [-22, 10, 7], [-11, 15, 6], [6, 14, 7],
+      [22, 11, 8], [35, 5, 7], [-28, -4, 6], [28, -3, 6],
     ]
     for (let i = 0; i < spots.length; i++) {
       const [dx, dy, w] = spots[i]
       const rect = scene.add
-        .ellipse(ANCIENT_TREE.x + dx, ANCIENT_TREE.y + dy, w, Math.max(2, Math.round(w * 0.45)), 0xf8ebad, 0.24)
-        .setDepth(1.4)
-      this.dappledSpots.push({ rect, bx: ANCIENT_TREE.x + dx, by: ANCIENT_TREE.y + dy, phase: i * 1.4 })
+        .ellipse(ANCIENT_TREE.x + dx, ANCIENT_TREE.y + dy, w, Math.max(2, Math.round(w * 0.44)), 0xf6e89f, 0.22)
+        .setDepth(1.32)
+      this.dappledSpots.push({ rect, bx: ANCIENT_TREE.x + dx, by: ANCIENT_TREE.y + dy, phase: i * 1.15 })
     }
 
-    // 百年古树干 + 宽阔树冠 + 随风同步晃动的节日挂饰图层
-    scene.add.image(ANCIENT_TREE.x, ANCIENT_TREE.y, ANCIENT_TRUNK_KEY).setOrigin(0.5, 1).setDepth(ANCIENT_TREE.y)
-    const ancientCanopyY = ANCIENT_TREE.y - 31
+    // 百年古树干（盘根+树干+主枝，锚在地面 y=114/124）与宽阔层叠树冠（围绕主枝分叉 y=66/124 轻摆）
+    const trunkOriginY = ANCIENT_OAK_META.trunkAnchorY / ANCIENT_OAK_META.height
+    const canopyOriginY = ANCIENT_OAK_META.canopyPivotY / ANCIENT_OAK_META.height
+    const canopyPivotOffset = ANCIENT_OAK_META.trunkAnchorY - ANCIENT_OAK_META.canopyPivotY
+
+    scene.add
+      .image(ANCIENT_TREE.x, ANCIENT_TREE.y, ANCIENT_TRUNK_KEY)
+      .setOrigin(0.5, trunkOriginY)
+      .setDepth(ANCIENT_TREE.y)
+    const ancientCanopyY = ANCIENT_TREE.y - canopyPivotOffset
     const ancientCanopy = scene.add
       .image(ANCIENT_TREE.x, ancientCanopyY, ANCIENT_CANOPY_KEY)
-      .setOrigin(0.5, 0.84)
-      .setDepth(ANCIENT_TREE.y + 18)
-    const ornament = scene.add
-      .image(ANCIENT_TREE.x, ancientCanopyY + 2, ancientOrnamentKey('windchime'))
-      .setOrigin(0.5, 0.84)
-      .setDepth(ANCIENT_TREE.y + 18.2)
-    const ornamentGlow = scene.add
-      .ellipse(ANCIENT_TREE.x, ANCIENT_TREE.y - 52, 86, 54, 0xffd98a, 0)
-      .setDepth(5072)
-      .setBlendMode(Phaser.BlendModes.ADD)
+      .setOrigin(0.5, canopyOriginY)
+      .setDepth(ANCIENT_TREE.y + 22)
 
     this.ancient = {
       id: 'ancient-oak',
@@ -132,18 +135,16 @@ export class IslandTreesController {
       kind: 'ancient',
       nearGarden: false,
       canopy: ancientCanopy,
-      ornament,
-      ornamentGlow,
       baseX: ANCIENT_TREE.x,
       canopyBaseY: ancientCanopyY,
       phase: 0.7,
-      amp: 0.022,
+      amp: 0.011,
       shakeEnergy: 0,
       shakeTime: 0,
       lastShakeAt: -9999,
     }
     this.trees.push(this.ancient)
-    this.attachTapZone(this.ancient, 54, 62, -26, onTreeTap)
+    this.attachTapZone(this.ancient, 92, 92, -46, onTreeTap)
 
     // 2. 全岛 18 棵普通橡树 / 橄榄树
     ISLAND_TREES.forEach((spec: IslandTreeSpec, i: number) => {
@@ -190,23 +191,11 @@ export class IslandTreesController {
     zone.on('pointerdown', () => onTreeTap(tree))
   }
 
-  setOrnament(style: TreeOrnamentStyle): void {
-    this.ornamentStyle = style
-    const key = ancientOrnamentKey(style)
-    if (this.ancient.ornament && this.scene.textures.exists(key)) {
-      this.ancient.ornament.setTexture(key)
-    }
-    const glowCol = ORNAMENT_GLOW_COLOR[style]
-    if (this.ancient.ornamentGlow && glowCol !== null) {
-      this.ancient.ornamentGlow.setFillStyle(glowCol)
-    }
-  }
-
   findNearby(px: number, py: number): LiveTree | null {
     let best: LiveTree | null = null
     let bestDist = Infinity
     for (const tree of this.trees) {
-      const radius = tree.kind === 'ancient' ? 40 : 28
+      const radius = tree.kind === 'ancient' ? 54 : 28
       const d = Math.hypot(tree.x - px, tree.y - py)
       if (d < radius && d < bestDist) {
         best = tree
@@ -218,7 +207,7 @@ export class IslandTreesController {
 
   shadeSeatFor(tree: LiveTree): { x: number; y: number } {
     if (tree.kind === 'ancient') {
-      return { x: tree.x - 1, y: tree.y + 13 }
+      return { x: tree.x - 14, y: tree.y + 9 }
     }
     return { x: tree.x, y: tree.y + 8 }
   }
@@ -228,11 +217,11 @@ export class IslandTreesController {
     tree.lastShakeAt = nowMs
     tree.shakeEnergy = reducedMotion ? 0.3 : 1
     tree.shakeTime = 0
-    eventBus.emit('TREE_SFX', { kind: tree.kind === 'ancient' ? 'chime' : 'rustle' })
+    eventBus.emit('TREE_SFX', { kind: 'rustle' })
     if (reducedMotion) return true
 
-    const leafCount = tree.kind === 'ancient' ? 8 : 5
-    const spreadX = tree.kind === 'ancient' ? 34 : 18
+    const leafCount = tree.kind === 'ancient' ? 10 : 5
+    const spreadX = tree.kind === 'ancient' ? 48 : 18
     for (let i = 0; i < leafCount; i++) {
       const key =
         tree.nearGarden && i % 3 === 0
@@ -241,8 +230,8 @@ export class IslandTreesController {
             ? 'tree-leaf-olive-v1'
             : 'tree-leaf-oak-v1'
       const lx = tree.x + (Math.random() - 0.5) * spreadX * 2
-      const ly = tree.y - (tree.kind === 'ancient' ? 44 : 30) + (Math.random() - 0.5) * 14
-      const img = this.scene.add.image(lx, ly, key).setDepth(tree.y + 22)
+      const ly = tree.y - (tree.kind === 'ancient' ? 62 : 30) + (Math.random() - 0.5) * 18
+      const img = this.scene.add.image(lx, ly, key).setDepth(tree.y + 24)
       this.leaves.push({
         img,
         vx: (Math.random() - 0.35) * 16,
@@ -320,18 +309,6 @@ export class IslandTreesController {
       sp.rect.setPosition(sp.bx + shift, sp.by + shift * 0.35).setAlpha(0.22 * daySun)
     }
 
-    // 百年古树节日挂饰的夜晚柔光
-    if (this.ancient.ornamentGlow) {
-      const glowCol = ORNAMENT_GLOW_COLOR[this.ornamentStyle]
-      const nightStrength = hour < 5.5 || hour >= 19.6 ? 1 : hour < 7.2 ? 0.4 : hour >= 17.6 ? (hour - 17.6) / 2 : 0
-      if (glowCol === null || nightStrength <= 0.02) {
-        this.ancient.ornamentGlow.setAlpha(0)
-      } else {
-        const pulse = reducedMotion ? 1 : 0.88 + Math.sin(time * 0.0024) * 0.12
-        this.ancient.ornamentGlow.setAlpha(0.26 * nightStrength * pulse)
-      }
-    }
-
     // 每棵树的常态海风摆动 + 摇树回弹 + 靠树乘凉微透树冠
     for (const tree of this.trees) {
       const baseWave = reducedMotion
@@ -343,19 +320,17 @@ export class IslandTreesController {
         tree.shakeTime += dt
         tree.shakeEnergy *= Math.exp(-5.2 * dt)
         const osc = Math.sin(tree.shakeTime * 34)
-        shakeRot = osc * 0.11 * tree.shakeEnergy
-        shakeDx = osc * 2.4 * tree.shakeEnergy
+        const scale = tree.kind === 'ancient' ? 0.58 : 1
+        shakeRot = osc * 0.11 * scale * tree.shakeEnergy
+        shakeDx = osc * 2.4 * scale * tree.shakeEnergy
       } else {
         tree.shakeEnergy = 0
       }
 
       const rot = baseWave * tree.amp + shakeRot
-      const cx = tree.baseX + baseWave * 0.55 + shakeDx
-      const targetAlpha = restingTreeId === tree.id ? 0.84 : 1
+      const cx = tree.baseX + baseWave * (tree.kind === 'ancient' ? 0.35 : 0.55) + shakeDx
+      const targetAlpha = restingTreeId === tree.id ? 0.88 : 1
       tree.canopy.setRotation(rot).setX(cx).setAlpha(targetAlpha)
-      if (tree.ornament) {
-        tree.ornament.setRotation(rot * 1.06).setX(cx).setAlpha(targetAlpha)
-      }
     }
 
     // 靠树乘凉时每隔几秒轻飘一片叶子

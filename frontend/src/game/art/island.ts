@@ -19,7 +19,7 @@ export const SEASIDE_RETURN = { x: 360, y: 338 }
 export const GARDEN_ENTRY = { x: 196, y: 280 }
 export const GARDEN_RETURN = { x: 214, y: 280 }
 export const GARDEN_ARCH = { x: 168, y: 251 }
-export const ANCIENT_TREE = { x: 369, y: 176 }
+export const ANCIENT_TREE = { x: 382, y: 182 }
 export const ISLAND_GROUND_KEY = 'island-ground-v5'
 export const ISLAND_GARDEN_PLOTS: ReadonlyArray<readonly [number, number]> = [
   [148, 265], [168, 265], [188, 265],
@@ -203,11 +203,11 @@ export const ISLAND_TREES: ReadonlyArray<IslandTreeSpec> = [
   { id: 'n-olive-1', x: 305, y: 111, kind: 'olive', name: '北坡橄榄树' },
   { id: 'ne-oak-1', x: 346, y: 105, kind: 'oak', name: '高坡橡树' },
   { id: 'ne-oak-2', x: 384, y: 119, kind: 'oak', name: '风口橡树' },
-  { id: 'ne-oak-3', x: 418, y: 139, kind: 'oak', name: '东北林橡树' },
+  { id: 'ne-oak-3', x: 446, y: 146, kind: 'oak', name: '东北林橡树' },
   { id: 'w-oak-1', x: 106, y: 229, kind: 'oak', nearGarden: true, name: '西岸橡树' },
   { id: 'w-olive-1', x: 112, y: 263, kind: 'olive', nearGarden: true, name: '花圃旁橄榄树' },
   { id: 'garden-oak-1', x: 172, y: 206, kind: 'oak', nearGarden: true, name: '花棚后橡树' },
-  { id: 'e-oak-1', x: 422, y: 202, kind: 'oak', name: '长椅旁橡树' },
+  { id: 'e-oak-1', x: 456, y: 204, kind: 'oak', name: '长椅旁橡树' },
   { id: 'e-oak-2', x: 526, y: 256, kind: 'oak', name: '灯塔后海风树' },
   { id: 'e-olive-1', x: 508, y: 204, kind: 'olive', name: '东坡橄榄树' },
   { id: 'sw-oak-1', x: 208, y: 354, kind: 'oak', name: '南岸草坪树' },
@@ -224,7 +224,7 @@ export const OBSTACLES: Obstacle[] = [
   { x: HOME.x - 48, y: HOME.y - 38, w: 96, h: 38 },
   { x: TOWER.x - 15, y: TOWER.y - 25, w: 30, h: 25 },
   { x: MAIL.x - 8, y: MAIL.y - 8, w: 16, h: 8 },
-  { x: ANCIENT_TREE.x - 10, y: ANCIENT_TREE.y - 7, w: 20, h: 9 },
+  { x: ANCIENT_TREE.x - 16, y: ANCIENT_TREE.y - 14, w: 32, h: 12 },
   ...ISLAND_TREES.map(t => ({ x: t.x - 5, y: t.y - 5, w: 10, h: 7 })),
 ]
 export function createIslandArt(scene: Phaser.Scene): void {

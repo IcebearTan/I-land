@@ -2,10 +2,10 @@ import Phaser from 'phaser'
 import { worldZoom } from '../../visual/layout'
 import { CHARACTER_ATLAS, CHARACTER_ORIGIN, CHARACTER_FOOT, actorFrame, pickFacing, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
-import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal, type TreeOrnamentState } from '../EventBus'
+import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal } from '../EventBus'
 import { makeTexture } from '../pixels'
 import { hash2 } from '../art'
-import { createIslandArt, ISLAND_GROUND_KEY, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, GARDEN_ENTRY, GARDEN_RETURN, GARDEN_ARCH, ANCIENT_TREE, ISLAND_GARDEN_PLOTS, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
+import { createIslandArt, ISLAND_GROUND_KEY, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, GARDEN_ENTRY, GARDEN_RETURN, GARDEN_ARCH, ISLAND_GARDEN_PLOTS, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
 import { IslandTreesController, type LiveTree } from '../art/islandTrees'
 import { ensureGardenFlowerTextures, flowerTextureKey } from '../art/gardenFlowers'
 import type { GardenState } from '../../garden/types'
@@ -183,10 +183,6 @@ export class IslandScene extends Phaser.Scene {
     const onVisibility = () => { if (document.hidden) this.clearInput() }
     const onIdentity = (identity: IslandIdentity) => { this.identity = { ...identity } }
     const onLighthouse = (signal: LighthouseSignal) => { this.applyLighthouseColor(signal.color) }
-    const onTreeOrnament = (orn: TreeOrnamentState) => {
-      this.treesCtrl?.setOrnament(orn.active_style)
-      this.updatePrompt(true)
-    }
     const onMailboxUnread = ({ count }: { count: number }) => {
       this.unreadLetters = Math.max(0, count)
       this.mailboxBadge?.setVisible(this.unreadLetters > 0)
@@ -227,7 +223,6 @@ export class IslandScene extends Phaser.Scene {
     eventBus.on('PANEL_OPENED', onOpen); eventBus.on('PANEL_CLOSED', onClose)
     eventBus.on('IDENTITY_CHANGED', onIdentity); eventBus.on('SCENE_CHANGED', onScene)
     eventBus.on('LIGHTHOUSE_UPDATED', onLighthouse)
-    eventBus.on('TREE_ORNAMENT_UPDATED', onTreeOrnament)
     eventBus.on('MAILBOX_UNREAD_CHANGED', onMailboxUnread)
     eventBus.on('STUDY_ROOF_STATUS', onStudyRoof)
     eventBus.on('GARDEN_STATE_UPDATED', onGardenState)
@@ -239,7 +234,6 @@ export class IslandScene extends Phaser.Scene {
       eventBus.off('PANEL_OPENED', onOpen); eventBus.off('PANEL_CLOSED', onClose)
       eventBus.off('IDENTITY_CHANGED', onIdentity); eventBus.off('SCENE_CHANGED', onScene)
       eventBus.off('LIGHTHOUSE_UPDATED', onLighthouse)
-      eventBus.off('TREE_ORNAMENT_UPDATED', onTreeOrnament)
       eventBus.off('MAILBOX_UNREAD_CHANGED', onMailboxUnread)
       eventBus.off('STUDY_ROOF_STATUS', onStudyRoof)
       eventBus.off('GARDEN_STATE_UPDATED', onGardenState)
@@ -355,7 +349,6 @@ export class IslandScene extends Phaser.Scene {
     for (const [x, y, text] of [
       [HOME.x, 254, '我们的家'],
       [166, 323, '海风花圃'],
-      [ANCIENT_TREE.x, ANCIENT_TREE.y + 30, '百年古树'],
       [TOWER.x, 277, '灯语灯塔'],
     ] as const) {
       const lbl = this.add.text(x, y, text, {
@@ -562,7 +555,7 @@ export class IslandScene extends Phaser.Scene {
   private handleTreeTap(tree: LiveTree): void {
     if (this.panelOpen || this.leaving) return
     const dist = Math.hypot(tree.x - this.player.x, tree.y - this.player.y)
-    const reach = tree.kind === 'ancient' ? 46 : 36
+    const reach = tree.kind === 'ancient' ? 60 : 36
     if (dist <= reach) {
       this.treesCtrl.shake(tree, this.time.now, this.currentHour, this.reducedMotion.matches)
       return
@@ -596,8 +589,8 @@ export class IslandScene extends Phaser.Scene {
               : this.promptTarget.label
       } else if (this.nearbyTree) {
         if (this.nearbyTree.kind === 'ancient') {
-          label = '百年古树 · 换挂饰'
-          secondaryLabel = this.restingTree ? '起身走走' : '树荫下坐一会儿'
+          label = '摇一摇古树'
+          secondaryLabel = this.restingTree ? '起身走走' : '树荫下乘凉'
         } else {
           label = '摇一摇树'
           secondaryLabel = this.restingTree ? '起身走走' : '靠树乘凉'
@@ -610,15 +603,12 @@ export class IslandScene extends Phaser.Scene {
       this.interactionSecondaryLabel = secondaryLabel
       eventBus.emit('INTERACTION_CHANGED', { label, secondaryLabel })
     }
-    const anchor = this.promptTarget ?? this.nearbyTree
+    // 靠近树木不显示头顶悬浮气泡提示，保持海岛画面干净；交互通过底部按钮、点击树或按键触发。
+    const anchor = this.promptTarget
     this.prompt.setVisible(!!anchor && !this.panelOpen)
     if (!anchor || !label) return
     const compactScreen = this.scale.gameSize.width <= 680
-    const promptLine = compactScreen
-      ? label
-      : secondaryLabel
-        ? `${label} · E  |  ${secondaryLabel} · R`
-        : `${label}  ·  E / 轻点`
+    const promptLine = compactScreen ? label : `${label}  ·  E / 轻点`
     this.promptText.setText(promptLine)
     const width = this.promptText.width + 20
     this.promptZone.setSize(width + 4, 42)
@@ -627,15 +617,12 @@ export class IslandScene extends Phaser.Scene {
       .fillStyle(0x8a5a38).fillRect(-width / 2 - 1, -19, width + 2, 38)
       .fillStyle(0xfdf6e9).fillRect(-width / 2, -18, width, 36)
       .fillTriangle(-4, 18, 4, 18, 0, 23)
-    const liftY = this.nearbyTree && !this.promptTarget
-      ? (this.nearbyTree.kind === 'ancient' ? 88 : 54)
-      : 44
     const view = this.cameras.main.worldView
     const halfWorldW = ((width + 4) * this.prompt.scaleX) / 2
     const minX = view.left + halfWorldW + 6
     const maxX = view.right - halfWorldW - 6
     const clampedX = minX <= maxX ? Phaser.Math.Clamp(anchor.x, minX, maxX) : anchor.x
-    this.prompt.setPosition(clampedX, anchor.y - liftY)
+    this.prompt.setPosition(clampedX, anchor.y - 44)
   }
 
   private tryInteract(): void {
@@ -651,10 +638,6 @@ export class IslandScene extends Phaser.Scene {
       return
     }
     if (!this.nearbyTree) return
-    if (this.nearbyTree.kind === 'ancient') {
-      eventBus.emit('OPEN_TREE_ORNAMENT', {})
-      return
-    }
     this.treesCtrl?.shake(this.nearbyTree, this.time.now, this.currentHour, this.reducedMotion.matches)
   }
 

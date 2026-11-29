@@ -39,18 +39,7 @@ export interface InteriorState {
  * 游戏层（Phaser）与 UI 层（React）之间唯一允许的通信通道。
  * 规则：Phaser 不知道 React 存在，React 不碰 canvas。
  */
-export type PanelName = 'mailbox' | 'calendar' | 'bottle' | 'settings' | 'lighthouse' | 'tree'
-
-export interface TreeOrnamentState {
-  mode: string
-  active_style: 'windchime' | 'anniversary' | 'spring' | 'qixi' | 'midautumn' | 'christmas'
-  label: string
-  color: string
-  reason: string
-  updated_by: string
-  updated_by_display: string
-  updated_at: string | null
-}
+export type PanelName = 'mailbox' | 'calendar' | 'bottle' | 'settings' | 'lighthouse'
 
 export interface LighthouseSignal {
   preset: string
@@ -124,8 +113,6 @@ export type GameEvents = {
   OPEN_CALENDAR: Record<string, never>
   OPEN_LIGHTHOUSE: Record<string, never>
   LIGHTHOUSE_UPDATED: LighthouseSignal
-  OPEN_TREE_ORNAMENT: Record<string, never>
-  TREE_ORNAMENT_UPDATED: TreeOrnamentState
   TREE_SFX: { kind: 'rustle' | 'chime' }
   OPEN_BOTTLE: { id: string }
   OPEN_SETTINGS: Record<string, never>

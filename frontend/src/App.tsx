@@ -34,9 +34,6 @@ const MailboxPanel = lazy(() =>
 const LighthousePanel = lazy(() =>
   import('./components/panels/LighthousePanel').then((m) => ({ default: m.LighthousePanel })),
 )
-const TreeOrnamentPanel = lazy(() =>
-  import('./components/panels/TreeOrnamentPanel').then((m) => ({ default: m.TreeOrnamentPanel })),
-)
 const ComingSoonPanel = lazy(() =>
   import('./components/panels/ComingSoonPanel').then((m) => ({ default: m.ComingSoonPanel })),
 )
@@ -365,7 +362,6 @@ export default function App() {
           )}
           <MailboxPanel user={user} />
           <LighthousePanel />
-          <TreeOrnamentPanel />
           <ComingSoonPanel />
           <CalendarFeature />
           <SettingsPanel
