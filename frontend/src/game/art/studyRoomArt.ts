@@ -311,6 +311,31 @@ function drawOakStudyDesk(p: PixelArt): void {
   p.rect(x + 1, y + topH - 4, w - 2, 1, SP.woodMid)
 }
 
+function drawAtticStairHatch(p: PixelArt): void {
+  // 右下地板下楼木梯活板门（与一楼阁楼木梯呼应，提示此处可下楼回客厅）
+  const x = 266
+  const y = 230
+  const w = 32
+  const h = 16
+  p.rect(x + 1, y + h, w, 2, SP.floorLine)
+  p.rect(x, y, w, h, SP.woodOut)
+  p.rect(x + 1, y + 1, w - 2, h - 2, SP.woodDark)
+  p.rect(x + 2, y + 2, w - 4, h - 4, SP.woodMid)
+  p.rect(x + 2, y + 2, w - 4, 1, SP.woodHi)
+  // 木梯横踏步暗纹
+  for (const ry of [y + 5, y + 8, y + 11]) {
+    p.rect(x + 4, ry, w - 8, 1, SP.woodOut)
+    p.rect(x + 4, ry + 1, w - 8, 1, SP.woodLit)
+  }
+  // 左侧两枚黄铜铰链 + 右侧圆形黄铜拉环
+  for (const hy of [y + 3, y + 11]) {
+    p.rect(x + 1, hy, 3, 2, SP.brassDark)
+    p.rect(x + 1, hy, 2, 1, SP.brassHi)
+  }
+  p.rect(x + w - 7, y + 6, 4, 4, SP.woodOut)
+  p.rect(x + w - 6, y + 7, 2, 2, SP.brassHi)
+}
+
 /** Builds the crisp 320x304 static attic room pixel texture once per scene boot. */
 export function buildStudyRoomTexture(scene: Phaser.Scene): void {
   if (scene.textures.exists(STUDY_ROOM_KEY)) return
@@ -318,6 +343,7 @@ export function buildStudyRoomTexture(scene: Phaser.Scene): void {
   drawWallsAndFloor(p)
   drawPitchedTimberRoof(p)
   drawWovenRug(p)
+  drawAtticStairHatch(p)
   drawOakBookshelf(p)
   drawClockAndSconce(p)
   drawOakStudyDesk(p)

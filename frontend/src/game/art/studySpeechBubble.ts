@@ -57,6 +57,7 @@ function formatWhisperCopy(raw: string, hasImage?: boolean): string {
 export class StudySpeechBubbles {
   private readonly scene: Phaser.Scene
   private readonly whispers = new Map<StudyAccount, ActiveWhisper>()
+  private readonly anchors = new Map<StudyAccount, { x: number; y: number }>()
   private readonly onVisibilityChange: () => void
   private zoom = 2
   private reducedMotion = false
@@ -64,6 +65,14 @@ export class StudySpeechBubbles {
   constructor(scene: Phaser.Scene, onVisibilityChange: () => void) {
     this.scene = scene
     this.onVisibilityChange = onVisibilityChange
+  }
+
+  setAnchor(account: StudyAccount, x: number, y: number): void {
+    this.anchors.set(account, { x, y })
+    const item = this.whispers.get(account)
+    if (item && item.label.visible && !item.popTween?.isPlaying() && !item.fadeTween?.isPlaying()) {
+      this.placeWhisper(account, item)
+    }
   }
 
   isShowing(account: StudyAccount): boolean {
@@ -123,12 +132,13 @@ export class StudySpeechBubbles {
       .setText(copy)
     this.placeWhisper(acc, item)
 
+    const restY = this.anchorY(acc)
     item.label.setVisible(true).setAlpha(1)
     if (!this.reducedMotion) {
-      item.label.setY(WHISPER_REST_Y + 4).setAlpha(0)
+      item.label.setY(restY + 4).setAlpha(0)
       item.popTween = this.scene.tweens.add({
         targets: item.label,
-        y: WHISPER_REST_Y,
+        y: restY,
         alpha: 1,
         duration: 240,
         ease: 'Sine.easeOut',
@@ -144,9 +154,10 @@ export class StudySpeechBubbles {
         this.onVisibilityChange()
         return
       }
+      const curY = this.anchorY(acc)
       item.fadeTween = this.scene.tweens.add({
         targets: item.label,
-        y: WHISPER_REST_Y - 6,
+        y: curY - 6,
         alpha: 0,
         duration: 520,
         ease: 'Sine.easeOut',
@@ -158,14 +169,19 @@ export class StudySpeechBubbles {
     })
   }
 
+  private anchorY(acc: StudyAccount): number {
+    const custom = this.anchors.get(acc)
+    return custom ? Math.round(custom.y - 31) : WHISPER_REST_Y
+  }
+
   private placeWhisper(acc: StudyAccount, item: ActiveWhisper): void {
     const seatIdx = acc === 'bear' ? 0 : 1
-    const seatX = STUDY_LAYOUT.seats[seatIdx]
+    const baseX = this.anchors.get(acc)?.x ?? STUDY_LAYOUT.seats[seatIdx]
     const halfW = Math.ceil(item.label.displayWidth / 2)
     const minX = 48 + halfW
     const maxX = 272 - halfW
-    const x = minX <= maxX ? Math.round(Math.max(minX, Math.min(maxX, seatX))) : STUDY_LAYOUT.cx
-    item.label.setPosition(x, WHISPER_REST_Y)
+    const x = minX <= maxX ? Math.round(Math.max(minX, Math.min(maxX, baseX))) : STUDY_LAYOUT.cx
+    item.label.setPosition(x, this.anchorY(acc))
   }
 
   destroy(): void {

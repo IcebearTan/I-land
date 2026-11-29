@@ -274,8 +274,8 @@ function drawDeskProps(r: RectFn, params: StudyDynamicParams): void {
       r(cx + 3 - (f === 2 ? 1 : 0), cy - 6 - (f % 2), 1, 2, '#e8e0d2')
     }
 
-    // Empty carved wooden chair (visible only when seat is unoccupied)
-    if (!seat.present) {
+    // Empty carved wooden chair (visible when seat is unoccupied or actor stood up to roam)
+    if (!(seat.seated ?? seat.present)) {
       r(sx - 9, desk.y + 21, 18, 13, SP.woodOut)
       r(sx - 8, desk.y + 22, 16, 4, SP.woodLit)
       r(sx - 8, desk.y + 22, 16, 1, SP.woodHi)
@@ -299,7 +299,7 @@ function paintChairFronts(scene: Phaser.Scene, params: StudyDynamicParams): void
   }
   const { desk, seats } = STUDY_LAYOUT
   params.seats.forEach((seat, idx) => {
-    if (!seat.present) return
+    if (!(seat.seated ?? seat.present)) return
     const sx = seats[idx]
     const y = desk.y + 24
     // Carved oak backrest wrapping naturally behind seated actor

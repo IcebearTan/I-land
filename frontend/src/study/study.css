@@ -53,6 +53,44 @@
   text-shadow: 0 1px 0 #1c383e;
 }
 
+.study-canvas-dock {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  right: calc(clamp(360px, 37vw, 460px) + 12px);
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.study-roam-notice {
+  margin: 0;
+  max-width: min(420px, 92%);
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.study-roam-hint {
+  margin: 0;
+  padding: 4px 10px;
+  border: 2px solid var(--px-wood-dark);
+  background: rgba(42, 27, 20, 0.82);
+  color: #f6e4c4;
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 2px 0 rgba(24, 14, 10, 0.45);
+}
+
+.study-interact-chip {
+  pointer-events: auto;
+}
+
 /* Right carved-oak console on desktop (synced with studyDesktopConsoleWidth) */
 .study-console {
   position: absolute;
@@ -841,5 +879,16 @@
 
   .study-shell.is-keyboard-open .study-console {
     top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+  }
+
+  .study-canvas-dock {
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(66% + 6px);
+    align-items: flex-end;
+  }
+
+  .study-shell.is-keyboard-open .study-canvas-dock {
+    display: none;
   }
 }

@@ -72,6 +72,10 @@ export function StudyWorkspace({
   const [unreadChatCount, setUnreadChatCount] = useState(0)
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   const [wakeLocked, setWakeLocked] = useState(false)
+  const [localPose, setLocalPose] = useState<'walking' | 'seated'>('walking')
+  const [nearbyLabel, setNearbyLabel] = useState<string | null>(null)
+  const [roamNotice, setRoamNotice] = useState<string | null>(null)
+  const roamNoticeTimer = useRef<number | null>(null)
   const wakeRef = useRef<{ release: () => Promise<void> } | null>(null)
   const prevPhaseRef = useRef<StudyPhase>('idle')
 
@@ -99,10 +103,26 @@ export function StudyWorkspace({
   useEffect(() => {
     refreshOverview()
     const onState = (next: StudySceneState) => setSceneState(next)
+    const onPose = ({ pose }: { pose: 'walking' | 'seated' }) => setLocalPose(pose)
+    const onInteraction = ({ label }: { label: string | null }) => setNearbyLabel(label)
+    const onNotice = ({ text, focusTab }: { text: string; focusTab?: 'timer' | 'chat' }) => {
+      setRoamNotice(text)
+      if (focusTab && window.innerWidth <= 820) setMobileTab(focusTab)
+      if (roamNoticeTimer.current) window.clearTimeout(roamNoticeTimer.current)
+      roamNoticeTimer.current = window.setTimeout(() => setRoamNotice(null), 3600)
+    }
     eventBus.on('STUDY_STATE', onState)
+    eventBus.on('STUDY_POSE_CHANGED', onPose)
+    eventBus.on('INTERACTION_CHANGED', onInteraction)
+    eventBus.on('STUDY_INTERACTION_NOTICE', onNotice)
     eventBus.emit('STUDY_REQUEST_STATE', {})
+    eventBus.emit('INTERACTION_REQUEST_STATE', {})
     return () => {
       eventBus.off('STUDY_STATE', onState)
+      eventBus.off('STUDY_POSE_CHANGED', onPose)
+      eventBus.off('INTERACTION_CHANGED', onInteraction)
+      eventBus.off('STUDY_INTERACTION_NOTICE', onNotice)
+      if (roamNoticeTimer.current) window.clearTimeout(roamNoticeTimer.current)
     }
   }, [refreshOverview])
 
@@ -216,6 +236,7 @@ export function StudyWorkspace({
     <div
       className={`study-shell px-font${keyboardOpen ? ' is-keyboard-open' : ''}`}
       data-study-state={sceneState.connection.state}
+      data-study-pose={localPose}
       data-my-phase={myPhase}
       data-mobile-tab={mobileShowChat ? 'chat' : 'timer'}
     >
@@ -237,6 +258,14 @@ export function StudyWorkspace({
             onClick={() => eventBus.emit('TRAVEL_REQUEST', { from: 'study', to: 'interior' })}
           >
             <span>下楼客厅</span>
+          </button>
+          <button
+            type="button"
+            className={`study-top-chip${localPose === 'seated' ? ' is-active' : ''}`}
+            disabled={transitioning}
+            onClick={() => eventBus.emit('STUDY_POSE_REQUEST', { action: localPose === 'seated' ? 'stand' : 'sit' })}
+          >
+            {localPose === 'seated' ? '起身走走' : '坐回书桌'}
           </button>
         </div>
 
@@ -267,6 +296,30 @@ export function StudyWorkspace({
           )}
         </div>
       </header>
+
+      <div className="study-canvas-dock" aria-live="polite">
+        {roamNotice ? (
+          <p className="study-roam-notice px-panel-dark" role="status">
+            {roamNotice}
+          </p>
+        ) : !isMobileViewport && !transitioning ? (
+          <p className="study-roam-hint">
+            {localPose === 'seated'
+              ? '按 WASD / 点地板起身漫步 · 按 E 切换坐姿'
+              : 'WASD / 点地板自由漫步 · 按 E 或点家具互动'}
+          </p>
+        ) : null}
+        {isMobileViewport && !keyboardOpen && localPose === 'walking' && nearbyLabel && !transitioning && (
+          <button
+            type="button"
+            className="study-interact-chip px-btn px-btn-accent px-btn-sm"
+            onClick={() => eventBus.emit('INTERACT', {})}
+          >
+            <PixelIcon name="spark" size={16} />
+            <span>{nearbyLabel}</span>
+          </button>
+        )}
+      </div>
 
       <aside className={`study-console${desktopCollapsed ? ' is-chat-collapsed' : ''}`}>
         {retryNeeded && (

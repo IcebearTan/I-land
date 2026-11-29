@@ -11,7 +11,7 @@ export const STUDY_H = 304
 export const STUDY_CORE = { x: 0, y: 32, w: 320, h: 224 } as const
 export const STUDY_MOBILE_FOCUS = { cx: 160, cy: 136, w: 232, h: 158 } as const
 
-export const STUDY_ROOM_KEY = 'study-attic-room-v2'
+export const STUDY_ROOM_KEY = 'study-attic-room-v3'
 export const STUDY_DYNAMIC_KEY = 'study-attic-dyn-v2'
 export const STUDY_CHAIRS_KEY = 'study-attic-chairs-v2'
 
@@ -88,6 +88,7 @@ export const SP = {
 export interface StudySeatVisual {
   account: StudyAccount
   present: boolean
+  seated?: boolean
   phase: StudyPhase
   goalText: string
 }
