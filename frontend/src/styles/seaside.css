@@ -259,7 +259,7 @@
     width: min(244px, calc(100% - 122px));
     align-items: flex-end;
   }
-  .seaside-ui[data-seaside-pose='standing'] .island-interact-bubble {
+  .seaside-ui[data-seaside-pose='standing'] .island-interact-stack {
     bottom: max(112px, calc(env(safe-area-inset-bottom) + 102px));
   }
 }

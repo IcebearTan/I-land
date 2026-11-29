@@ -46,6 +46,7 @@ export class AudioScene extends Phaser.Scene {
       if (this.unlocked && !this.failure && !this.settings.muted) this.loadLoops()
     }
     const unlock = () => this.unlockFromClick()
+    const treeSfx = ({ kind }: { kind: 'rustle' | 'chime' }) => this.playTreeSfx(kind)
     const firstGesture = () => { if (!this.unlocked || (this.webContext && this.webContext.state !== 'running')) this.unlockFromClick() }
     const state = () => {
       eventBus.emit('AUDIO_READY', {})
@@ -65,6 +66,7 @@ export class AudioScene extends Phaser.Scene {
     eventBus.on('AUDIO_CONTEXT', context)
     eventBus.on('AUDIO_UNLOCK', unlock)
     eventBus.on('AUDIO_REQUEST_STATE', state)
+    eventBus.on('TREE_SFX', treeSfx)
     document.addEventListener('visibilitychange', visibility)
     // 默认开启：浏览器允许时直接播放，否则首次点击/输入即解锁（早于登录请求）。
     document.addEventListener('pointerdown', firstGesture, { capture: true })
@@ -80,6 +82,7 @@ export class AudioScene extends Phaser.Scene {
       eventBus.off('AUDIO_CONTEXT', context)
       eventBus.off('AUDIO_UNLOCK', unlock)
       eventBus.off('AUDIO_REQUEST_STATE', state)
+      eventBus.off('TREE_SFX', treeSfx)
       document.removeEventListener('visibilitychange', visibility)
       document.removeEventListener('pointerdown', firstGesture, { capture: true })
       document.removeEventListener('keydown', firstGesture, { capture: true })
@@ -155,6 +158,48 @@ export class AudioScene extends Phaser.Scene {
       if (!this.failure && this.unlocked && !this.settings.muted) this.loadLoops()
     })
     this.load.start()
+  }
+
+  private playTreeSfx(kind: 'rustle' | 'chime'): void {
+    const ctx = this.webContext
+    if (!ctx || !this.canPlay() || !this.settings.ambience_enabled || this.settings.ambience_volume <= 0) return
+    const vol = Math.min(1, Math.max(0.1, this.settings.ambience_volume))
+    const t0 = ctx.currentTime
+    if (kind === 'rustle') {
+      const length = Math.floor(ctx.sampleRate * 0.24)
+      const buf = ctx.createBuffer(1, length, ctx.sampleRate)
+      const data = buf.getChannelData(0)
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * 0.65
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.setValueAtTime(920, t0)
+      filter.frequency.exponentialRampToValueAtTime(1480, t0 + 0.22)
+      filter.Q.value = 1.4
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.0001, t0)
+      gain.gain.linearRampToValueAtTime(0.075 * vol, t0 + 0.045)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.23)
+      src.connect(filter).connect(gain).connect(ctx.destination)
+      src.start(t0)
+      src.stop(t0 + 0.24)
+      return
+    }
+    // 温和的木质/玻璃海风风铃三音
+    const notes = [1046.5, 1318.5, 1568.0]
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, t0 + idx * 0.065)
+      gain.gain.setValueAtTime(0.0001, t0 + idx * 0.065)
+      gain.gain.linearRampToValueAtTime(0.045 * vol, t0 + idx * 0.065 + 0.015)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + idx * 0.065 + 0.52)
+      osc.connect(gain).connect(ctx.destination)
+      osc.start(t0 + idx * 0.065)
+      osc.stop(t0 + idx * 0.065 + 0.55)
+    })
   }
 
   private canPlay(): boolean {

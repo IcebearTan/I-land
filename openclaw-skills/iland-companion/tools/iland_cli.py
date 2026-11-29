@@ -92,6 +92,12 @@ def _cmd_lighthouse(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, 
     return {"ok": True, **api_request(cfg, "PUT", "/api/lighthouse", payload=body)}
 
 
+def _cmd_tree(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
+    if args.action == "get":
+        return {"ok": True, **api_request(cfg, "GET", "/api/tree/ornament")}
+    return {"ok": True, **api_request(cfg, "PUT", "/api/tree/ornament", payload={"mode": args.mode})}
+
+
 def _cmd_letters(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
     if args.action == "list":
         res = api_request(cfg, "GET", "/api/letters")
@@ -235,6 +241,16 @@ def build_parser() -> argparse.ArgumentParser:
     lh_set.add_argument("--preset", required=True, choices=["amber", "coral", "lavender", "sea", "ivory"])
     lh_set.add_argument("--message", default="")
 
+    p_tree = sub.add_parser("tree", help="百年古树节日挂饰")
+    tree_sub = p_tree.add_subparsers(dest="action", required=True)
+    tree_sub.add_parser("get")
+    tree_set = tree_sub.add_parser("set")
+    tree_set.add_argument(
+        "--mode",
+        required=True,
+        choices=["auto", "windchime", "anniversary", "spring", "qixi", "midautumn", "christmas"],
+    )
+
     p_gd = sub.add_parser("garden", help="海风花圃")
     gd_sub = p_gd.add_subparsers(dest="action", required=True)
     gd_st = gd_sub.add_parser("status")
@@ -333,6 +349,7 @@ def main(argv: list[str] | None = None) -> int:
         "study": _cmd_study,
         "garden": _cmd_garden,
         "lighthouse": _cmd_lighthouse,
+        "tree": _cmd_tree,
         "letters": _cmd_letters,
         "anniversaries": _cmd_anniversaries,
         "memories": _cmd_memories,

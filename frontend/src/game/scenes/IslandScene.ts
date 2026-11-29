@@ -2,10 +2,11 @@ import Phaser from 'phaser'
 import { worldZoom } from '../../visual/layout'
 import { CHARACTER_ATLAS, CHARACTER_ORIGIN, CHARACTER_FOOT, actorFrame, pickFacing, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
-import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal } from '../EventBus'
+import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal, type TreeOrnamentState } from '../EventBus'
 import { makeTexture } from '../pixels'
 import { hash2 } from '../art'
-import { createIslandArt, ISLAND_GROUND_KEY, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, GARDEN_ENTRY, GARDEN_RETURN, GARDEN_ARCH, ISLAND_GARDEN_PLOTS, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
+import { createIslandArt, ISLAND_GROUND_KEY, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, GARDEN_ENTRY, GARDEN_RETURN, GARDEN_ARCH, ANCIENT_TREE, ISLAND_GARDEN_PLOTS, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
+import { IslandTreesController, type LiveTree } from '../art/islandTrees'
 import { ensureGardenFlowerTextures, flowerTextureKey } from '../art/gardenFlowers'
 import type { GardenState } from '../../garden/types'
 import { COTTAGE_KEY, COTTAGE_META } from '../art/cottage'
@@ -25,7 +26,6 @@ function phaseAtHour(h: number): Phase {
 }
 
 interface Interactable { x: number; y: number; label: string; event: 'mailbox' | 'lighthouse' | 'bottle' | 'seaside' | 'interior' | 'garden' }
-interface SwayingCanopy { img: Phaser.GameObjects.Image; baseX: number; phase: number; amp: number }
 interface WindLeaf { img: Phaser.GameObjects.Image; originX: number; originY: number; life: number; maxLife: number; drift: number }
 interface SmokePuff { img: Phaser.GameObjects.Rectangle; phase: number }
 interface WaveRipple { img: Phaser.GameObjects.Image; baseX: number; phase: number; drift: number }
@@ -36,6 +36,7 @@ export class IslandScene extends Phaser.Scene {
   private moveInput = { x: 0, y: 0 }
   private destination!: Phaser.GameObjects.Graphics
   private interactionLabel: string | null = null
+  private interactionSecondaryLabel: string | null = null
   private player!: Phaser.Physics.Arcade.Sprite
   private shadow!: Phaser.GameObjects.Ellipse
   private keys!: Record<string, Phaser.Input.Keyboard.Key>
@@ -52,6 +53,7 @@ export class IslandScene extends Phaser.Scene {
   private sceneLabelFrames: Array<{ x: number; y: number; lbl: Phaser.GameObjects.Text; bg: Phaser.GameObjects.Graphics }> = []
   private promptText!: Phaser.GameObjects.Text
   private promptBg!: Phaser.GameObjects.Graphics
+  private promptZone!: Phaser.GameObjects.Zone
   private promptTarget: Interactable | null = null
   private lighting!: IslandLighting
   private currentHour = 12
@@ -69,7 +71,10 @@ export class IslandScene extends Phaser.Scene {
   private gardenHint: string | null = null
   private gardenButterflies: GardenButterfly[] = []
   private gardenHasBlooms = false
-  private canopies: SwayingCanopy[] = []
+  private treesCtrl!: IslandTreesController
+  private nearbyTree: LiveTree | null = null
+  private restingTree: LiveTree | null = null
+  private pendingTreeShake: LiveTree | null = null
   private windLeaves: WindLeaf[] = []
   private chimneySmoke: SmokePuff[] = []
   private interactables: Interactable[] = [
@@ -91,14 +96,15 @@ export class IslandScene extends Phaser.Scene {
     this.walkClock = 0
     this.moveInput = { x: 0, y: 0 }
     this.interactionLabel = null
-    this.promptTarget = null; this.leaving = false
+    this.interactionSecondaryLabel = null
+    this.promptTarget = null; this.nearbyTree = null; this.restingTree = null; this.pendingTreeShake = null; this.leaving = false
   }
 
   create(): void {
     this.sceneLabels = []
     this.sceneLabelFrames = []
     this.panelOpen = false; this.tapTarget = null; this.secondTimer = 0; this.audioTimer = 0
-    this.ripples = []; this.canopies = []; this.windLeaves = []; this.chimneySmoke = []; this.gardenPlotsSprites = []; this.gardenButterflies = []; this.gardenHasBlooms = false; this.waveFrame = 0
+    this.ripples = []; this.windLeaves = []; this.chimneySmoke = []; this.gardenPlotsSprites = []; this.gardenButterflies = []; this.gardenHasBlooms = false; this.waveFrame = 0
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height)
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height)
     createIslandArt(this)
@@ -131,7 +137,7 @@ export class IslandScene extends Phaser.Scene {
     this.fitZoom()
     this.destination = this.add.graphics().setDepth(2).setVisible(false)
     this.destination.lineStyle(1, 0xfdf6e9).strokeEllipse(0, 0, 14, 7).lineStyle(1, 0x8a5a38).strokeEllipse(0, 0, 18, 11)
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,E,SPACE') as Record<string, Phaser.Input.Keyboard.Key>
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,E,SPACE,R') as Record<string, Phaser.Input.Keyboard.Key>
     this.input.keyboard!.enabled = true
     this.input.keyboard!.enableGlobalCapture()
     this.input.keyboard!.resetKeys()
@@ -139,6 +145,8 @@ export class IslandScene extends Phaser.Scene {
       if (this.panelOpen || this.leaving || objects.length) return
       const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
       if (!this.walkable(world.x, world.y)) return
+      this.restingTree = null
+      this.pendingTreeShake = null
       this.tapTarget = new Phaser.Math.Vector2(world.x, world.y)
       this.destination.setPosition(world.x, world.y + 5).setVisible(true)
     }
@@ -147,15 +155,20 @@ export class IslandScene extends Phaser.Scene {
     this.promptText = this.add.text(0, 0, '', {
       fontFamily: PIXEL_FONT_FAMILY, fontSize: SCREEN_BODY_PX, color: '#3b2117', resolution: 3,
     }).setOrigin(.5)
-    const zone = this.add.zone(0, 0, 170, 44).setInteractive({ useHandCursor: true })
+    this.promptZone = this.add.zone(0, 0, 170, 44).setInteractive({ useHandCursor: true })
     const onPrompt = () => this.tryInteract()
-    zone.on('pointerdown', onPrompt)
-    this.prompt = this.add.container(0, 0, [this.promptBg, this.promptText, zone]).setDepth(9000).setVisible(false).setScale(screenTextScale(this.cameras.main.zoom))
+    this.promptZone.on('pointerdown', onPrompt)
+    this.prompt = this.add.container(0, 0, [this.promptBg, this.promptText, this.promptZone]).setDepth(9000).setVisible(false).setScale(screenTextScale(this.cameras.main.zoom))
     const onMove = (input: { x: number; y: number }) => {
       this.moveInput = this.panelOpen || this.leaving ? { x: 0, y: 0 } : input
-      if (input.x || input.y) this.tapTarget = null
+      if (input.x || input.y) {
+        this.tapTarget = null
+        this.pendingTreeShake = null
+        this.restingTree = null
+      }
     }
     const onInteract = () => this.tryInteract()
+    const onInteractSecondary = () => this.trySecondaryInteract()
     const onInteractionState = () => this.updatePrompt(true)
     const onOpen = () => {
       this.panelOpen = true; this.clearInput(); this.prompt.setVisible(false)
@@ -170,6 +183,10 @@ export class IslandScene extends Phaser.Scene {
     const onVisibility = () => { if (document.hidden) this.clearInput() }
     const onIdentity = (identity: IslandIdentity) => { this.identity = { ...identity } }
     const onLighthouse = (signal: LighthouseSignal) => { this.applyLighthouseColor(signal.color) }
+    const onTreeOrnament = (orn: TreeOrnamentState) => {
+      this.treesCtrl?.setOrnament(orn.active_style)
+      this.updatePrompt(true)
+    }
     const onMailboxUnread = ({ count }: { count: number }) => {
       this.unreadLetters = Math.max(0, count)
       this.mailboxBadge?.setVisible(this.unreadLetters > 0)
@@ -205,11 +222,12 @@ export class IslandScene extends Phaser.Scene {
     }
     this.game.events.on('blur', onBlur)
     document.addEventListener('visibilitychange', onVisibility)
-    eventBus.on('MOVE_INPUT', onMove); eventBus.on('INTERACT', onInteract)
+    eventBus.on('MOVE_INPUT', onMove); eventBus.on('INTERACT', onInteract); eventBus.on('INTERACT_SECONDARY', onInteractSecondary)
     eventBus.on('INTERACTION_REQUEST_STATE', onInteractionState)
     eventBus.on('PANEL_OPENED', onOpen); eventBus.on('PANEL_CLOSED', onClose)
     eventBus.on('IDENTITY_CHANGED', onIdentity); eventBus.on('SCENE_CHANGED', onScene)
     eventBus.on('LIGHTHOUSE_UPDATED', onLighthouse)
+    eventBus.on('TREE_ORNAMENT_UPDATED', onTreeOrnament)
     eventBus.on('MAILBOX_UNREAD_CHANGED', onMailboxUnread)
     eventBus.on('STUDY_ROOF_STATUS', onStudyRoof)
     eventBus.on('GARDEN_STATE_UPDATED', onGardenState)
@@ -221,16 +239,18 @@ export class IslandScene extends Phaser.Scene {
       eventBus.off('PANEL_OPENED', onOpen); eventBus.off('PANEL_CLOSED', onClose)
       eventBus.off('IDENTITY_CHANGED', onIdentity); eventBus.off('SCENE_CHANGED', onScene)
       eventBus.off('LIGHTHOUSE_UPDATED', onLighthouse)
+      eventBus.off('TREE_ORNAMENT_UPDATED', onTreeOrnament)
       eventBus.off('MAILBOX_UNREAD_CHANGED', onMailboxUnread)
       eventBus.off('STUDY_ROOF_STATUS', onStudyRoof)
       eventBus.off('GARDEN_STATE_UPDATED', onGardenState)
       this.scale.off('resize', this.fitZoom, this)
       this.game.events.off('blur', onBlur)
       document.removeEventListener('visibilitychange', onVisibility)
-      eventBus.off('MOVE_INPUT', onMove); eventBus.off('INTERACT', onInteract)
+      eventBus.off('MOVE_INPUT', onMove); eventBus.off('INTERACT', onInteract); eventBus.off('INTERACT_SECONDARY', onInteractSecondary)
       eventBus.off('INTERACTION_REQUEST_STATE', onInteractionState)
-      this.input.off('pointerdown', onPointer); zone.off('pointerdown', onPrompt)
-      eventBus.emit('INTERACTION_CHANGED', { label: null })
+      this.input.off('pointerdown', onPointer); this.promptZone.off('pointerdown', onPrompt)
+      this.treesCtrl?.destroy()
+      eventBus.emit('INTERACTION_CHANGED', { label: null, secondaryLabel: null })
       this.input.keyboard!.removeCapture(Object.values(this.keys).map(key => key.keyCode))
       this.input.keyboard!.disableGlobalCapture()
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup)
@@ -295,13 +315,8 @@ export class IslandScene extends Phaser.Scene {
     object(TOWER.x, TOWER.y, 'lighthouse-v3', 48, .5, 108 / 116)
     // Daytime subtle beacon tint inside lighthouse lantern glass
     this.towerDayBeacon = this.add.rectangle(TOWER.x, TOWER.y - 84, 12, 13, this.towerColor, .28).setDepth(TOWER.y + 0.5)
-    // Split trees: grounded roots + independently swaying sea-breeze canopies
-    TREES.forEach(([x, y], i) => {
-      const kind = i % 5 === 0 ? 'olive' : 'oak'
-      object(x, y, `${kind}-trunk-v4`, 38)
-      const canopy = this.add.image(x, y - 22, `${kind}-canopy-v4`).setOrigin(.5, .86).setDepth(y + 0.2)
-      this.canopies.push({ img: canopy, baseX: x, phase: x * 0.022 + y * 0.014 + i * 0.4, amp: 0.028 + (i % 3) * 0.005 })
-    })
+    // 百年古树（含节日挂饰/凉席）与全岛 18 棵可摇动大树
+    this.treesCtrl = new IslandTreesController(this, (tree) => this.handleTreeTap(tree))
     // Gentle occasional wind-blown leaves drifting from island trees
     for (let i = 0; i < 6; i++) {
       const [tx, ty] = TREES[(i * 3 + 1) % TREES.length]
@@ -337,7 +352,12 @@ export class IslandScene extends Phaser.Scene {
       fontFamily: PIXEL_FONT_FAMILY, fontSize: SCREEN_LABEL_PX, color: '#fffaf0', resolution: 3,
     }).setOrigin(.5).setDepth(SEASIDE_ENTRY.y + 1))
     // 位置标识统一使用 ArkPixel 像素字 + 精致雕花橡木像素底框，并在字体加载完成后重绘一次确保无回退。
-    for (const [x, y, text] of [[HOME.x, 254, '我们的家'], [166, 323, '海风花圃'], [TOWER.x, 277, '灯语灯塔']] as const) {
+    for (const [x, y, text] of [
+      [HOME.x, 254, '我们的家'],
+      [166, 323, '海风花圃'],
+      [ANCIENT_TREE.x, ANCIENT_TREE.y + 30, '百年古树'],
+      [TOWER.x, 277, '灯语灯塔'],
+    ] as const) {
       const lbl = this.add.text(x, y, text, {
         fontFamily: PIXEL_FONT_FAMILY, fontSize: SCREEN_LABEL_PX, color: '#3b2117',
         backgroundColor: '#f8e6c2', padding: { x: 5, y: 2 }, resolution: 3,
@@ -395,10 +415,20 @@ export class IslandScene extends Phaser.Scene {
       dx = Number(this.keys.D.isDown || this.keys.RIGHT.isDown) - Number(this.keys.A.isDown || this.keys.LEFT.isDown)
       dy = Number(this.keys.S.isDown || this.keys.DOWN.isDown) - Number(this.keys.W.isDown || this.keys.UP.isDown)
       if (!dx && !dy) { dx = this.moveInput.x; dy = this.moveInput.y }
-      if (dx || dy) this.tapTarget = null
-      else if (this.tapTarget) {
+      if (dx || dy) {
+        this.tapTarget = null
+        this.pendingTreeShake = null
+        this.restingTree = null
+      } else if (this.tapTarget) {
         dx = this.tapTarget.x - this.player.x; dy = this.tapTarget.y - this.player.y
-        if (Math.hypot(dx, dy) < 2.5) { this.tapTarget = null; dx = 0; dy = 0 }
+        if (Math.hypot(dx, dy) < 2.5) {
+          this.tapTarget = null; dx = 0; dy = 0
+          if (this.pendingTreeShake) {
+            const targetTree = this.pendingTreeShake
+            this.pendingTreeShake = null
+            this.treesCtrl?.shake(targetTree, time, this.currentHour, this.reducedMotion.matches)
+          }
+        }
       }
     }
     this.player.setVelocity(0, 0)
@@ -424,7 +454,10 @@ export class IslandScene extends Phaser.Scene {
     if (moved) this.walkClock += Math.min(50, delta)
     else this.walkClock = 0
     this.player.setDepth(this.player.y)
-    this.player.setTexture(CHARACTER_ATLAS, actorFrame(this.identity.character, this.facingDir, !this.reducedMotion.matches && moved, this.walkClock)).setFlipX(false)
+    const spriteFrame = this.restingTree
+      ? `${this.identity.character}-sit-down`
+      : actorFrame(this.identity.character, this.facingDir, !this.reducedMotion.matches && moved, this.walkClock)
+    this.player.setTexture(CHARACTER_ATLAS, spriteFrame).setFlipX(false)
     this.destination.setVisible(!!this.tapTarget && !this.panelOpen && !this.leaving)
     this.shadow.setPosition(this.player.x, this.player.y - 1)
     if (this.reducedMotion.matches) {
@@ -453,13 +486,10 @@ export class IslandScene extends Phaser.Scene {
         this.mailboxBadge.setY(MAIL.y - 33 - (Math.floor(time / 440) % 2) * 2)
       }
     }
-    // Coastal sea-breeze canopy sway + occasional drifting leaves + lighthouse sweep beam
+    // 百年古树 + 全岛大树风摆、摇树回弹、落叶/橡果/惊鸟/萤火虫彩蛋
+    this.treesCtrl?.update(time, delta, this.currentHour, this.restingTree?.id ?? null, this.reducedMotion.matches)
+    // Coastal occasional drifting leaves + chimney smoke + garden butterflies
     if (!this.reducedMotion.matches) {
-      for (const tree of this.canopies) {
-        const wave = Math.sin(time * 0.0015 + tree.phase) + Math.sin(time * 0.0007 + tree.phase * 0.5) * 0.4
-        tree.img.setRotation(wave * tree.amp)
-        tree.img.setX(tree.baseX + wave * 0.55)
-      }
       for (const lf of this.windLeaves) {
         lf.life = (lf.life + delta) % lf.maxLife
         const p = lf.life / lf.maxLife
@@ -507,6 +537,7 @@ export class IslandScene extends Phaser.Scene {
     this.syncLighting(time)
     this.updatePrompt()
     if (Phaser.Input.Keyboard.JustDown(this.keys.E) || Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) this.tryInteract()
+    if (Phaser.Input.Keyboard.JustDown(this.keys.R)) this.trySecondaryInteract()
     this.secondTimer += delta
     if (this.secondTimer > 1000) { this.secondTimer = 0; this.updateDayNight() }
     this.audioTimer += delta
@@ -528,44 +559,122 @@ export class IslandScene extends Phaser.Scene {
     if (!onDock && landDistance(x, y - 1) > .967) return false
     return !OBSTACLES.some(o => x + 4 > o.x && x - 4 < o.x + o.w && y > o.y && y - 4 < o.y + o.h)
   }
+  private handleTreeTap(tree: LiveTree): void {
+    if (this.panelOpen || this.leaving) return
+    const dist = Math.hypot(tree.x - this.player.x, tree.y - this.player.y)
+    const reach = tree.kind === 'ancient' ? 46 : 36
+    if (dist <= reach) {
+      this.treesCtrl.shake(tree, this.time.now, this.currentHour, this.reducedMotion.matches)
+      return
+    }
+    const seat = this.treesCtrl.shadeSeatFor(tree)
+    if (!this.walkable(seat.x, seat.y)) return
+    this.restingTree = null
+    this.pendingTreeShake = tree
+    this.tapTarget = new Phaser.Math.Vector2(seat.x, seat.y)
+    this.destination.setPosition(seat.x, seat.y + 5).setVisible(true)
+  }
+
   private updatePrompt(force = false): void {
     this.promptTarget = this.leaving ? null : this.interactables
       .filter(it => Math.hypot(it.x - this.player.x, it.y - this.player.y) < 34)
       .sort((a, b) => Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y))[0] ?? null
-    const label = this.panelOpen
+    this.nearbyTree = this.leaving || this.promptTarget
       ? null
-      : this.promptTarget
-        ? this.promptTarget.event === 'mailbox' && this.unreadLetters > 0
+      : this.restingTree ?? this.treesCtrl?.findNearby(this.player.x, this.player.y) ?? null
+
+    let label: string | null = null
+    let secondaryLabel: string | null = null
+    if (!this.panelOpen) {
+      if (this.promptTarget) {
+        label = this.promptTarget.event === 'mailbox' && this.unreadLetters > 0
           ? `${this.promptTarget.label} · ${this.unreadLetters} 封未拆`
           : this.promptTarget.event === 'interior' && this.studyCompanionNote
             ? `回家 · ${this.studyCompanionNote}`
             : this.promptTarget.event === 'garden' && this.gardenHint
               ? `海风花圃 · ${this.gardenHint}`
               : this.promptTarget.label
-        : null
-    if (label !== this.interactionLabel || force) {
-      this.interactionLabel = label
-      eventBus.emit('INTERACTION_CHANGED', { label })
+      } else if (this.nearbyTree) {
+        if (this.nearbyTree.kind === 'ancient') {
+          label = '百年古树 · 换挂饰'
+          secondaryLabel = this.restingTree ? '起身走走' : '树荫下坐一会儿'
+        } else {
+          label = '摇一摇树'
+          secondaryLabel = this.restingTree ? '起身走走' : '靠树乘凉'
+        }
+      }
     }
-    this.prompt.setVisible(!!this.promptTarget && !this.panelOpen)
-    if (!this.promptTarget) return
-    this.promptText.setText(`${label ?? this.promptTarget.label}  ·  E / 轻点`)
+
+    if (label !== this.interactionLabel || secondaryLabel !== this.interactionSecondaryLabel || force) {
+      this.interactionLabel = label
+      this.interactionSecondaryLabel = secondaryLabel
+      eventBus.emit('INTERACTION_CHANGED', { label, secondaryLabel })
+    }
+    const anchor = this.promptTarget ?? this.nearbyTree
+    this.prompt.setVisible(!!anchor && !this.panelOpen)
+    if (!anchor || !label) return
+    const compactScreen = this.scale.gameSize.width <= 680
+    const promptLine = compactScreen
+      ? label
+      : secondaryLabel
+        ? `${label} · E  |  ${secondaryLabel} · R`
+        : `${label}  ·  E / 轻点`
+    this.promptText.setText(promptLine)
     const width = this.promptText.width + 20
+    this.promptZone.setSize(width + 4, 42)
     this.promptBg.clear()
       .fillStyle(0x4a2918).fillRect(-width / 2 - 2, -20, width + 4, 40)
       .fillStyle(0x8a5a38).fillRect(-width / 2 - 1, -19, width + 2, 38)
       .fillStyle(0xfdf6e9).fillRect(-width / 2, -18, width, 36)
       .fillTriangle(-4, 18, 4, 18, 0, 23)
-    this.prompt.setPosition(this.promptTarget.x, this.promptTarget.y - 44)
+    const liftY = this.nearbyTree && !this.promptTarget
+      ? (this.nearbyTree.kind === 'ancient' ? 88 : 54)
+      : 44
+    const view = this.cameras.main.worldView
+    const halfWorldW = ((width + 4) * this.prompt.scaleX) / 2
+    const minX = view.left + halfWorldW + 6
+    const maxX = view.right - halfWorldW - 6
+    const clampedX = minX <= maxX ? Phaser.Math.Clamp(anchor.x, minX, maxX) : anchor.x
+    this.prompt.setPosition(clampedX, anchor.y - liftY)
   }
+
   private tryInteract(): void {
-    if (this.panelOpen || this.leaving || !this.promptTarget) return
-    if (this.promptTarget.event === 'mailbox') eventBus.emit('OPEN_MAILBOX', { unread: 0 })
-    else if (this.promptTarget.event === 'lighthouse') eventBus.emit('OPEN_LIGHTHOUSE', {})
-    else if (this.promptTarget.event === 'bottle') eventBus.emit('OPEN_BOTTLE', { id: 'shore' })
-    else if (this.promptTarget.event === 'interior') eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'interior', returnPoint: { x: HOME.x, y: HOME.y + 16 } })
-    else if (this.promptTarget.event === 'garden') eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'garden', returnPoint: { ...GARDEN_RETURN } })
-    else eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'seaside', returnPoint: { ...SEASIDE_RETURN } })
+    if (this.panelOpen || this.leaving) return
+    if (this.promptTarget) {
+      this.restingTree = null
+      if (this.promptTarget.event === 'mailbox') eventBus.emit('OPEN_MAILBOX', { unread: 0 })
+      else if (this.promptTarget.event === 'lighthouse') eventBus.emit('OPEN_LIGHTHOUSE', {})
+      else if (this.promptTarget.event === 'bottle') eventBus.emit('OPEN_BOTTLE', { id: 'shore' })
+      else if (this.promptTarget.event === 'interior') eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'interior', returnPoint: { x: HOME.x, y: HOME.y + 16 } })
+      else if (this.promptTarget.event === 'garden') eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'garden', returnPoint: { ...GARDEN_RETURN } })
+      else eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'seaside', returnPoint: { ...SEASIDE_RETURN } })
+      return
+    }
+    if (!this.nearbyTree) return
+    if (this.nearbyTree.kind === 'ancient') {
+      eventBus.emit('OPEN_TREE_ORNAMENT', {})
+      return
+    }
+    this.treesCtrl?.shake(this.nearbyTree, this.time.now, this.currentHour, this.reducedMotion.matches)
+  }
+
+  private trySecondaryInteract(): void {
+    if (this.panelOpen || this.leaving) return
+    if (this.restingTree) {
+      this.restingTree = null
+      this.updatePrompt(true)
+      return
+    }
+    if (!this.nearbyTree) return
+    const seat = this.treesCtrl.shadeSeatFor(this.nearbyTree)
+    if (!this.walkable(seat.x, seat.y)) return
+    this.tapTarget = null
+    this.pendingTreeShake = null
+    this.player.setPosition(seat.x, seat.y)
+    this.facingDir = 'down'
+    this.restingTree = this.nearbyTree
+    this.treesCtrl.shake(this.nearbyTree, this.time.now, this.currentHour, this.reducedMotion.matches)
+    this.updatePrompt(true)
   }
   private updateDayNight(): void {
     const now = new Date(), h = now.getHours() + now.getMinutes() / 60, phase = phaseAtHour(h)

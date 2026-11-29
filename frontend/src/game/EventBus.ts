@@ -39,7 +39,18 @@ export interface InteriorState {
  * 游戏层（Phaser）与 UI 层（React）之间唯一允许的通信通道。
  * 规则：Phaser 不知道 React 存在，React 不碰 canvas。
  */
-export type PanelName = 'mailbox' | 'calendar' | 'bottle' | 'settings' | 'lighthouse'
+export type PanelName = 'mailbox' | 'calendar' | 'bottle' | 'settings' | 'lighthouse' | 'tree'
+
+export interface TreeOrnamentState {
+  mode: string
+  active_style: 'windchime' | 'anniversary' | 'spring' | 'qixi' | 'midautumn' | 'christmas'
+  label: string
+  color: string
+  reason: string
+  updated_by: string
+  updated_by_display: string
+  updated_at: string | null
+}
 
 export interface LighthouseSignal {
   preset: string
@@ -105,13 +116,17 @@ export type GameEvents = {
   EXIT_TO_LOGIN: Record<string, never>
   MOVE_INPUT: { x: number; y: number }
   INTERACT: Record<string, never>
-  INTERACTION_CHANGED: { label: string | null }
+  INTERACT_SECONDARY: Record<string, never>
+  INTERACTION_CHANGED: { label: string | null; secondaryLabel?: string | null }
   INTERACTION_REQUEST_STATE: Record<string, never>
   OPEN_MAILBOX: { unread: number }
   MAILBOX_UNREAD_CHANGED: { count: number }
   OPEN_CALENDAR: Record<string, never>
   OPEN_LIGHTHOUSE: Record<string, never>
   LIGHTHOUSE_UPDATED: LighthouseSignal
+  OPEN_TREE_ORNAMENT: Record<string, never>
+  TREE_ORNAMENT_UPDATED: TreeOrnamentState
+  TREE_SFX: { kind: 'rustle' | 'chime' }
   OPEN_BOTTLE: { id: string }
   OPEN_SETTINGS: Record<string, never>
   /** 声音场景启动/重建后，UI 重发当前账号与偏好快照 */

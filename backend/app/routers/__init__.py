@@ -7,6 +7,7 @@ from .lighthouse import router as lighthouse_router
 from .memories import router as memories_router
 from .misc import router as misc_router
 from .settings import router as settings_router
+from .tree import router as tree_router
 from .uploads import router as uploads_router
 from .world import router as world_router
 from .rooms import router as rooms_router
@@ -22,6 +23,7 @@ __all__ = [
     "memories_router",
     "misc_router",
     "settings_router",
+    "tree_router",
     "uploads_router",
     "world_router",
     "rooms_router",

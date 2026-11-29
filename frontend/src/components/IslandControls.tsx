@@ -9,6 +9,7 @@ import { PixelIcon } from './PixelIcon'
  */
 export function IslandControls() {
   const [label, setLabel] = useState<string | null>(null)
+  const [secondaryLabel, setSecondaryLabel] = useState<string | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
   const [stick, setStick] = useState({ x: 0, y: 0 })
   const pointer = useRef<number | null>(null)
@@ -20,7 +21,16 @@ export function IslandControls() {
   }
 
   useEffect(() => {
-    const onInteraction = ({ label: next }: { label: string | null }) => setLabel(next)
+    const onInteraction = ({
+      label: next,
+      secondaryLabel: nextSec,
+    }: {
+      label: string | null
+      secondaryLabel?: string | null
+    }) => {
+      setLabel(next)
+      setSecondaryLabel(nextSec ?? null)
+    }
     const onOpen = () => {
       setPanelOpen(true)
       stop()
@@ -102,15 +112,34 @@ export function IslandControls() {
       </div>
 
       {/* Only pops up when near an interactive object — never clutters the island */}
-      {label && (
-        <button
-          type="button"
-          className="island-interact-bubble px-btn px-btn-accent px-pop"
-          onClick={() => eventBus.emit('INTERACT', {})}
-        >
-          <PixelIcon name="spark" size={20} />
-          <span>{label}</span>
-        </button>
+      {(label || secondaryLabel) && (
+        <div className="island-interact-stack">
+          {secondaryLabel && (
+            <button
+              type="button"
+              className="island-interact-secondary px-btn px-btn-sm px-pop"
+              onClick={(e) => {
+                e.currentTarget.blur()
+                eventBus.emit('INTERACT_SECONDARY', {})
+              }}
+            >
+              <span>{secondaryLabel}</span>
+            </button>
+          )}
+          {label && (
+            <button
+              type="button"
+              className="island-interact-bubble px-btn px-btn-accent px-pop"
+              onClick={(e) => {
+                e.currentTarget.blur()
+                eventBus.emit('INTERACT', {})
+              }}
+            >
+              <PixelIcon name="spark" size={20} />
+              <span>{label}</span>
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

@@ -201,10 +201,21 @@ body {
   box-shadow: inset 2px 2px 0 #ffe082;
   pointer-events: none;
 }
-.island-interact-bubble {
+.island-interact-stack {
   position: absolute;
   right: max(16px, env(safe-area-inset-right));
   bottom: max(28px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.island-interact-secondary {
+  pointer-events: auto;
+  font-size: 14px;
+}
+.island-interact-bubble {
   pointer-events: auto;
   font-size: 14px;
   animation: px-bob 900ms steps(2) infinite;
@@ -214,7 +225,7 @@ body {
 }
 @media (max-height: 500px) and (min-width: 681px) {
   .dpad-wrap { bottom: 10px; }
-  .island-interact-bubble { bottom: 18px; }
+  .island-interact-stack { bottom: 18px; }
 }
 
 /* Modals (Mailbox / Settings / ComingSoon) */

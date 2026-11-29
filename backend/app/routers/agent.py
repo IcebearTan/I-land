@@ -15,6 +15,7 @@ from ..room_runtime import room_runtimes
 from ..study_service import summarize_sessions_range
 from .lighthouse import _get_or_init as get_lighthouse_row
 from .lighthouse import _serialize as serialize_lighthouse
+from .tree import serialize_tree_ornament
 
 router = APIRouter(prefix="/api/agent", tags=["agent"], dependencies=[Depends(get_current_user)])
 
@@ -177,6 +178,7 @@ def get_agent_digest(
         "presence": presence,
         "study": study_summary,
         "garden": build_garden_digest(db, user.name),
+        "ancient_tree": serialize_tree_ornament(db, today),
         "rooms": {
             "seaside": room_runtimes["seaside"].read_summary(db),
             "interior": room_runtimes["interior"].read_summary(db),
