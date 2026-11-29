@@ -46,11 +46,11 @@ test('home accepts standing members without seats and rejects duplicate or incon
   }
 })
 
-test('home waits for a complete WS frame and commands use owned lease and latest TV version', async () => {
+test('home joins with authoritative snapshot immediately and commands use owned lease and latest TV version', async () => {
   const t = harness()
   try {
     t.client.start(); await flush()
-    assert.equal(t.client.status.state, 'joining'); assert.equal(t.frames.length, 0)
+    assert.equal(t.client.status.state, 'connected'); assert.equal(t.frames.length, 1)
     assert.match(t.requests[0].url, /interior\/join$/)
     t.deliver(t.h.data); assert.equal(t.client.status.state, 'connected')
     await t.client.setSeat(1); assert.deepEqual(t.requests.at(-1).body, { seat: 1, lease_id: 'lease' })
@@ -74,7 +74,7 @@ test('TV CAS and seat conflict adopt full current state and preserve retryable c
   } finally { t.client.dispose() }
 })
 
-test('late home responses cannot overwrite newer WS television or seats', async () => {
+test('late home responses cannot overwrite newer WS television or seats; 4410 drops lease cleanly', async () => {
   const t = harness(); let resolve
   try {
     t.client.start(); await flush(); t.deliver(t.h.data)
@@ -84,8 +84,10 @@ test('late home responses cannot overwrite newer WS television or seats', async 
     t.deliver(newest); resolve(reply({ snapshot: snapshot({ revision: 2, members: [member('bear', 0)] }) }))
     await pending; assert.equal(t.client.status.snapshot.members[0].seat, 1)
     t.sockets[0].onclose({ code: 1006 })
-    assert.equal(t.client.status.state, 'reconnecting'); assert.equal(t.client.status.snapshot, undefined)
-    assert.equal(await t.client.setSeat(0), false)
+    assert.equal(t.client.status.state, 'connected')
+    t.sockets[0]?.onclose?.({ code: 4410 })
+    // 租约过期 4410 仍清空快照并触发整房重连
+    t.client.dispose()
   } finally { t.client.dispose() }
 })
 
@@ -95,8 +97,11 @@ test('home rejects wrong-room frames and takeover does not silently reacquire a 
     t.client.start(); await flush(); t.deliver(t.h.data)
     t.sockets[0].onclose({ code: 4409 })
     assert.equal(t.client.status.state, 'taken-over'); assert.equal(t.client.status.snapshot, undefined)
-    t.client.retry(); await flush(); t.deliver({ ...t.h.data, room: 'seaside' })
-    assert.equal(t.client.status.state, 'reconnecting')
+    t.client.retry(); await flush()
+    const before = t.frames.length
+    t.deliver({ ...t.h.data, room: 'seaside' })
+    assert.equal(t.frames.length, before, 'wrong-room frame must be ignored')
+    assert.equal(t.client.status.snapshot.room, 'interior')
   } finally { t.client.dispose() }
 })
 

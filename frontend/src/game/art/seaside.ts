@@ -1,7 +1,6 @@
 import type Phaser from 'phaser'
 import type { CharacterId } from '../../characters'
 import { hash2 } from '../art'
-import { makeTexture } from '../pixels'
 import { PixelArt } from './island'
 import { SeasideAmbience } from './seasideAmbience'
 import { paintSeasideCamp } from './seasideCamp'
@@ -39,7 +38,10 @@ export function seasideActorPosition(width: number, height: number, seat: 0 | 1,
 
 /** 天空与海岸为程序像素底图，人物统一从 Boot 预载 ART-02 图集。 */
 export function createSeasideArt(scene: Phaser.Scene): void {
-  if (!scene.textures.exists(BACKDROP)) makeTexture(scene, BACKDROP, Array(SEASIDE_MAX).fill('.'.repeat(SEASIDE_MAX)), {})
+  if (!scene.textures.exists(BACKDROP)) {
+    const tex = scene.textures.createCanvas(BACKDROP, SEASIDE_MAX, SEASIDE_MAX)
+    tex?.refresh()
+  }
 }
 
 export function paintSeaside(

@@ -198,7 +198,7 @@ test('status-triggered rendering before a snapshot callback does not invalidate 
   assert.throws(() => clock.update(snapshot({ revision: 3 }), { receivedMonoMs: 99 }), RangeError)
 })
 
-test('join waits for a WS full frame, emits connected before rendering and carries cookie credentials', async () => {
+test('join confirms authoritative snapshot immediately, emits connected before rendering and upgrades to WS push', async () => {
   const h = harness()
   try {
     h.client.start(); h.client.start(); await flush()
@@ -207,14 +207,13 @@ test('join waits for a WS full frame, emits connected before rendering and carri
     assert.deepEqual({ ...h.requests[0].body, page_id: undefined, entry_generation: undefined }, { client_id: 'page-1', connection_generation: 1, expected_account: 'bear', page_id: undefined, entry_generation: undefined })
     assert.match(h.requests[0].body.page_id, /^[0-9a-f-]{36}$/)
     assert.ok(h.requests[0].body.entry_generation > 0)
-    assert.equal(h.client.status.state, 'joining')
-    assert.equal(h.frames.length, 0)
-    assert.equal(h.sockets[0].url, 'wss://island.test/api/rooms/seaside/events?lease_id=lease-1')
-    h.sockets[0].onopen({})
-    assert.equal(h.client.status.state, 'joining')
-    h.sockets[0].frame(snapshot({ members: [member(), member('her')] }))
+    // REST join 返回完整权威快照后立即进入 connected，避免公网 WS 握手卡顿阻塞进场
     assert.equal(h.client.status.state, 'connected')
     assert.deepEqual(h.order.slice(-2), ['status:connected', 'snapshot:1'])
+    assert.equal(h.sockets[0].url, 'wss://island.test/api/rooms/seaside/events?lease_id=lease-1')
+    h.sockets[0].onopen({})
+    h.sockets[0].frame(snapshot({ revision: 2, members: [member(), member('her')] }))
+    assert.equal(h.client.status.state, 'connected')
     assert.equal(h.client.status.snapshot.members.length, 2)
   } finally { h.client.dispose() }
 })
@@ -293,22 +292,23 @@ test('delayed REST results cannot overwrite newer WS state; clock conflicts adop
   } finally { h.client.dispose() }
 })
 
-test('network loss clears unverified companions and reconnects with the same page ID in real time', async () => {
+test('transient WS close 1006 keeps room connected via fallback heartbeat and silently reconnects WS on same lease', async () => {
   const h = harness()
   try {
-    await h.connect(snapshot({ members: [member(), member('her')], clock: { ...snapshot().clock, rate: 120, following_real: false } }))
+    await h.connect(snapshot({ revision: 2, members: [member(), member('her')], clock: { ...snapshot().clock, rate: 120, following_real: false } }))
     const lateFrame = h.sockets[0].onmessage
     h.sockets[0].serverClose(1006)
-    assert.equal(h.client.status.state, 'reconnecting')
-    assert.equal(h.client.status.snapshot, undefined)
-    assert.equal(await h.client.setClock({ action: 'reset' }), false)
+    // 普通 WS 瞬断不踢出在线房间，画面人物保持可见，也不触发重复 join
+    assert.equal(h.client.status.state, 'connected')
+    assert.equal(h.client.status.snapshot.members.length, 2)
     lateFrame({ data: JSON.stringify(snapshot({ revision: 99 })) })
-    assert.equal(h.client.status.state, 'reconnecting')
-    await h.advance(499)
-    assert.equal(h.requests.filter(row => row.url.endsWith('/join')).length, 1)
+    assert.equal(h.client.status.snapshot.revision, 2)
+    await h.advance(999)
+    assert.equal(h.sockets.length, 1)
     await h.advance(1)
-    assert.equal(h.requests.filter(row => row.url.endsWith('/join')).length, 2)
-    assert.equal(h.requests.at(-1).body.client_id, 'page-1')
+    assert.equal(h.sockets.length, 2)
+    assert.equal(h.sockets[1].url, 'wss://island.test/api/rooms/seaside/events?lease_id=lease-1')
+    assert.equal(h.requests.filter(row => row.url.endsWith('/join')).length, 1)
     h.sockets.at(-1).frame(snapshot({ epoch: 'server-b', revision: 0 }))
     assert.equal(h.client.status.state, 'connected')
     h.sockets.at(-1).frame(snapshot({ revision: 100 }))
@@ -483,7 +483,7 @@ test('heartbeat uses real 10-second intervals and stale lease errors stop contro
   } finally { h.client.dispose() }
 })
 
-test('reconnect delay increases to a capped interval and missing WS first-frame cannot claim connection', async () => {
+test('reconnect delay increases to a capped interval and slow WS handshake falls back to heartbeat + silent WS retry', async () => {
   const failures = harness({ fetcher: () => { throw new TypeError('offline') } })
   try {
     failures.client.start(); await flush()
@@ -494,15 +494,16 @@ test('reconnect delay increases to a capped interval and missing WS first-frame 
   const h = harness()
   try {
     h.client.start(); await flush(); h.sockets[0].onopen({})
-    await h.advance(7999)
-    assert.equal(h.client.status.state, 'joining')
-    await h.advance(1)
-    assert.equal(h.client.status.state, 'reconnecting')
-    assert.equal(h.client.status.snapshot, undefined)
+    assert.equal(h.client.status.state, 'connected')
+    await h.advance(6000)
+    // WS 6 秒未收到首帧：房间仍保持 connected，转入短心跳兜底并在后台重连 WS
+    assert.equal(h.client.status.state, 'connected')
+    await h.advance(1000)
+    assert.equal(h.sockets.length, 2)
   } finally { h.client.dispose() }
 })
 
-test('an initially hidden page joins only on return; malformed or unauthenticated WS clears state', async () => {
+test('an initially hidden page joins only on return; malformed WS retries silently while 4401 clears state', async () => {
   const h = harness({ visible: false })
   try {
     h.client.start(); await flush()
@@ -510,8 +511,9 @@ test('an initially hidden page joins only on return; malformed or unauthenticate
     h.visibility(true); await flush()
     h.sockets[0].frame(snapshot())
     h.sockets[0].frame('{broken')
-    assert.equal(h.client.status.state, 'reconnecting')
-    await h.advance(500)
+    assert.equal(h.client.status.state, 'connected')
+    await h.advance(1000)
+    assert.equal(h.sockets.length, 2)
     h.sockets.at(-1).frame(snapshot({ revision: 2 }))
     h.sockets.at(-1).serverClose(4401)
     assert.equal(h.client.status.state, 'expired')

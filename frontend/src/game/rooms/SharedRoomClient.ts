@@ -9,7 +9,9 @@ export interface SharedRoomView<S> {
   state: RoomConnectionState; pending: boolean; snapshot?: S; message?: string
 }
 const HEARTBEAT_MS = 10_000
+const FALLBACK_HEARTBEAT_MS = 3_500
 const REQUEST_TIMEOUT_MS = 8_000
+const WS_CONNECT_TIMEOUT_MS = 6_000
 type Timer = ReturnType<typeof globalThis.setTimeout>
 
 export interface RoomSocket {
@@ -88,7 +90,11 @@ class RoomRequestError extends Error {
   }
 }
 
-/** 每次房间进场创建一份，退出销毁。只有 WS 全量首帧确认后才称为连接成功。 */
+/**
+ * 每次房间进场创建一份，退出销毁。
+ * REST join 确认身份与完整快照后立即入场，WS 作为实时推送通道在后台建立并无感重连，
+ * 网络偶发抖动时由 HTTP 心跳无缝兜底，避免把正在房间的玩家踢出画面。
+ */
 export class SharedRoomClient<S extends RoomSnapshotBase> {
   private readonly env: RoomClientEnvironment
   private clientId: string
@@ -98,10 +104,15 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
   private generation = 0
   private leaseId?: string
   private socket?: RoomSocket
+  private wsLive = false
+  private wsRetryAttempt = 0
+  private heartbeatFailures = 0
+  private heartbeatIntervalMs = HEARTBEAT_MS
   private retryAttempt = 0
   private retryTimer?: Timer
   private heartbeatTimer?: Timer
   private socketTimer?: Timer
+  private socketRetryTimer?: Timer
   private controllers = new Set<AbortController>()
   private disposers: (() => void)[] = []
   private lastSnapshot?: S
@@ -198,40 +209,104 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
       }
       this.leaseId = result.lease_id
       this.flushDeferredLeaves(this.leaseId)
-      const socket = this.env.socket(this.env.socketUrl(this.leaseId))
-      this.socket = socket
-      // 首包必须是当前租约的完整事实。REST join 到 WS accept 之间另一位可能已加入。
-      this.socketTimer = this.env.setTimeout(() => {
-        if (this.current(generation) && this.view.state !== 'connected') this.networkLost()
-      }, REQUEST_TIMEOUT_MS)
-      socket.onopen = () => { /* accept 之后仍等全量首帧 */ }
-      socket.onmessage = event => {
-        if (!this.current(generation)) return
-        let snapshot: unknown
-        try { snapshot = JSON.parse(String(event.data)) } catch { this.networkLost(); return }
-        if (!this.options.isSnapshot(snapshot)) { this.networkLost(); return }
-        if (!snapshot.members.some(member => member.account === this.options.account)) { this.networkLost(); return }
-        if (!this.accept(snapshot, { receivedMonoMs: this.env.now(),
-          roundTripMs: timing.receivedMonoMs - (timing.sentMonoMs ?? timing.receivedMonoMs) })) return
-        if (this.socketTimer !== undefined) this.env.clearTimeout(this.socketTimer)
-        this.socketTimer = undefined
-        this.retryAttempt = 0
-        this.scheduleHeartbeat(generation)
-      }
-      socket.onclose = event => {
-        if (!this.current(generation)) return
-        if (event.code === 4409) this.terminal('taken-over', '房间已在另一个页面打开。想回来时，可以重新加入。')
-        else if (event.code === 4410) this.networkLost()
-        else if (event.code === 4401) this.terminal('expired', '登录已过期，请回小岛重新登录。')
-        else if (event.code === 4403) this.terminal('error', '当前连接无法进入房间，请重新打开小岛。')
-        else this.networkLost()
-      }
-      socket.onerror = () => { if (this.current(generation)) this.networkLost() }
+      this.retryAttempt = 0
+      this.wsRetryAttempt = 0
+      this.heartbeatFailures = 0
+      // REST join 已拿到服务端权威身份与完整快照，立刻进入 connected，告别 WS 握手卡顿。
+      this.accept(result.snapshot, timing)
+      this.scheduleHeartbeat(generation, HEARTBEAT_MS)
+      this.openSocket(generation, this.leaseId, timing)
     } catch (error) {
       if (!this.current(generation)) return
       this.flushDeferredLeaves()
       this.handleError(error)
     }
+  }
+
+  private openSocket(generation: number, leaseId: string, joinTiming?: RoomTiming): void {
+    if (!this.current(generation) || this.leaseId !== leaseId) return
+    this.closeSocketOnly()
+    let socket: RoomSocket
+    try {
+      socket = this.env.socket(this.env.socketUrl(leaseId))
+    } catch {
+      this.scheduleSocketRetry(generation, leaseId)
+      return
+    }
+    this.socket = socket
+    this.socketTimer = this.env.setTimeout(() => {
+      if (this.current(generation) && this.socket === socket && !this.wsLive) {
+        this.scheduleSocketRetry(generation, leaseId)
+      }
+    }, WS_CONNECT_TIMEOUT_MS)
+    socket.onopen = () => {
+      if (!this.current(generation) || this.socket !== socket) return
+      // 等待首帧确认推送通畅
+    }
+    socket.onmessage = event => {
+      if (!this.current(generation) || this.socket !== socket) return
+      let snapshot: unknown
+      try { snapshot = JSON.parse(String(event.data)) } catch {
+        this.scheduleSocketRetry(generation, leaseId)
+        return
+      }
+      if (!this.options.isSnapshot(snapshot)) {
+        this.scheduleSocketRetry(generation, leaseId)
+        return
+      }
+      if (!snapshot.members.some(member => member.account === this.options.account)) {
+        this.scheduleSocketRetry(generation, leaseId)
+        return
+      }
+      const wasLive = this.wsLive
+      this.wsLive = true
+      this.wsRetryAttempt = 0
+      if (this.socketTimer !== undefined) { this.env.clearTimeout(this.socketTimer); this.socketTimer = undefined }
+      const rtt = joinTiming ? joinTiming.receivedMonoMs - (joinTiming.sentMonoMs ?? joinTiming.receivedMonoMs) : undefined
+      this.accept(snapshot, { receivedMonoMs: this.env.now(), ...(rtt !== undefined ? { roundTripMs: rtt } : {}) })
+      if (!wasLive && this.heartbeatIntervalMs !== HEARTBEAT_MS) {
+        this.rescheduleHeartbeat(generation, HEARTBEAT_MS)
+      }
+    }
+    socket.onclose = event => {
+      if (!this.current(generation) || this.socket !== socket) return
+      this.wsLive = false
+      if (event.code === 4409) this.terminal('taken-over', '房间已在另一个页面打开。想回来时，可以重新加入。')
+      else if (event.code === 4410) this.networkLost()
+      else if (event.code === 4401) this.terminal('expired', '登录已过期，请回小岛重新登录。')
+      else if (event.code === 4403) this.terminal('error', '当前连接无法进入房间，请重新打开小岛。')
+      else this.scheduleSocketRetry(generation, leaseId)
+    }
+    socket.onerror = () => {
+      if (!this.current(generation) || this.socket !== socket) return
+      this.wsLive = false
+      this.scheduleSocketRetry(generation, leaseId)
+    }
+  }
+
+  private closeSocketOnly(): void {
+    this.wsLive = false
+    if (this.socketTimer !== undefined) { this.env.clearTimeout(this.socketTimer); this.socketTimer = undefined }
+    if (this.socketRetryTimer !== undefined) { this.env.clearTimeout(this.socketRetryTimer); this.socketRetryTimer = undefined }
+    if (this.socket) {
+      this.socket.onopen = this.socket.onmessage = this.socket.onclose = this.socket.onerror = null
+      this.socket.close(1000, 'reconnecting-ws')
+      this.socket = undefined
+    }
+  }
+
+  /** WS 瞬断时绝不把在线房间踢出画面：临时提高 HTTP 心跳频率兜底，并在后台静默重连 WS。 */
+  private scheduleSocketRetry(generation: number, leaseId: string): void {
+    if (!this.current(generation) || this.leaseId !== leaseId || !this.env.visible()) return
+    this.closeSocketOnly()
+    this.rescheduleHeartbeat(generation, FALLBACK_HEARTBEAT_MS)
+    const delay = Math.min(8_000, 1_000 * 2 ** Math.min(this.wsRetryAttempt++, 3))
+    this.socketRetryTimer = this.env.setTimeout(() => {
+      this.socketRetryTimer = undefined
+      if (this.current(generation) && this.leaseId === leaseId && this.env.visible()) {
+        this.openSocket(generation, leaseId)
+      }
+    }, delay)
   }
 
   async command(path: string, body: Record<string, unknown>): Promise<boolean> {
@@ -272,12 +347,21 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
     return true
   }
 
-  private scheduleHeartbeat(generation: number): void {
+  private scheduleHeartbeat(generation: number, intervalMs: number): void {
     if (this.heartbeatTimer !== undefined) return
+    this.heartbeatIntervalMs = intervalMs
     this.heartbeatTimer = this.env.setTimeout(() => {
       this.heartbeatTimer = undefined
       if (this.current(generation)) void this.heartbeat(generation)
-    }, HEARTBEAT_MS)
+    }, intervalMs)
+  }
+
+  private rescheduleHeartbeat(generation: number, intervalMs: number): void {
+    if (this.heartbeatTimer !== undefined) {
+      this.env.clearTimeout(this.heartbeatTimer)
+      this.heartbeatTimer = undefined
+    }
+    this.scheduleHeartbeat(generation, intervalMs)
   }
 
   private async heartbeat(generation: number): Promise<void> {
@@ -287,9 +371,19 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
       if (!this.current(generation)) return
       const snapshot = (data as { snapshot?: unknown }).snapshot
       if (!this.options.isSnapshot(snapshot)) throw new RoomRequestError(502, { message: '房间状态暂时无法确认。' })
+      this.heartbeatFailures = 0
       this.accept(snapshot, timing)
-      this.scheduleHeartbeat(generation)
-    } catch (error) { if (this.current(generation)) this.handleError(error) }
+      this.scheduleHeartbeat(generation, this.wsLive ? HEARTBEAT_MS : FALLBACK_HEARTBEAT_MS)
+    } catch (error) {
+      if (!this.current(generation)) return
+      if (!(error instanceof RoomRequestError) && this.heartbeatFailures < 1) {
+        // 单次公网心跳瞬断先静默重试一次，避免偶发丢包打断在线体验
+        this.heartbeatFailures++
+        this.scheduleHeartbeat(generation, 1_500)
+        return
+      }
+      this.handleError(error)
+    }
   }
 
   private async request(path: string, method: string, body: Record<string, unknown>): Promise<{ data: unknown; timing: RoomTiming }> {
@@ -365,10 +459,12 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
     ++this.generation
     for (const controller of this.controllers) controller.abort()
     this.controllers.clear()
-    for (const timer of [this.retryTimer, this.heartbeatTimer, this.socketTimer]) {
+    for (const timer of [this.retryTimer, this.heartbeatTimer, this.socketTimer, this.socketRetryTimer]) {
       if (timer !== undefined) this.env.clearTimeout(timer)
     }
-    this.retryTimer = this.heartbeatTimer = this.socketTimer = undefined
+    this.retryTimer = this.heartbeatTimer = this.socketTimer = this.socketRetryTimer = undefined
+    this.wsLive = false
+    this.heartbeatFailures = 0
     if (this.socket) {
       this.socket.onopen = this.socket.onmessage = this.socket.onclose = this.socket.onerror = null
       this.socket.close(1000, 'leaving')
