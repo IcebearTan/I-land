@@ -56,6 +56,35 @@ def _cmd_study(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
     raise IlandCliError(f"未知 study 操作：{args.action}")
 
 
+def _cmd_garden(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
+    if args.action == "status":
+        res = api_request(cfg, "GET", "/api/garden")
+        # 保护未拆花束寄语的惊喜感，未拆前遮蔽正文
+        bouquets = []
+        for b in res.get("bouquets", []):
+            if b.get("unread") and not args.reveal:
+                masked = dict(b)
+                masked["message"] = ""
+                masked["message_masked"] = True
+                bouquets.append(masked)
+            else:
+                bouquets.append(b)
+        res["bouquets"] = bouquets
+        return {"ok": True, **res}
+    if args.action == "water":
+        res = api_request(cfg, "POST", f"/api/garden/plots/{args.slot}/water")
+        return {"ok": True, **res}
+    if args.action == "plant":
+        payload = {"flower_id": args.flower, "note": args.note or ""}
+        res = api_request(cfg, "POST", f"/api/garden/plots/{args.slot}/plant", payload=payload)
+        return {"ok": True, **res}
+    if args.action == "harvest":
+        payload = {"send_to_partner": bool(args.send), "message": args.message or ""}
+        res = api_request(cfg, "POST", f"/api/garden/plots/{args.slot}/harvest", payload=payload)
+        return {"ok": True, **res}
+    raise IlandCliError(f"未知 garden 操作：{args.action}")
+
+
 def _cmd_lighthouse(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
     if args.action == "get":
         return {"ok": True, **api_request(cfg, "GET", "/api/lighthouse")}
@@ -206,6 +235,21 @@ def build_parser() -> argparse.ArgumentParser:
     lh_set.add_argument("--preset", required=True, choices=["amber", "coral", "lavender", "sea", "ivory"])
     lh_set.add_argument("--message", default="")
 
+    p_gd = sub.add_parser("garden", help="海风花圃")
+    gd_sub = p_gd.add_subparsers(dest="action", required=True)
+    gd_st = gd_sub.add_parser("status")
+    gd_st.add_argument("--reveal", action="store_true")
+    gd_pl = gd_sub.add_parser("plant")
+    gd_pl.add_argument("slot", type=int)
+    gd_pl.add_argument("--flower", required=True)
+    gd_pl.add_argument("--note", default="")
+    gd_wt = gd_sub.add_parser("water")
+    gd_wt.add_argument("slot", type=int)
+    gd_hv = gd_sub.add_parser("harvest")
+    gd_hv.add_argument("slot", type=int)
+    gd_hv.add_argument("--send", action="store_true")
+    gd_hv.add_argument("--message", default="")
+
     p_let = sub.add_parser("letters", help="小屋信箱")
     let_sub = p_let.add_subparsers(dest="action", required=True)
     let_ls = let_sub.add_parser("list")
@@ -287,6 +331,7 @@ def main(argv: list[str] | None = None) -> int:
         "digest": _cmd_digest,
         "rooms": _cmd_rooms,
         "study": _cmd_study,
+        "garden": _cmd_garden,
         "lighthouse": _cmd_lighthouse,
         "letters": _cmd_letters,
         "anniversaries": _cmd_anniversaries,

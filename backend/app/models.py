@@ -206,3 +206,54 @@ class StudyMessage(SQLModel, table=True):
     client_id: str = Field(default="", index=True)
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
+
+class GardenPlot(SQLModel, table=True):
+    """海风花圃土格（首期 2x3 共 6 格，按 slot 0..N-1 持久化）。"""
+
+    slot: int = Field(primary_key=True)
+    flower_id: str = ""
+    planted_by: str = ""  # bear | her
+    planted_at_ms: int = 0
+    bonus_seconds: int = 0
+    water_log_json: str = "{}"  # {"bear": utc_ms, "her": utc_ms}
+    co_nurtured: bool = False
+    note: str = ""
+    note_by: str = ""
+    version: int = 1
+
+
+class GardenDiscovery(SQLModel, table=True):
+    """海风花圃图鉴解锁、收获累计与各自花篮库存。"""
+
+    flower_id: str = Field(primary_key=True)
+    first_harvested_at: Optional[datetime] = None
+    first_harvested_by: str = ""
+    harvest_count: int = 0
+    co_nurtured_count: int = 0
+    bear_basket: int = 0
+    her_basket: int = 0
+
+
+class GardenBouquet(SQLModel, table=True):
+    """海风花圃互送花束与卡片寄语记录。"""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    from_user: str = Field(index=True)
+    to_user: str = Field(index=True)
+    flower_id: str
+    co_nurtured: bool = False
+    message: str = ""
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    opened_at: Optional[datetime] = None
+
+
+class GardenDisplay(SQLModel, table=True):
+    """海风花圃园艺台花瓶当前展示的花朵（单行共享）。"""
+
+    id: int = Field(default=1, primary_key=True)
+    vase_flower_id: str = ""
+    vase_co_nurtured: bool = False
+    vase_updated_by: str = ""
+    vase_updated_at: Optional[datetime] = None
+
+

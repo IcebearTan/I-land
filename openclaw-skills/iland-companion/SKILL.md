@@ -80,7 +80,25 @@ description: I-land 双人像素小岛官方技能。当用户想查看小岛动
 
 > 隐私边界：书房内的实时双人私聊消息正文不会进入 `digest` 或 `study status`，保护两人安静伴读的私密感。
 
-## 6. 仪式感与安全红线
+## 6. 海风花圃（2×3 种植养成、图鉴与花束）
+
+```bash
+# 查看 6 格花圃成长状态、图鉴解锁进度、园艺台花瓶与花束往来（未拆花束寄语默认遮蔽）
+/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden status
+
+# 在空土格（0..5）播下已解锁种子（sunflower/daisy/bluebell/tulip/rose/lavender/lily/cotton）
+/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden plant 0 --flower sunflower --note "留给你来收"
+
+# 帮某格浇水（每人每格 6 小时冷却；双方都浇过水会触发双人星光印记）
+/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden water 0
+
+# 采收已盛开的花（加 --send 可直接扎成花束附寄语送给对方）
+/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden harvest 0 --send --message "今天的第一朵向日葵"
+```
+
+> 仪式感边界：查到对方送来的未拆花束时，只提醒“花圃邮花篮里有一束新花等你拆封”，**绝不静默加 `--reveal` 剧透卡片寄语**；帮用户种花/送花前先确认花种与寄语内容。
+
+## 7. 仪式感与安全红线
 
 1. **保护未拆封火漆**：查到对方发来的未读信时，只告知**标题与信封寄语**并邀请用户亲自上岛拆信；**绝不静默调用 `letters mark-read` 或擅自加 `--reveal` 剧透正文**，除非用户明确说“帮我直接读内容 / 标为已读”。
 2. **写信先展示草稿**：执行 `letters send` 前，必须先向用户展示标题、日期、寄语和正文草稿，获得确认后再投递。

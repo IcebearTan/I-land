@@ -1,6 +1,7 @@
 from .agent import router as agent_router
 from .anniversaries import router as anniversaries_router
 from .auth import router as auth_router
+from .garden import router as garden_router
 from .letters import router as letters_router
 from .lighthouse import router as lighthouse_router
 from .memories import router as memories_router
@@ -15,6 +16,7 @@ __all__ = [
     "agent_router",
     "anniversaries_router",
     "auth_router",
+    "garden_router",
     "letters_router",
     "lighthouse_router",
     "memories_router",
