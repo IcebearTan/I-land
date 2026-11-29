@@ -299,7 +299,7 @@ export function StudyChatPanel({
               placeholder="发句轻聊，会在小人头顶轻柔浮现…"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 820) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229 && window.innerWidth > 820) {
                   e.preventDefault()
                   void handleSend()
                 }

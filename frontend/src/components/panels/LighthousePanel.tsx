@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { eventBus, type LighthouseSignal } from '../../game/EventBus'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
@@ -39,6 +39,7 @@ export function LighthousePanel() {
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const touchedRef = useRef(false)
 
   function loadSignal(syncForm: boolean) {
     api<{ signal: LighthouseSignal; presets?: Preset[] }>('/api/lighthouse')
@@ -46,7 +47,7 @@ export function LighthousePanel() {
         setSignal(res.signal)
         if (res.presets?.length) setPresets(res.presets)
         eventBus.emit('LIGHTHOUSE_UPDATED', res.signal)
-        if (syncForm) {
+        if (syncForm && !touchedRef.current) {
           setSelected(res.signal.preset)
           setMessage(res.signal.message || '')
         }
@@ -57,6 +58,7 @@ export function LighthousePanel() {
   useEffect(() => {
     loadSignal(false)
     const onOpen = () => {
+      touchedRef.current = false
       setError('')
       setOpen(true)
       eventBus.emit('PANEL_OPENED', { panel: 'lighthouse' })
@@ -150,7 +152,10 @@ export function LighthousePanel() {
                   role="radio"
                   aria-checked={active}
                   className={`lh-preset${active ? ' is-active' : ''}`}
-                  onClick={() => setSelected(p.id)}
+                  onClick={() => {
+                    touchedRef.current = true
+                    setSelected(p.id)
+                  }}
                 >
                   <span className="lh-swatch" style={{ background: p.color }} aria-hidden="true" />
                   <span>{p.label}</span>
@@ -166,7 +171,10 @@ export function LighthousePanel() {
               type="text"
               maxLength={48}
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => {
+                touchedRef.current = true
+                setMessage(e.target.value)
+              }}
               placeholder={activePreset.hint}
             />
           </label>

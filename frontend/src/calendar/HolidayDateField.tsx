@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { dateParts, localDateKey, monthCells, shiftMonth, validDate } from './dates'
 import { HolidayIcon } from './HolidayIcon'
 
@@ -6,11 +6,26 @@ export function HolidayDateField({ value, onChange }: { value: string; onChange:
   const id = useId()
   const [expanded, setExpanded] = useState(false)
   const [month, setMonth] = useState(() => (validDate(value) ? value : localDateKey()).slice(0, 7) + '-01')
+  const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const [year, number] = dateParts(month)
   function pick(key: string) { onChange(key); setExpanded(false); trigger.current?.focus() }
-  return <div className="holiday-date-field" onKeyDown={event => {
-    if (event.key === 'Escape' && expanded) { event.preventDefault(); event.stopPropagation(); setExpanded(false); trigger.current?.focus() }
+  useEffect(() => {
+    if (!expanded) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (root.current && !root.current.contains(event.target as Node)) setExpanded(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [expanded])
+  return <div ref={root} className="holiday-date-field" onKeyDown={event => {
+    if (event.key === 'Escape' && expanded) {
+      event.preventDefault()
+      event.stopPropagation()
+      event.nativeEvent.stopImmediatePropagation()
+      setExpanded(false)
+      trigger.current?.focus()
+    }
   }}>
     <div className="cal-field"><label htmlFor={id}>日期</label>
       <span className="holiday-date-input"><input id={id} type="text" inputMode="text" placeholder="YYYY-MM-DD" required maxLength={10} pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" title="公历日期，格式如 2026-09-22" value={value} onChange={event => onChange(event.target.value)} />

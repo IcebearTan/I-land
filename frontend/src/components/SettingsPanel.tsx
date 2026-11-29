@@ -41,6 +41,7 @@ export function SettingsPanel({
   const [pwDone, setPwDone] = useState(false)
 
   function close() {
+    if (nameBusy || pwBusy) return
     audio.saveNow()
     setOpen(false)
     setOldPassword('')

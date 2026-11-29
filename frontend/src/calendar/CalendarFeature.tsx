@@ -61,7 +61,8 @@ export function CalendarFeature() {
   const [monthMemories, setMonthMemories] = useState<MemoryRecord[]>([])
   const [memoriesError, setMemoriesError] = useState('')
   const [memoryEditing, setMemoryEditing] = useState<MemoryDraft | null>(null)
-  const initialMemory = useRef('')
+  const [editorSession, setEditorSession] = useState(0)
+  const initialMemory = useRef({ fields: '', photos: '' })
   const [memoryBusy, setMemoryBusy] = useState(false)
   const [memoryError, setMemoryError] = useState('')
   const [conflict, setConflict] = useState<MemoryRecord | null>(null)
@@ -71,11 +72,11 @@ export function CalendarFeature() {
   const [trashKeepDays, setTrashKeepDays] = useState(30)
   const [trashLoading, setTrashLoading] = useState(false)
   const [trashError, setTrashError] = useState('')
-  const memoryDirty = !!memoryEditing && (() => {
-    const [initialFields, initialPhotos] = initialMemory.current.split('|')
-    return photoSnapshot(memoryEditing) !== initialPhotos
-      || JSON.stringify({ ...memoryEditing, photos: [] }) !== initialFields
-  })()
+  const memoryDirty = !!memoryEditing && (
+    photoSnapshot(memoryEditing) !== initialMemory.current.photos
+    || JSON.stringify({ ...memoryEditing, photos: [] }) !== initialMemory.current.fields
+  )
+  const isMemoryOpen = Boolean(memoryEditing)
   const uploadHandles = useRef(new Map<string, { abort: () => void }>())
   const photoFiles = useRef(new Map<string, File>())
 
@@ -88,19 +89,28 @@ export function CalendarFeature() {
     }
   }
 
-  function close() {
-    if (viewer) { setViewer(null); return } // 大图开着时，Esc/点击只收起大图
-    if (busy || memoryBusy) return
-    if (dirty || memoryDirty) { setDiscard('close'); return }
-    setOpen(false); setEditor(false); setMemoryEditing(null); setDeleteId(null); setDiscard(null)
-    setView('calendar'); setViewer(null)
-    releaseDrafts()
-    eventBus.emit('PANEL_CLOSED', { panel: 'calendar' })
-  }
   function releaseDrafts() {
     if (memoryEditing) releasePhotos(memoryEditing.photos)
   }
-  const dialog = useDialogFocus(open, close)
+
+  function forceCloseCalendar() {
+    releaseDrafts()
+    setOpen(false); setEditor(false); setMemoryEditing(null); setDeleteId(null); setDeletingMemory(null)
+    setDiscard(null); setConflict(null); setMemoryError(''); setActionError('')
+    setView('calendar'); setViewer(null)
+    eventBus.emit('PANEL_CLOSED', { panel: 'calendar' })
+  }
+
+  function close() {
+    if (viewer) { setViewer(null); return } // 大图开着时，Esc/点击只收起大图
+    if (discard) { setDiscard(null); return } // 二次确认弹窗开着时，Esc/关闭只收起确认继续编辑
+    if (busy || memoryBusy) return
+    if (dirty || memoryDirty) { setDiscard('close'); return }
+    forceCloseCalendar()
+  }
+
+  const dialog = useDialogFocus(open, close, Boolean(discard || viewer))
+  const confirmDialog = useDialogFocus(Boolean(discard), () => setDiscard(null))
   useEffect(() => {
     const show = () => {
       setOpen(true); setRevision(value => value + 1)
@@ -109,11 +119,18 @@ export function CalendarFeature() {
     eventBus.on('OPEN_CALENDAR', show)
     return () => eventBus.off('OPEN_CALENDAR', show)
   }, [])
+  const hasLoadedItems = useRef(false)
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true); setLoadError('')
+    if (!hasLoadedItems.current) setLoading(true)
+    setLoadError('')
     api<{ anniversaries: Holiday[] }>('/api/anniversaries', { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setItems(data.anniversaries) })
+      .then(data => {
+        if (!controller.signal.aborted) {
+          hasLoadedItems.current = true
+          setItems(data.anniversaries)
+        }
+      })
       .catch(error => { if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : '暂时无法读取日历') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
@@ -131,7 +148,7 @@ export function CalendarFeature() {
   // 当前月历网格（42 格）内的记忆：月历缩略图与日详情共用
   const cells = useMemo(() => monthCells(month), [month])
   useEffect(() => {
-    if (!open || view !== 'calendar' || memoryEditing) return
+    if (!open || view !== 'calendar' || isMemoryOpen) return
     const controller = new AbortController()
     setMemoriesError('')
     api<{ memories: MemoryRecord[] }>(`/api/memories?start=${cells[0]}&end=${cells[cells.length - 1]}`, { signal: controller.signal })
@@ -142,7 +159,7 @@ export function CalendarFeature() {
         setMemoriesError(error instanceof Error ? error.message : '暂时无法读取记忆')
       })
     return () => controller.abort()
-  }, [open, view, memoryEditing, cells, revision])
+  }, [open, view, isMemoryOpen, cells, revision])
   useEffect(() => {
     if (!open || view !== 'trash') return
     const controller = new AbortController()
@@ -156,10 +173,13 @@ export function CalendarFeature() {
   useEffect(() => {
     if (!open || !dialog.current) return
     dialog.current.scrollTop = 0
-    if (discard) dialog.current.querySelector<HTMLButtonElement>('.calendar-confirm button')?.focus()
-    else if (memoryEditing) dialog.current.querySelector<HTMLTextAreaElement>('[name="memory-description"]')?.focus()
+    if (isMemoryOpen) dialog.current.querySelector<HTMLTextAreaElement>('[name="memory-description"]')?.focus()
     else if (editor) dialog.current.querySelector<HTMLInputElement>('[name="holiday-name"]')?.focus()
-  }, [editor, open, discard, dialog, memoryEditing])
+  }, [editor, open, isMemoryOpen, editorSession, dialog])
+  useEffect(() => {
+    if (!discard || !confirmDialog.current) return
+    confirmDialog.current.querySelector<HTMLButtonElement>('.cal-primary')?.focus()
+  }, [discard, confirmDialog])
 
   const upcoming = items.map(item => ({ item, next: nextOccurrence(item, today) }))
     .filter((entry): entry is { item: Holiday; next: string } => !!entry.next)
@@ -181,7 +201,7 @@ export function CalendarFeature() {
       icon: item.icon in ICONS ? item.icon : 'heart', color: item.color in THEMES ? item.color : 'rose',
       style: item.style in STYLES ? item.style : 'letter', pinned: item.pinned } as HolidayDraft : blank(selectedDay)
     setDraft(next); initialDraft.current = JSON.stringify(next); setEditId(item?.id ?? null)
-    setEditor(true); setActionError(''); setDeleteId(null); setDiscard(null); setNotice('')
+    setEditor(true); setEditorSession(v => v + 1); setActionError(''); setDeleteId(null); setDiscard(null); setNotice('')
   }
   function cancelEdit() { if (busy) return; if (dirty) setDiscard('view'); else setEditor(false) }
   async function save(event: FormEvent) {
@@ -222,7 +242,8 @@ export function CalendarFeature() {
       : { id: null, version: 0, clientId: safeRandomUuid(), date: selectedDay, title: '', description: '', mood: '', weatherType: '', weatherNote: '', location: '', photos: [] }
     releaseDrafts()
     setMemoryEditing(base)
-    initialMemory.current = JSON.stringify({ ...base, photos: [] }) + '|' + photoSnapshot(base)
+    setEditorSession(v => v + 1)
+    initialMemory.current = { fields: JSON.stringify({ ...base, photos: [] }), photos: photoSnapshot(base) }
     setMemoryError(''); setConflict(null); setEditor(false); setDeleteId(null); setDeletingMemory(null); setDiscard(null); setNotice('')
   }
   function cancelMemoryEdit() {
@@ -245,9 +266,17 @@ export function CalendarFeature() {
     uploadHandles.current.set(key, handle)
     handle.promise.then(result => {
       uploadHandles.current.delete(key)
-      setMemoryEditing(current => current && { ...current, photos: current.photos.map(photo => photo.key === key
-        ? { ...photo, status: 'done' as const, attachmentId: result.attachment.id, previewUrl: result.attachment.urls.thumb, progress: 1, error: '' }
-        : photo) })
+      setMemoryEditing(current => {
+        if (!current) return current
+        return {
+          ...current,
+          photos: current.photos.map(photo => {
+            if (photo.key !== key) return photo
+            if (photo.previewUrl.startsWith('blob:')) URL.revokeObjectURL(photo.previewUrl)
+            return { ...photo, status: 'done' as const, attachmentId: result.attachment.id, previewUrl: result.attachment.urls.thumb, progress: 1, error: '' }
+          }),
+        }
+      })
     }).catch((error: unknown) => {
       uploadHandles.current.delete(key)
       const message = error instanceof ApiError && error.status === 401
@@ -269,37 +298,43 @@ export function CalendarFeature() {
       const key = safeRandomUuid()
       return { entry: { key, attachmentId: null, name: file.name, previewUrl: URL.createObjectURL(file), status: 'uploading' as const, progress: 0, error: '' }, file, key }
     })
-    setMemoryEditing({ ...current, photos: [...current.photos, ...additions.map(item => item.entry)] })
+    setMemoryEditing(latest => latest ? { ...latest, photos: [...latest.photos, ...additions.map(item => item.entry)].slice(0, MAX_PHOTOS) } : latest)
     for (const item of additions) startUpload(item.key, item.file)
   }
   function retryPhoto(key: string) {
     const file = photoFiles.current.get(key)
     if (!file) { setMemoryError('这张照片需要重新选择一次。'); return }
-    patchMemory({ photos: (memoryEditing?.photos ?? []).map(photo => photo.key === key ? { ...photo, status: 'uploading' as const, progress: 0, error: '' } : photo) })
+    setMemoryEditing(latest => latest ? { ...latest, photos: latest.photos.map(photo => photo.key === key ? { ...photo, status: 'uploading' as const, progress: 0, error: '' } : photo) } : latest)
     startUpload(key, file)
   }
   function removePhoto(key: string) {
-    const photo = memoryEditing?.photos.find(item => item.key === key)
-    if (photo) {
-      if (photo.previewUrl.startsWith('blob:')) URL.revokeObjectURL(photo.previewUrl)
-      uploadHandles.current.get(key)?.abort()
-      uploadHandles.current.delete(key)
-      photoFiles.current.delete(key)
-    }
-    patchMemory({ photos: (memoryEditing?.photos ?? []).filter(item => item.key !== key) })
+    uploadHandles.current.get(key)?.abort()
+    uploadHandles.current.delete(key)
+    photoFiles.current.delete(key)
+    setMemoryEditing(latest => {
+      if (!latest) return latest
+      const target = latest.photos.find(item => item.key === key)
+      if (target?.previewUrl.startsWith('blob:')) URL.revokeObjectURL(target.previewUrl)
+      return { ...latest, photos: latest.photos.filter(item => item.key !== key) }
+    })
   }
   function movePhoto(key: string, delta: -1 | 1) {
-    const photos = [...(memoryEditing?.photos ?? [])]
-    const index = photos.findIndex(photo => photo.key === key)
-    const target = index + delta
-    if (index < 0 || target < 0 || target >= photos.length) return
-    [photos[index], photos[target]] = [photos[target], photos[index]]
-    patchMemory({ photos })
+    setMemoryEditing(latest => {
+      if (!latest) return latest
+      const photos = [...latest.photos]
+      const index = photos.findIndex(photo => photo.key === key)
+      const target = index + delta
+      if (index < 0 || target < 0 || target >= photos.length) return latest
+      ;[photos[index], photos[target]] = [photos[target], photos[index]]
+      return { ...latest, photos }
+    })
   }
   async function saveMemory() {
     const current = memoryEditing
     if (!current || memoryBusy) return
     if (!validDate(current.date)) { setMemoryError('请选一个有效的日期。'); return }
+    if (current.photos.some(photo => photo.status === 'uploading')) { setMemoryError('照片还在上传中，稍等一下再保存。'); return }
+    if (current.photos.some(photo => photo.status === 'error')) { setMemoryError('有照片没传成功，请先重试或移除后再保存。'); return }
     const attachments = current.photos.filter(photo => photo.status === 'done' && photo.attachmentId).map(photo => photo.attachmentId as string)
     if (!attachments.length && !current.description.trim()) { setMemoryError('至少放一张照片，或写下一句描述。'); return }
     setMemoryBusy(true); setMemoryError(''); setConflict(null)
@@ -339,7 +374,7 @@ export function CalendarFeature() {
       mood: memory.mood, weatherType: memory.weather.type || '', weatherNote: memory.weather.note, location: memory.location,
       photos: memory.attachments.map(id => ({ key: `server-${id}-${Date.now()}`, attachmentId: id, name: 'photo', previewUrl: fileUrl(id, 'thumb'), status: 'done' as const, progress: 1, error: '' })) }
     setMemoryEditing(next)
-    initialMemory.current = JSON.stringify({ ...next, photos: [] }) + '|' + photoSnapshot(next)
+    initialMemory.current = { fields: JSON.stringify({ ...next, photos: [] }), photos: photoSnapshot(next) }
     setConflict(null); setMemoryError('已载入她的最新版本，改完再保存吧。')
   }
   async function removeMemory(memory: MemoryRecord) {
@@ -383,14 +418,7 @@ export function CalendarFeature() {
             <button type="button" className="px-slot calendar-close" onClick={close} disabled={busy || memoryBusy} aria-label="关闭记忆日历"><PixelIcon name="close" size={18} /></button>
           </div>
         </header>
-        {discard ? <section className="calendar-confirm" role="alert">
-          <HolidayIcon icon="letter" size={42} /><h3>还有没保存的心意</h3><p>离开会放弃这次编辑，已保存的节日与记忆不受影响。</p>
-          <div><button className="cal-primary" onClick={() => setDiscard(null)}>继续编辑</button><button className="cal-secondary" onClick={() => {
-            const destination = discard; setDiscard(null); setEditor(false)
-            if (memoryEditing) closeMemoryEdit()
-            if (destination === 'close') { setOpen(false); eventBus.emit('PANEL_CLOSED', { panel: 'calendar' }) }
-          }}>放弃编辑</button></div>
-        </section> : memoryEditing ? <MemoryEditor
+        {memoryEditing ? <MemoryEditor
           draft={memoryEditing}
           busy={memoryBusy}
           error={memoryError}
@@ -501,6 +529,47 @@ export function CalendarFeature() {
           </div>
         </>}
         <div className="calendar-colophon"><span>只属于我们的日历</span><span aria-hidden="true">✦</span><span>把日子慢慢过成喜欢的样子</span></div>
+      </div>
+    </div>}
+    {open && discard && <div className="modal-mask calendar-confirm-mask" onClick={() => setDiscard(null)}>
+      <div
+        ref={confirmDialog}
+        className="wood-panel calendar-confirm-dialog px-pop"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="calendar-confirm-title"
+        onClick={event => event.stopPropagation()}
+      >
+        <header className="calendar-confirm-head">
+          <div className="px-ribbon" id="calendar-confirm-title">
+            <HolidayIcon icon="letter" size={16} />
+            <span>还有没保存的心意</span>
+          </div>
+          <button
+            type="button"
+            className="px-slot calendar-close"
+            onClick={() => setDiscard(null)}
+            aria-label="关闭提示并继续编辑"
+          >
+            <PixelIcon name="close" size={18} />
+          </button>
+        </header>
+        <div className="calendar-confirm-body">
+          <p>离开会放弃这次编辑，已保存的节日与记忆不受影响。</p>
+          <div className="calendar-confirm-actions">
+            <button type="button" className="cal-primary" onClick={() => setDiscard(null)}>继续编辑</button>
+            <button type="button" className="cal-secondary" onClick={() => {
+              const destination = discard
+              setDiscard(null)
+              if (destination === 'close') {
+                forceCloseCalendar()
+              } else {
+                setEditor(false)
+                if (memoryEditing) closeMemoryEdit()
+              }
+            }}>放弃编辑</button>
+          </div>
+        </div>
       </div>
     </div>}
     {viewerMemory && viewer && <PhotoViewer

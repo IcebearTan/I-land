@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react'
 
-export function useDialogFocus(open: boolean, close: () => void) {
+export function useDialogFocus(open: boolean, close: () => void, paused = false) {
   const dialog = useRef<HTMLDivElement>(null)
   const closeRef = useRef(close)
+  const pausedRef = useRef(paused)
   closeRef.current = close
+  pausedRef.current = paused
   useEffect(() => {
     if (!open) return
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -18,7 +20,9 @@ export function useDialogFocus(open: boolean, close: () => void) {
       ) ?? []),
     ]
     const onKey = (event: KeyboardEvent) => {
+      if (pausedRef.current) return
       if (event.key === 'Escape') {
+        if (event.defaultPrevented) return
         event.preventDefault()
         closeRef.current()
         return

@@ -25,7 +25,7 @@ export function MemoryEditor(props: EditorProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const uploading = draft.photos.some(photo => photo.status === 'uploading')
   const failed = draft.photos.some(photo => photo.status === 'error')
-  const canSave = !busy && !uploading
+  const canSave = !busy && !uploading && !failed
   const photosFull = draft.photos.length >= MAX_PHOTOS
 
   function pickFiles(event: ChangeEvent<HTMLInputElement>) {

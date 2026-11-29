@@ -194,10 +194,41 @@
 .editor-footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 14px 0; border-top: 2px solid var(--px-divider); }
 .editor-footer .form-error { width: 100%; }
 
-.calendar-confirm { text-align: center; padding: 44px 20px; color: var(--px-ink); }
-.calendar-confirm h3 { margin: 10px 0 6px; font-family: var(--px-font); font-size: 16px; font-weight: 400; }
-.calendar-confirm p { margin: 0 0 16px; font-size: 14px; color: var(--px-ink-soft); }
-.calendar-confirm button { margin: 4px 6px; }
+.calendar-confirm-mask {
+  z-index: 35;
+  padding: 16px;
+}
+.calendar-confirm-dialog {
+  width: min(440px, 92vw);
+  padding: 0;
+  color: var(--px-ink);
+}
+.calendar-confirm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 12px;
+  background: var(--px-cream);
+  border-bottom: 2px solid var(--px-divider);
+}
+.calendar-confirm-body {
+  padding: 20px 18px 18px;
+  background: var(--px-cream);
+  text-align: center;
+}
+.calendar-confirm-body p {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--px-ink-soft);
+}
+.calendar-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
 
 /* 日期小挂历 */
 .holiday-date-field { min-width: 0; }

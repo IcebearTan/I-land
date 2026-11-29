@@ -55,8 +55,8 @@ export function StudyPomodoroBar({
   const myTimer = timers[myAccount]
   const partnerTimer = timers[partnerAcc]
   const [preset, setPreset] = useState<PresetId>('25-5')
-  const [customFocus, setCustomFocus] = useState(35)
-  const [customBreak, setCustomBreak] = useState(8)
+  const [customFocus, setCustomFocus] = useState('35')
+  const [customBreak, setCustomBreak] = useState('8')
   const [goalInput, setGoalInput] = useState(myTimer.goal_text || '')
 
   const presentSet = new Set(members.map((m) => m.account))
@@ -77,8 +77,10 @@ export function StudyPomodoroBar({
       return
     }
     const found = PRESETS.find((p) => p.id === preset) ?? PRESETS[0]
-    const focusMins = preset === 'custom' ? Math.max(10, Math.min(120, customFocus || 25)) : found.focus
-    const breakMins = preset === 'custom' ? Math.max(0, Math.min(30, customBreak || 5)) : found.rest
+    const parsedFocus = Number.parseInt(customFocus, 10)
+    const parsedBreak = Number.parseInt(customBreak, 10)
+    const focusMins = preset === 'custom' ? Math.max(10, Math.min(120, Number.isFinite(parsedFocus) ? parsedFocus : 25)) : found.focus
+    const breakMins = preset === 'custom' ? Math.max(0, Math.min(30, Number.isFinite(parsedBreak) ? parsedBreak : 5)) : found.rest
     onCommand({
       action: 'start_focus',
       focus_minutes: focusMins,
@@ -155,7 +157,7 @@ export function StudyPomodoroBar({
                   min={10}
                   max={120}
                   value={customFocus}
-                  onChange={(e) => setCustomFocus(Number(e.target.value))}
+                  onChange={(e) => setCustomFocus(e.target.value)}
                 />
               </label>
               <label className="study-num-field">
@@ -166,7 +168,7 @@ export function StudyPomodoroBar({
                   min={0}
                   max={30}
                   value={customBreak}
-                  onChange={(e) => setCustomBreak(Number(e.target.value))}
+                  onChange={(e) => setCustomBreak(e.target.value)}
                 />
               </label>
             </div>
