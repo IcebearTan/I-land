@@ -12,6 +12,7 @@ SHANGHAI_TZ = timezone(timedelta(hours=8))
 
 MARKER_STYLES = ("soil", "pebble", "clover")
 UNLOCK_MODES = ("on_find", "scheduled")
+PATINA_STAGES = ("fresh", "settled", "weathered", "aged")
 MAX_NOTE_LENGTH = 600
 
 # 与前端 frontend/src/game/art/island.ts 中的 19 棵树（百年古树 + 18 棵命名树）严格一致
@@ -78,6 +79,19 @@ def is_mature_signal(capsule: TreeCapsule, now_utc: datetime, today: Date) -> bo
     return (now_utc - capsule.created_at).days >= 21
 
 
+def capsule_patina_stage(capsule: TreeCapsule, now_utc: Optional[datetime] = None) -> str:
+    """按埋藏时长返回 4 阶像素铁盒风化外观，对外绝不泄露具体埋藏日期。"""
+    ref = capsule.opened_at if capsule.opened_at is not None else (now_utc or datetime.utcnow())
+    age_days = max(0, (ref - capsule.created_at).days)
+    if age_days < 3:
+        return "fresh"
+    if age_days < 21:
+        return "settled"
+    if age_days < 90:
+        return "weathered"
+    return "aged"
+
+
 def user_display_map(db: Session) -> dict[str, str]:
     rows = db.exec(select(User)).all()
     return {u.name: (u.display or u.name) for u in rows}
@@ -116,6 +130,7 @@ def serialize_capsule(
         "author": capsule.author,
         "author_display": names.get(capsule.author, capsule.author),
         "marker_style": capsule.marker_style if capsule.marker_style in MARKER_STYLES else "soil",
+        "patina_stage": capsule_patina_stage(capsule),
         "unlock_mode": capsule.unlock_mode,
         "unlock_date": capsule.unlock_date,
         "note": capsule.note,

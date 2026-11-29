@@ -10,8 +10,10 @@ from sqlmodel import Session, select
 from ..attachments import mark_attachments_linked
 from ..capsule_service import (
     ISLAND_TREE_NAMES,
+    MARKER_STYLES,
     MAX_NOTE_LENGTH,
     capsule_lock_status,
+    capsule_patina_stage,
     parse_unlock_date,
     serialize_capsule,
     serialize_field_trace,
@@ -37,6 +39,7 @@ class CapsuleCreateIn(BaseModel):
 
 class CapsuleInspectIn(BaseModel):
     open_own: bool = False
+    confirm_open: bool = False
 
 
 def _find_unopened_at_tree(db: Session, tree_id: str) -> Optional[TreeCapsule]:
@@ -162,7 +165,7 @@ def inspect_tree_capsule(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """拨开树根查看埋藏的时间胶囊：未到期只返回封存锁与倒计时，到期或偶遇即开则正式开启入匣。"""
+    """拨开树根查看埋藏的时间胶囊：他人胶囊先确认再开启（严守零日期/零内容剧透），确认后原子开启入匣。"""
     clean_tree = tree_id.strip()
     if clean_tree not in ISLAND_TREE_NAMES:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "这棵树不在小岛地图里")
@@ -172,13 +175,17 @@ def inspect_tree_capsule(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "树根下只有松软的泥土，什么也没埋")
 
     today = today_shanghai()
+    now_utc = datetime.utcnow()
     locked, days_left = capsule_lock_status(capsule, today)
+    patina = capsule_patina_stage(capsule, now_utc)
+    marker = capsule.marker_style if capsule.marker_style in MARKER_STYLES else "soil"
     open_own = bool(body.open_own) if body is not None else False
+    confirm_open = bool(body.confirm_open) if body is not None else False
 
     # 自己查看自己埋的胶囊：默认不消耗土里的惊喜，但约定日期到期后允许主动亲手开启
     if capsule.author == user.name:
         if not locked and open_own:
-            capsule.opened_at = datetime.utcnow()
+            capsule.opened_at = now_utc
             capsule.opened_by = user.name
             db.add(capsule)
             db.commit()
@@ -197,20 +204,32 @@ def inspect_tree_capsule(
             "capsule": serialize_capsule(capsule, db),
         }
 
-    # 另一半偶遇发现：若约定日期未到，严禁泄露字条、照片与作者
+    # 另一半偶遇发现：若约定日期未到，严禁泄露字条、照片、作者与埋藏日期，仅以风化外观传递岁月感
     if locked:
         return {
             "status": "locked",
             "tree_id": capsule.tree_id,
             "tree_name": tree_display_name(capsule.tree_id),
-            "marker_style": capsule.marker_style,
+            "marker_style": marker,
+            "patina_stage": patina,
             "unlock_date": capsule.unlock_date,
             "days_left": days_left,
-            "buried_at": capsule.created_at.isoformat(),
             "is_mine": False,
         }
 
-    capsule.opened_at = datetime.utcnow()
+    # 另一半首次发现已可开启的胶囊：先询问是否打开，严禁提前改库或泄露任何内容与日期
+    if not confirm_open:
+        return {
+            "status": "ready_to_open",
+            "tree_id": capsule.tree_id,
+            "tree_name": tree_display_name(capsule.tree_id),
+            "marker_style": marker,
+            "unlock_mode": capsule.unlock_mode,
+            "patina_stage": patina,
+            "is_mine": False,
+        }
+
+    capsule.opened_at = now_utc
     capsule.opened_by = user.name
     db.add(capsule)
     db.commit()

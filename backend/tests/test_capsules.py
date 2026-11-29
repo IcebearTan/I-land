@@ -102,12 +102,31 @@ def test_capsule_bury_discover_and_zero_spoiler():
             assert self_inspect.status_code == 200
             assert self_inspect.json()["status"] == "mine_waiting"
 
-            # 5. her 偶遇拨开树根：原子开启并进入双方共享的时光匣
-            found = her.post("/api/capsules/ne-oak-1/inspect")
+            # 5. her 偶遇拨开树根：第一步只询问是否打开，严禁改库或泄露内容/作者/埋藏日期
+            peek = her.post("/api/capsules/ne-oak-1/inspect")
+            assert peek.status_code == 200
+            peek_data = peek.json()
+            assert peek_data["status"] == "ready_to_open"
+            assert peek_data["patina_stage"] == "fresh"
+            assert peek_data["marker_style"] == "clover"
+            assert peek_data["is_mine"] is False
+            for forbidden in ("note", "author", "author_display", "attachment", "buried_at", "created_at", "capsule"):
+                assert forbidden not in peek_data
+            assert "那天风吹过这棵树" not in peek.text
+
+            # 尚未确认打开时，树根微痕仍在，且不会出现在已开启时光匣
+            field_still = her.get("/api/capsules/field")
+            assert any(t["tree_id"] == "ne-oak-1" for t in field_still.json()["traces"])
+            arch_still = her.get("/api/capsules/archive")
+            assert all(item["id"] != cap["id"] for item in arch_still.json()["opened"])
+
+            # 6. her 确认打开（confirm_open=True）：原子开启并进入双方共享的时光匣
+            found = her.post("/api/capsules/ne-oak-1/inspect", json={"confirm_open": True})
             assert found.status_code == 200
             found_data = found.json()
             assert found_data["status"] == "opened"
             assert found_data["just_opened"] is True
+            assert found_data["capsule"]["patina_stage"] == "fresh"
             assert found_data["capsule"]["note"] == "那天风吹过这棵树，我就想把此刻藏下来。"
             assert found_data["capsule"]["opened_by"] == "her"
             assert found_data["capsule"]["attachment"]["urls"]["display"].startswith("/api/files/")
@@ -145,15 +164,16 @@ def test_scheduled_capsule_lock_anti_leak_and_retrieve():
             cap_id = buried.json()["capsule"]["id"]
             created_ids.append(cap_id)
 
-            # 1. her 提前拨开树根：仅返回封存倒计时，绝不泄露 note/author/attachment
+            # 1. her 提前拨开树根：仅返回封存倒计时与风化外观，绝不泄露 note/author/attachment/buried_at
             locked_res = her.post("/api/capsules/ancient-oak/inspect")
             assert locked_res.status_code == 200
             payload = locked_res.json()
             assert payload["status"] == "locked"
+            assert payload["patina_stage"] == "fresh"
             assert payload["unlock_date"] == future_date
             assert payload["days_left"] >= 9
-            assert "note" not in payload
-            assert "author" not in payload
+            for forbidden in ("note", "author", "author_display", "attachment", "buried_at", "created_at"):
+                assert forbidden not in payload
             assert "绝不能提前剧透的未来情话" not in locked_res.text
 
             # 2. her 无法取回/删除 bear 埋下的胶囊 (403)
@@ -177,5 +197,60 @@ def test_scheduled_capsule_lock_anti_leak_and_retrieve():
             assert del_res.status_code == 200
             created_ids.remove(cap_id)
             assert bear.post("/api/capsules/ancient-oak/inspect").status_code == 404
+    finally:
+        _cleanup_capsules(created_ids)
+
+
+def test_capsule_patina_stages_and_zero_date_leak():
+    created_ids: list[int] = []
+    try:
+        with TestClient(app) as bear, TestClient(app) as her:
+            _login(bear, "bear")
+            _login(her, "her")
+
+            buried = bear.post(
+                "/api/capsules",
+                json={
+                    "tree_id": "se-oak-1",
+                    "marker_style": "soil",
+                    "unlock_mode": "on_find",
+                    "note": "跨过四季的一封小字条",
+                },
+            )
+            assert buried.status_code == 201
+            cap_id = buried.json()["capsule"]["id"]
+            created_ids.append(cap_id)
+
+            expectations = [
+                (0, "fresh"),
+                (2, "fresh"),
+                (3, "settled"),
+                (20, "settled"),
+                (21, "weathered"),
+                (89, "weathered"),
+                (90, "aged"),
+                (180, "aged"),
+            ]
+            for age_days, expected_stage in expectations:
+                with Session(engine) as db:
+                    row = db.get(TreeCapsule, cap_id)
+                    assert row is not None
+                    row.created_at = datetime.utcnow() - timedelta(days=age_days, hours=1)
+                    db.add(row)
+                    db.commit()
+
+                res = her.post("/api/capsules/se-oak-1/inspect")
+                assert res.status_code == 200
+                data = res.json()
+                assert data["status"] == "ready_to_open"
+                assert data["patina_stage"] == expected_stage
+                assert "buried_at" not in data
+                assert "created_at" not in data
+                assert "note" not in data
+
+            opened = her.post("/api/capsules/se-oak-1/inspect", json={"confirm_open": True})
+            assert opened.status_code == 200
+            assert opened.json()["status"] == "opened"
+            assert opened.json()["capsule"]["patina_stage"] == "aged"
     finally:
         _cleanup_capsules(created_ids)
