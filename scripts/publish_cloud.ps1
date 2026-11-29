@@ -29,10 +29,10 @@ if (-not $uploaded) { throw "Failed to upload iland-release.tar.gz to cloud serv
 Write-Host "=== [4/4] Deploying I-land on cloud server (zero data touch) ===" -ForegroundColor Cyan
 $remoteScript = @'
 set -euo pipefail
+tar -tzf /tmp/iland-release.tar.gz >/dev/null
 rm -rf /opt/couple-space/iland
 mkdir -p /opt/couple-space/iland
 tar -xzf /tmp/iland-release.tar.gz -C /opt/couple-space/iland
-rm -f /tmp/iland-release.tar.gz
 chown -R donut:donut /opt/couple-space/iland
 
 # Sync official I-land OpenClaw skills & CLI tools non-destructively (preserves user/agent customizations; never touches .iland-agent.json)
@@ -49,6 +49,7 @@ HOME_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/)"
 AUTH_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/auth/me)"
 echo "ILAND_HEALTH home=$HOME_CODE auth_guard=$AUTH_CODE"
 [ "$HOME_CODE" = "200" ] && [ "$AUTH_CODE" = "401" ]
+rm -f /tmp/iland-release.tar.gz
 '@ -replace "`r", ""
 $remoteB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($remoteScript))
 
