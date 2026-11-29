@@ -1,9 +1,16 @@
 import Phaser from 'phaser'
-import { GARDEN_BEDS, GARDEN_H, GARDEN_PROPS, GARDEN_W } from './gardenArt'
+import {
+  GARDEN_BEDS,
+  GARDEN_BLEED_TOP,
+  GARDEN_BLEED_X,
+  GARDEN_CANVAS_H,
+  GARDEN_CANVAS_W,
+  GARDEN_PROPS,
+} from './gardenArt'
 import { seasideMoodAt } from './seasidePalette'
 
 const GLOW_KEY = 'garden-radial-glow'
-const AMBIENT_KEY = 'garden-ambient-mul'
+const AMBIENT_KEY = 'garden-ambient-mul-v2'
 
 function ensureRadialGlow(scene: Phaser.Scene): void {
   if (scene.textures.exists(GLOW_KEY)) return
@@ -55,12 +62,12 @@ export class GardenLighting {
     this.ambientTex = (
       scene.textures.exists(AMBIENT_KEY)
         ? scene.textures.get(AMBIENT_KEY)
-        : scene.textures.createCanvas(AMBIENT_KEY, GARDEN_W / 2, GARDEN_H / 2)
+        : scene.textures.createCanvas(AMBIENT_KEY, GARDEN_CANVAS_W / 2, GARDEN_CANVAS_H / 2)
     ) as Phaser.Textures.CanvasTexture
     this.ambientImg = scene.add
-      .image(0, 0, AMBIENT_KEY)
+      .image(-GARDEN_BLEED_X, -GARDEN_BLEED_TOP, AMBIENT_KEY)
       .setOrigin(0)
-      .setDisplaySize(GARDEN_W, GARDEN_H)
+      .setDisplaySize(GARDEN_CANVAS_W, GARDEN_CANVAS_H)
       .setBlendMode(Phaser.BlendModes.MULTIPLY)
       .setDepth(40)
 
@@ -99,16 +106,18 @@ export class GardenLighting {
     if (key === this.lastBakeKey) return
     this.lastBakeKey = key
 
-    const w = GARDEN_W / 2
-    const h = GARDEN_H / 2
+    const w = GARDEN_CANVAS_W / 2
+    const h = GARDEN_CANVAS_H / 2
+    const ox = GARDEN_BLEED_X / 2
+    const oy = GARDEN_BLEED_TOP / 2
     const ctx = this.ambientTex.getContext()
     ctx.globalCompositeOperation = 'source-over'
 
     // 白天纯白（无遮暗），黄昏微暖蜜桃，夜晚绒蓝深庭
-    const r = Math.round(255 - night * 136 + dusk * 12)
-    const g = Math.round(255 - night * 124 - dusk * 28)
-    const b = Math.round(255 - night * 76 - dusk * 44)
-    ctx.fillStyle = `rgb(${Math.min(255, r)}, ${Math.max(96, g)}, ${Math.max(120, b)})`
+    const r = Math.round(255 - night * 130 + dusk * 12)
+    const g = Math.round(255 - night * 118 - dusk * 28)
+    const b = Math.round(255 - night * 72 - dusk * 44)
+    ctx.fillStyle = `rgb(${Math.min(255, r)}, ${Math.max(102, g)}, ${Math.max(126, b)})`
     ctx.fillRect(0, 0, w, h)
 
     const lampStrength = Math.max(night, dusk * 0.55)
@@ -116,39 +125,39 @@ export class GardenLighting {
       ctx.globalCompositeOperation = 'lighter'
       carvePool(
         ctx,
-        GARDEN_PROPS.benchLantern.x / 2,
-        GARDEN_PROPS.benchLantern.y / 2,
-        36,
+        ox + GARDEN_PROPS.benchLantern.x / 2,
+        oy + GARDEN_PROPS.benchLantern.y / 2,
+        38,
         `rgba(255, 214, 146, ${(0.82 * lampStrength).toFixed(2)})`,
         `rgba(244, 172, 102, ${(0.34 * lampStrength).toFixed(2)})`,
       )
       carvePool(
         ctx,
-        GARDEN_PROPS.basketCandle.x / 2,
-        GARDEN_PROPS.basketCandle.y / 2,
-        24,
+        ox + GARDEN_PROPS.basketCandle.x / 2,
+        oy + GARDEN_PROPS.basketCandle.y / 2,
+        26,
         `rgba(255, 212, 148, ${(0.68 * lampStrength).toFixed(2)})`,
         `rgba(244, 168, 104, ${(0.28 * lampStrength).toFixed(2)})`,
       )
       for (const bulb of GARDEN_PROPS.bulbs) {
         carvePool(
           ctx,
-          bulb.x / 2,
-          bulb.y / 2 + 2,
-          20,
-          `rgba(255, 222, 154, ${(0.56 * lampStrength).toFixed(2)})`,
-          `rgba(248, 178, 108, ${(0.22 * lampStrength).toFixed(2)})`,
+          ox + bulb.x / 2,
+          oy + bulb.y / 2 + 2,
+          22,
+          `rgba(255, 222, 154, ${(0.58 * lampStrength).toFixed(2)})`,
+          `rgba(248, 178, 108, ${(0.24 * lampStrength).toFixed(2)})`,
         )
       }
       for (let i = 0; i < GARDEN_BEDS.length; i++) {
         if (glowMask[i] !== '1') continue
         carvePool(
           ctx,
-          GARDEN_BEDS[i].x / 2,
-          (GARDEN_BEDS[i].y - 4) / 2,
-          18,
-          `rgba(220, 240, 255, ${(0.45 * lampStrength).toFixed(2)})`,
-          `rgba(180, 218, 255, ${(0.18 * lampStrength).toFixed(2)})`,
+          ox + GARDEN_BEDS[i].x / 2,
+          oy + (GARDEN_BEDS[i].y - 4) / 2,
+          19,
+          `rgba(220, 240, 255, ${(0.48 * lampStrength).toFixed(2)})`,
+          `rgba(180, 218, 255, ${(0.20 * lampStrength).toFixed(2)})`,
         )
       }
     }

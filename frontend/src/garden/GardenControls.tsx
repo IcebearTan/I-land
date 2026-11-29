@@ -240,7 +240,7 @@ export function GardenControls({ transitioning }: { transitioning: boolean }) {
           />
         ) : (
           <div className="garden-hint-plaque">
-            点任意一块木花床播种或浇水 · 点左桌看图鉴 · 点右篮拆花束
+            点木花床播种浇水 · 点左桌看图鉴 · 点右篮拆花束
           </div>
         )}
       </div>

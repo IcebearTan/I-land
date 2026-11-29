@@ -3,8 +3,18 @@ import { nightWeight } from '../../audio/types'
 import { CHARACTER_ATLAS, CHARACTER_ORIGIN, actorFrame, type Facing } from '../../visual/artV2'
 import type { FlowerId, GardenPlotState, GardenState } from '../../garden/types'
 import { eventBus, type IslandIdentity, type Phase } from '../EventBus'
-import { GARDEN_BEDS, GARDEN_BG_KEY, GARDEN_H, GARDEN_PROPS, GARDEN_W, paintGardenBackdrop } from '../art/gardenArt'
+import {
+  GARDEN_BEDS,
+  GARDEN_BG_KEY,
+  GARDEN_BLEED_TOP,
+  GARDEN_BLEED_X,
+  GARDEN_H,
+  GARDEN_PROPS,
+  GARDEN_W,
+  paintGardenBackdrop,
+} from '../art/gardenArt'
 import { FLOWER_SWATCH, ensureGardenFlowerTextures, flowerTextureKey } from '../art/gardenFlowers'
+import { seasideMoodAt, toHex } from '../art/seasidePalette'
 import { GardenLighting } from '../art/gardenLighting'
 import { GardenAmbience } from '../art/gardenAmbience'
 
@@ -46,7 +56,7 @@ export class GardenScene extends Phaser.Scene {
   private basketRibbon!: Phaser.GameObjects.Graphics
   private actor!: Phaser.GameObjects.Image
   private actorShadow!: Phaser.GameObjects.Ellipse
-  private actorTarget = { x: GARDEN_PROPS.playerIdle.x, y: GARDEN_PROPS.playerIdle.y }
+  private actorTarget = { x: GARDEN_PROPS.playerIdle.x, y: GARDEN_PROPS.playerIdle.y, face: 'up' as Facing }
   private actorFacing: Facing = 'up'
   private walkClock = 0
   private tendBounce = 0
@@ -63,7 +73,7 @@ export class GardenScene extends Phaser.Scene {
   init(identity?: IslandIdentity): void {
     this.identity = identity ? { ...identity } : { character: 'bear', display: '小熊' }
     this.selectedSlot = null
-    this.actorTarget = { ...GARDEN_PROPS.playerIdle }
+    this.actorTarget = { ...GARDEN_PROPS.playerIdle, face: 'up' }
     this.actorFacing = 'up'
     this.walkClock = 0
     this.tendBounce = 0
@@ -77,9 +87,10 @@ export class GardenScene extends Phaser.Scene {
     ensureGardenFlowerTextures(this)
     const hour = gardenHourNow()
     paintGardenBackdrop(this, hour)
+    this.cameras.main.setBackgroundColor(toHex(seasideMoodAt(hour).skyTop))
     this.lastBgBucket = Math.floor(hour * 6)
 
-    this.add.image(0, 0, GARDEN_BG_KEY).setOrigin(0).setDepth(0)
+    this.add.image(-GARDEN_BLEED_X, -GARDEN_BLEED_TOP, GARDEN_BG_KEY).setOrigin(0).setDepth(0)
 
     this.beds = GARDEN_BEDS.map((bed) => {
       const wetOverlay = this.add
@@ -161,7 +172,8 @@ export class GardenScene extends Phaser.Scene {
     const onSelectSlot = ({ slot }: { slot: number | null }) => {
       this.selectedSlot = slot
       if (slot !== null && GARDEN_BEDS[slot]) {
-        this.actorTarget = { x: GARDEN_BEDS[slot].standX, y: GARDEN_BEDS[slot].standY }
+        const bed = GARDEN_BEDS[slot]
+        this.actorTarget = { x: bed.standX, y: bed.standY, face: bed.face }
       }
       this.redrawSelector()
     }
@@ -206,18 +218,18 @@ export class GardenScene extends Phaser.Scene {
     const vw = this.scale.width || 960
     const vh = this.scale.height || 640
     const compact = vw < 640
-    // 桌面铺满优雅留白；手机优先保证 2×3 花床居中饱满且下方不遮挡操作条
+    // 手机缩放完整包入左右园艺台与邮花篮，且下方留足给操作卡；桌面适度微上移，底栏绝不压第 2 排花床
     const zoom = compact
-      ? Math.max(1.2, Math.min(vw / 260, vh / 252))
-      : Math.max(1.5, Math.min(vw / GARDEN_W, vh / GARDEN_H))
+      ? Math.max(1.12, Math.min(vw / 316, vh / 276))
+      : Math.max(1.6, Math.min(vw / 356, vh / 264))
     cam.setZoom(zoom)
-    cam.centerOn(GARDEN_W / 2, compact ? GARDEN_H / 2 + 8 : GARDEN_H / 2)
+    cam.centerOn(GARDEN_W / 2, compact ? GARDEN_H / 2 + 12 : GARDEN_H / 2 + 8)
   }
 
   private selectSlot(slot: number): void {
     this.selectedSlot = slot
     const bed = GARDEN_BEDS[slot]
-    if (bed) this.actorTarget = { x: bed.standX, y: bed.standY }
+    if (bed) this.actorTarget = { x: bed.standX, y: bed.standY, face: bed.face }
     this.redrawSelector()
     eventBus.emit('GARDEN_PLOT_SELECTED', { slot })
   }
@@ -290,6 +302,7 @@ export class GardenScene extends Phaser.Scene {
     if (bucket !== this.lastBgBucket) {
       this.lastBgBucket = bucket
       paintGardenBackdrop(this, hour)
+      this.cameras.main.setBackgroundColor(toHex(seasideMoodAt(hour).skyTop))
     }
     if (this.audioTimer >= 12) {
       this.audioTimer = 0
@@ -301,15 +314,15 @@ export class GardenScene extends Phaser.Scene {
     const dy = this.actorTarget.y - this.actor.y
     const dist = Math.hypot(dx, dy)
     if (dist > 1.2) {
-      const step = Math.min(dist, 72 * dt)
+      const step = Math.min(dist, 138 * dt)
       this.actor.x += (dx / dist) * step
       this.actor.y += (dy / dist) * step
       this.actorFacing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up')
       this.walkClock += dt
       this.actor.setFrame(actorFrame(this.identity.character, this.actorFacing, true, this.walkClock * 1000))
     } else {
-      this.actorFacing = 'up'
-      this.actor.setFrame(actorFrame(this.identity.character, 'up'))
+      this.actorFacing = this.actorTarget.face
+      this.actor.setFrame(actorFrame(this.identity.character, this.actorFacing))
     }
     if (this.tendBounce > 0) {
       this.tendBounce = Math.max(0, this.tendBounce - dt)
