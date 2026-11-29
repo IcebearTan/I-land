@@ -2,6 +2,7 @@ import { api } from '../api/client'
 
 export type CapsuleMarkerStyle = 'soil' | 'pebble' | 'clover'
 export type CapsuleUnlockMode = 'on_find' | 'scheduled'
+export type CapsulePatinaStage = 'fresh' | 'settled' | 'weathered' | 'aged'
 
 export interface CapsuleFieldTrace {
   tree_id: string
@@ -30,6 +31,7 @@ export interface CapsuleItem {
   author: string
   author_display: string
   marker_style: CapsuleMarkerStyle
+  patina_stage: CapsulePatinaStage
   unlock_mode: CapsuleUnlockMode
   unlock_date: string | null
   note: string
@@ -49,9 +51,18 @@ export type CapsuleInspectResult =
       tree_id: string
       tree_name: string
       marker_style: CapsuleMarkerStyle
+      patina_stage: CapsulePatinaStage
       unlock_date: string
       days_left: number
-      buried_at: string
+      is_mine: false
+    }
+  | {
+      status: 'ready_to_open'
+      tree_id: string
+      tree_name: string
+      marker_style: CapsuleMarkerStyle
+      unlock_mode: CapsuleUnlockMode
+      patina_stage: CapsulePatinaStage
       is_mine: false
     }
   | {
@@ -99,11 +110,14 @@ export async function buryCapsule(payload: {
 
 export async function inspectTreeCapsule(
   treeId: string,
-  openOwn = false,
+  opts: { openOwn?: boolean; confirmOpen?: boolean } = {},
 ): Promise<CapsuleInspectResult> {
   return api<CapsuleInspectResult>(`/api/capsules/${encodeURIComponent(treeId)}/inspect`, {
     method: 'POST',
-    body: JSON.stringify({ open_own: openOwn }),
+    body: JSON.stringify({
+      open_own: Boolean(opts.openOwn),
+      confirm_open: Boolean(opts.confirmOpen),
+    }),
   })
 }
 

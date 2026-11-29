@@ -3,6 +3,7 @@ import { ApiError, uploadImage } from '../../api/client'
 import {
   buryCapsule,
   type CapsuleAttachment,
+  type CapsuleItem,
   type CapsuleMarkerStyle,
   type CapsuleUnlockMode,
 } from '../../capsules/types'
@@ -23,7 +24,7 @@ interface Props {
   treeName: string
   hidden?: boolean
   onDirtyChange?: (dirty: boolean) => void
-  onBuried: () => void
+  onBuried: (capsule: CapsuleItem) => void
   onSurpriseHit: () => void
   onCancel: () => void
 }
@@ -95,7 +96,7 @@ export function CapsuleBuryForm({
     setSaving(true)
     setError('')
     try {
-      await buryCapsule({
+      const created = await buryCapsule({
         tree_id: treeId,
         marker_style: marker,
         unlock_mode: mode,
@@ -103,7 +104,7 @@ export function CapsuleBuryForm({
         note: cleanNote,
         attachment_id: photo?.id ?? '',
       })
-      onBuried()
+      onBuried(created)
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         const detail = (err.payload as { detail?: { code?: string } } | null)?.detail

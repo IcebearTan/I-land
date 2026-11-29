@@ -120,7 +120,7 @@ export type GameEvents = {
   OPEN_CALENDAR: Record<string, never>
   OPEN_LIGHTHOUSE: Record<string, never>
   LIGHTHOUSE_UPDATED: LighthouseSignal
-  TREE_SFX: { kind: 'rustle' | 'chime' }
+  TREE_SFX: { kind: 'rustle' | 'chime' | 'seal' | 'unbox' }
   OPEN_BOTTLE: { id: string }
   OPEN_SETTINGS: Record<string, never>
   /** 声音场景启动/重建后，UI 重发当前账号与偏好快照 */

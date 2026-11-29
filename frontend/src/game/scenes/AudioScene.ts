@@ -46,7 +46,7 @@ export class AudioScene extends Phaser.Scene {
       if (this.unlocked && !this.failure && !this.settings.muted) this.loadLoops()
     }
     const unlock = () => this.unlockFromClick()
-    const treeSfx = ({ kind }: { kind: 'rustle' | 'chime' }) => this.playTreeSfx(kind)
+    const treeSfx = ({ kind }: { kind: 'rustle' | 'chime' | 'seal' | 'unbox' }) => this.playTreeSfx(kind)
     const firstGesture = () => { if (!this.unlocked || (this.webContext && this.webContext.state !== 'running')) this.unlockFromClick() }
     const state = () => {
       eventBus.emit('AUDIO_READY', {})
@@ -160,7 +160,7 @@ export class AudioScene extends Phaser.Scene {
     this.load.start()
   }
 
-  private playTreeSfx(kind: 'rustle' | 'chime'): void {
+  private playTreeSfx(kind: 'rustle' | 'chime' | 'seal' | 'unbox'): void {
     const ctx = this.webContext
     if (!ctx || !this.canPlay() || !this.settings.ambience_enabled || this.settings.ambience_volume <= 0) return
     const vol = Math.min(1, Math.max(0.1, this.settings.ambience_volume))
@@ -184,6 +184,70 @@ export class AudioScene extends Phaser.Scene {
       src.connect(filter).connect(gain).connect(ctx.destination)
       src.start(t0)
       src.stop(t0 + 0.24)
+      return
+    }
+    if (kind === 'seal') {
+      // 铁盒轻合咔嗒 + 柔和覆土沙沙声
+      const clickOsc = ctx.createOscillator()
+      const clickGain = ctx.createGain()
+      clickOsc.type = 'triangle'
+      clickOsc.frequency.setValueAtTime(320, t0)
+      clickOsc.frequency.exponentialRampToValueAtTime(135, t0 + 0.09)
+      clickGain.gain.setValueAtTime(0.0001, t0)
+      clickGain.gain.linearRampToValueAtTime(0.08 * vol, t0 + 0.012)
+      clickGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11)
+      clickOsc.connect(clickGain).connect(ctx.destination)
+      clickOsc.start(t0)
+      clickOsc.stop(t0 + 0.12)
+
+      const length = Math.floor(ctx.sampleRate * 0.34)
+      const buf = ctx.createBuffer(1, length, ctx.sampleRate)
+      const data = buf.getChannelData(0)
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * 0.55
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.setValueAtTime(580, t0 + 0.16)
+      filter.frequency.exponentialRampToValueAtTime(340, t0 + 0.48)
+      filter.Q.value = 1.1
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.0001, t0 + 0.16)
+      gain.gain.linearRampToValueAtTime(0.055 * vol, t0 + 0.24)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.49)
+      src.connect(filter).connect(gain).connect(ctx.destination)
+      src.start(t0 + 0.16)
+      src.stop(t0 + 0.5)
+      return
+    }
+    if (kind === 'unbox') {
+      // 清脆启扣声 + 星露谷风格暖金上行五音琶音
+      const latchOsc = ctx.createOscillator()
+      const latchGain = ctx.createGain()
+      latchOsc.type = 'triangle'
+      latchOsc.frequency.setValueAtTime(620, t0)
+      latchOsc.frequency.exponentialRampToValueAtTime(980, t0 + 0.06)
+      latchGain.gain.setValueAtTime(0.0001, t0)
+      latchGain.gain.linearRampToValueAtTime(0.055 * vol, t0 + 0.01)
+      latchGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08)
+      latchOsc.connect(latchGain).connect(ctx.destination)
+      latchOsc.start(t0)
+      latchOsc.stop(t0 + 0.09)
+
+      const arp = [523.25, 659.25, 783.99, 987.77, 1046.5]
+      arp.forEach((freq, idx) => {
+        const start = t0 + 0.09 + idx * 0.072
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(freq, start)
+        gain.gain.setValueAtTime(0.0001, start)
+        gain.gain.linearRampToValueAtTime(0.048 * vol, start + 0.018)
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.62)
+        osc.connect(gain).connect(ctx.destination)
+        osc.start(start)
+        osc.stop(start + 0.65)
+      })
       return
     }
     // 温和的木质/玻璃海风风铃三音

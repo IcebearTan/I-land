@@ -5,12 +5,19 @@ import {
   retrieveOwnCapsule,
   type CapsuleArchiveResponse,
   type CapsuleInspectResult,
+  type CapsuleItem,
 } from '../../capsules/types'
 import { eventBus } from '../../game/EventBus'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { PixelIcon } from '../PixelIcon'
 import { CapsuleArchiveView } from './CapsuleArchiveView'
+import { CapsuleBoxPreview } from './CapsuleBoxPreview'
 import { CapsuleBuryForm } from './CapsuleBuryForm'
+import {
+  CapsuleCeremonyOverlay,
+  type CapsuleCeremonySpec,
+} from './CapsuleCeremonyOverlay'
+import { PATINA_COPY } from './capsuleCeremonyArt'
 import './capsules.css'
 
 type PanelTab = 'bury' | 'inspect' | 'archive'
@@ -46,6 +53,11 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
   const [buryDirty, setBuryDirty] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [sessionId, setSessionId] = useState(0)
+  const [ceremony, setCeremony] = useState<{
+    spec: CapsuleCeremonySpec
+    after: 'close' | 'reveal'
+    whisper?: string
+  } | null>(null)
 
   const handleBuryDirtyChange = useCallback((dirty: boolean) => {
     setBuryDirty(dirty)
@@ -64,16 +76,30 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
   }, [])
 
   const runInspect = useCallback(
-    (treeId: string, openOwn = false) => {
+    (treeId: string, opts: { openOwn?: boolean; confirmOpen?: boolean } = {}) => {
       setInspecting(true)
       setInspectError('')
       setConfirmRetrieve(false)
-      inspectTreeCapsule(treeId, openOwn)
+      inspectTreeCapsule(treeId, opts)
         .then((res) => {
           setInspectRes(res)
           if (res.status === 'opened') {
             onFieldRefresh()
             loadArchive()
+            if (res.just_opened) {
+              setCeremony({
+                spec: {
+                  mode: 'unpack',
+                  treeName: res.capsule.tree_name,
+                  patina: res.capsule.patina_stage,
+                  marker: res.capsule.marker_style,
+                  unlockMode: res.capsule.unlock_mode,
+                  hasNote: Boolean(res.capsule.note),
+                  hasPhoto: Boolean(res.capsule.attachment),
+                },
+                after: 'reveal',
+              })
+            }
           }
         })
         .catch((err) => setInspectError(err instanceof Error ? err.message : '暂时无法拨开树根'))
@@ -105,7 +131,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
       eventBus.emit('PANEL_OPENED', { panel: 'capsule' })
       if (hasMine) {
         setTab('inspect')
-        runInspect(treeId, false)
+        runInspect(treeId)
       } else {
         setTab('bury')
       }
@@ -130,7 +156,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
       setTab('inspect')
       setOpen(true)
       eventBus.emit('PANEL_OPENED', { panel: 'capsule' })
-      runInspect(treeId, false)
+      runInspect(treeId)
     }
 
     eventBus.on('OPEN_CAPSULE_BURY', onBury)
@@ -158,7 +184,36 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
     forceClose()
   }
 
-  const dialog = useDialogFocus(open, requestClose)
+  const dialog = useDialogFocus(open && !ceremony, requestClose)
+
+  function handleBuried(capsule: CapsuleItem) {
+    onFieldRefresh()
+    setConfirmDiscard(false)
+    setBuryDirty(false)
+    setOpen(false)
+    setCeremony({
+      spec: {
+        mode: 'pack',
+        treeName: capsule.tree_name,
+        patina: 'fresh',
+        marker: capsule.marker_style,
+        unlockMode: capsule.unlock_mode,
+        hasNote: Boolean(capsule.note),
+        hasPhoto: Boolean(capsule.attachment),
+      },
+      after: 'close',
+      whisper: `已在「${capsule.tree_name}」树根下悄悄埋好了时间胶囊`,
+    })
+  }
+
+  function handleCeremonyComplete() {
+    const current = ceremony
+    setCeremony(null)
+    if (current?.after === 'close') {
+      if (current.whisper) eventBus.emit('TREE_WHISPER', { text: current.whisper })
+      eventBus.emit('PANEL_CLOSED', { panel: 'capsule' })
+    }
+  }
 
   async function handleRetrieveMine(id: number) {
     if (busyAction) return
@@ -180,6 +235,10 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
     loadArchive()
   }
 
+  if (ceremony) {
+    return <CapsuleCeremonyOverlay spec={ceremony.spec} onComplete={handleCeremonyComplete} />
+  }
+
   if (!open || !target) return null
 
   const title =
@@ -188,9 +247,11 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
       : tab === 'inspect'
         ? inspectRes?.status === 'locked'
           ? '封存的小铁盒'
-          : inspectRes?.status === 'mine_waiting'
-            ? '树下已埋的胶囊'
-            : '发现时间胶囊'
+          : inspectRes?.status === 'ready_to_open'
+            ? '树根下的小铁盒'
+            : inspectRes?.status === 'mine_waiting'
+              ? '树下已埋的胶囊'
+              : '发现时间胶囊'
         : '埋藏时间胶囊'
 
   return (
@@ -250,7 +311,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                 setConfirmDiscard(false)
                 if (target.hasMine) {
                   setTab('inspect')
-                  if (!inspectRes) runInspect(target.treeId, false)
+                  if (!inspectRes) runInspect(target.treeId)
                 } else {
                   setTab('bury')
                 }
@@ -280,19 +341,13 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
             treeName={target.treeName}
             hidden={tab !== 'bury'}
             onDirtyChange={handleBuryDirtyChange}
-            onBuried={() => {
-              onFieldRefresh()
-              eventBus.emit('TREE_WHISPER', {
-                text: `已在「${target.treeName}」树根下悄悄埋好了时间胶囊`,
-              })
-              forceClose()
-            }}
+            onBuried={handleBuried}
             onSurpriseHit={() => {
               setBuryDirty(false)
               setConfirmDiscard(false)
               setTarget((prev) => (prev ? { ...prev, viaDig: true } : prev))
               setTab('inspect')
-              runInspect(target.treeId, false)
+              runInspect(target.treeId)
             }}
             onCancel={requestClose}
           />
@@ -320,6 +375,41 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
               </p>
             )}
 
+            {!inspecting && inspectRes?.status === 'ready_to_open' && (
+              <div className="cap-sealed-box">
+                <span className="cap-card-title">
+                  {target.viaDig
+                    ? `铲尖在「${inspectRes.tree_name}」下碰到了一个小铁盒`
+                    : `你在「${inspectRes.tree_name}」树根下发现了一个小铁盒`}
+                </span>
+                <CapsuleBoxPreview
+                  patina={inspectRes.patina_stage}
+                  locked={false}
+                  marker={inspectRes.marker_style}
+                />
+                <p className="cap-note-body">
+                  {PATINA_COPY[inspectRes.patina_stage].desc}里面藏着一份留给偶遇时刻的心意，要现在轻轻打开它吗？
+                </p>
+                <div className="cap-actions">
+                  <button
+                    type="button"
+                    className="px-btn px-btn-sm"
+                    onClick={forceClose}
+                  >
+                    先盖回泥土
+                  </button>
+                  <button
+                    type="button"
+                    className="px-btn px-btn-accent px-btn-sm"
+                    disabled={inspecting}
+                    onClick={() => runInspect(target.treeId, { confirmOpen: true })}
+                  >
+                    轻轻打开它
+                  </button>
+                </div>
+              </div>
+            )}
+
             {!inspecting && inspectRes?.status === 'locked' && (
               <div className="cap-sealed-box">
                 <span className="cap-card-title">
@@ -327,11 +417,16 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                     ? `铲尖在「${inspectRes.tree_name}」下碰到了一个小铁盒`
                     : `你在「${inspectRes.tree_name}」下摸到一个封好的小铁盒`}
                 </span>
+                <CapsuleBoxPreview
+                  patina={inspectRes.patina_stage}
+                  locked
+                  marker={inspectRes.marker_style}
+                />
                 <span className="cap-sealed-date">
                   约定开启日：{inspectRes.unlock_date}（还差 {inspectRes.days_left} 天）
                 </span>
                 <p className="cap-note-body">
-                  盒盖锁得紧紧的，先轻轻把泥土盖回原样吧，等那天再来亲手挖开它。
+                  {PATINA_COPY[inspectRes.patina_stage].desc}盒盖还锁得紧紧的，先轻轻把泥土盖回原样吧，等那天再来亲手挖开它。
                 </p>
                 <div className="cap-actions">
                   <button
@@ -451,7 +546,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                         <button
                           type="button"
                           className="px-btn px-btn-sm"
-                          onClick={() => runInspect(target.treeId, true)}
+                          onClick={() => runInspect(target.treeId, { openOwn: true })}
                         >
                           日期已到 · 亲手开启
                         </button>
