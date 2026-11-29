@@ -55,6 +55,11 @@ if [ -d "$ILAND_DIR/openclaw-skills" ]; then
   find "$STAGE/openclaw-skills" -type f -name '*.pyc' -delete
   find "$STAGE/openclaw-skills" -type f \( -name '*.py' -o -name '*.md' \) -exec sed -i 's/\r$//' {} +
 fi
+if [ -f "$ILAND_DIR/scripts/sync_openclaw_skills.py" ]; then
+  mkdir -p "$STAGE/scripts"
+  cp "$ILAND_DIR/scripts/sync_openclaw_skills.py" "$STAGE/scripts/sync_openclaw_skills.py"
+  sed -i 's/\r$//' "$STAGE/scripts/sync_openclaw_skills.py"
+fi
 cp -r "$BUILD_DIR/dist" "$STAGE/frontend-dist"
 
 tar -czf "$BUNDLE" -C "$STAGE" .
