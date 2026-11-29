@@ -11,7 +11,7 @@ export const GARDEN_BLEED_TOP = 260
 export const GARDEN_BLEED_BOTTOM = 260
 export const GARDEN_CANVAS_W = GARDEN_W + GARDEN_BLEED_X * 2
 export const GARDEN_CANVAS_H = GARDEN_H + GARDEN_BLEED_TOP + GARDEN_BLEED_BOTTOM
-export const GARDEN_BG_KEY = 'garden-diorama-bg-v5'
+export const GARDEN_BG_KEY = 'garden-diorama-bg-v6'
 
 export interface GardenBedAnchor {
   slot: number

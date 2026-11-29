@@ -8,6 +8,7 @@ import {
   GARDEN_CANVAS_W,
   GARDEN_W,
 } from './gardenArt'
+import { gardenTrailCenterX, paintGardenStonework } from './gardenPath'
 
 type Rgb = readonly [number, number, number]
 
@@ -153,22 +154,23 @@ function bakePixelWeaveTerrain(ctx: CanvasRenderingContext2D, hour: number): voi
         else if (meadowTone < 0.80 + (bayer - 0.5) * 0.095) rgb = PAL.grassWarm
         else rgb = PAL.grassSun
 
-        // 4. 南向温馨磨旧入园土径（y >= 191 自然蜿蜒延伸通往主岛，手机竖屏底部无尖尾截断）
-        if (wy >= 191) {
-          const curveX = 162 + Math.sin((wy - 192) * 0.036) * 5.5
-          const halfW = 13.0 - Math.min(2.2, Math.max(0, (wy - 220) * 0.014))
-          const edgeWave = (nMid - 0.5) * 2.2 + (nFine - 0.5) * 1.1
+        // 4. 南向温馨磨旧入园土径（y >= 190 在庭院口自然微展，顺着缓弯延伸通往主岛）
+        if (wy >= 190) {
+          const curveX = gardenTrailCenterX(wy)
+          const entranceFlare = Math.max(0, 1 - (wy - 190) / 14) * 4.2
+          const halfW = 13.8 + entranceFlare - Math.min(2.0, Math.max(0, (wy - 220) * 0.011))
+          const edgeWave = (nMid - 0.5) * 2.4 + (nFine - 0.5) * 1.2
           const pd = Math.abs(wx - curveX) + edgeWave
           if (pd < halfW) {
             const wear = nMid * 0.55 + nFine * 0.45
-            if (pd < halfW * 0.42) rgb = wear > 0.58 && bayer > 0.42 ? PAL.pathHi : PAL.pathWorn
-            else if (pd < halfW * 0.74) {
-              const t = (pd - halfW * 0.42) / (halfW * 0.32)
+            if (pd < halfW * 0.44) rgb = wear > 0.56 && bayer > 0.42 ? PAL.pathHi : PAL.pathWorn
+            else if (pd < halfW * 0.76) {
+              const t = (pd - halfW * 0.44) / (halfW * 0.32)
               rgb = bayer > t + (wear - 0.5) * 0.24 ? PAL.pathWorn : PAL.pathMid
-            } else if (pd < halfW * 0.92) {
-              const t = (pd - halfW * 0.74) / (halfW * 0.18)
-              rgb = bayer < t * 0.76 ? PAL.pathEdge : PAL.pathMid
-            } else if (bayer > (pd - halfW * 0.92) / (halfW * 0.08)) {
+            } else if (pd < halfW * 0.93) {
+              const t = (pd - halfW * 0.76) / (halfW * 0.17)
+              rgb = bayer < t * 0.78 ? PAL.pathEdge : PAL.pathMid
+            } else if (bayer > (pd - halfW * 0.93) / (halfW * 0.07)) {
               rgb = PAL.pathEdge
             }
           }
@@ -178,7 +180,8 @@ function bakePixelWeaveTerrain(ctx: CanvasRenderingContext2D, hour: number): voi
         const inMainPatio = inRoundedRect(wx, wy, 78, 79, 245, 193, 6)
         const inLeftPad = inRoundedRect(wx, wy, 16, 123, 76, 150, 4)
         const inRightPad = inRoundedRect(wx, wy, 249, 125, 304, 150, 4)
-        if (inMainPatio || inLeftPad || inRightPad) {
+        const inEntranceBlend = wy >= 189 && wy <= 194 && Math.abs(wx - 162) < 15 && bayer < (wy - 188) / 7
+        if ((inMainPatio && !inEntranceBlend) || inLeftPad || inRightPad) {
           const grain = nFine * 0.65 + nMid * 0.35
           // 照料动线（两排花床上下与中间过道）略微踩磨泛浅，更有生活轨迹
           const walkway =
@@ -237,19 +240,6 @@ function drawCrescentMoon(ctx: CanvasRenderingContext2D, mx: number, my: number,
   ] as const) {
     px(ctx, mx + dx, my + dy, w, 1, hi)
   }
-}
-
-function drawCurbStone(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, alt: boolean): void {
-  px(ctx, x, y + 1, w, h, '#998f76')
-  px(ctx, x, y, w - 1, h - 1, alt ? '#dfd7bc' : '#d2cab0')
-  px(ctx, x + 1, y, Math.max(1, w - 3), 1, '#f4eed9')
-}
-
-function drawWornFlagstone(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, warm: boolean): void {
-  px(ctx, x, y + 1, w, h, '#a89b7e')
-  px(ctx, x, y, w - 1, h - 1, warm ? '#e5ddc2' : '#d8d0b5')
-  px(ctx, x + 1, y, Math.max(2, w - 3), 1, '#f7f1de')
-  if (w >= 14) px(ctx, x + Math.floor(w * 0.45), y + Math.floor(h / 2), 2, 1, '#c4ba9d')
 }
 
 function drawHydrangeaBush(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, bloom: string): void {
@@ -341,36 +331,8 @@ export function paintGardenGround(ctx: CanvasRenderingContext2D, hour: number): 
     px(ctx, sx + 12, 48 + (Math.abs(sx) % 2), 6, 1, toHex(mood.foam))
   }
 
-  // 3. 庭院外围逐块手砌暖青石矮缘（取代呆板直线框，四角与出入口自然留口）
-  for (let x = 84, idx = 0; x <= 232; x += 12, idx++) {
-    drawCurbStone(ctx, x, 77, 10, 4, idx % 2 === 0)
-    if (x < 144 || x > 170) drawCurbStone(ctx, x, 191, 10, 4, idx % 2 === 1)
-  }
-  for (let y = 85, idx = 0; y <= 181; y += 11, idx++) {
-    if (y < 126 || y > 144) {
-      drawCurbStone(ctx, 76, y, 4, 9, idx % 2 === 0)
-      drawCurbStone(ctx, 243, y, 4, 9, idx % 2 === 1)
-    }
-  }
-  // 庭院石缝间克制的零星小苔草点缀
-  for (const [mx, my] of [[82, 80], [239, 81], [82, 189], [238, 189], [146, 193], [174, 193]] as const) {
-    px(ctx, mx, my, 2, 1, '#6aa654')
-    px(ctx, mx + 1, my - 1, 1, 1, '#98cf70')
-  }
-
-  // 4. 庭院内外手工铺装磨旧步石（南北照料径 + 左右侧联 + 南向入园花径）
-  for (const [sx, sy, sw, sh, warm] of [
-    [104, 83, 16, 5, false], [129, 84, 14, 5, true], [153, 82, 18, 6, false], [181, 84, 14, 5, true], [204, 83, 16, 5, false],
-    [72, 134, 11, 5, true], [239, 134, 11, 5, true],
-    [102, 186, 18, 5, false], [128, 187, 16, 5, true], [153, 187, 19, 6, false], [182, 187, 16, 5, true], [206, 186, 18, 5, false],
-    // 南向土径嵌石（顺着小径自然蜿蜒延伸至底缘，手机端视野同样连贯完整）
-    [152, 202, 21, 7, false], [157, 216, 17, 6, true], [153, 230, 20, 7, false],
-    [158, 245, 16, 6, true], [154, 260, 19, 7, false], [151, 276, 17, 6, true],
-    [149, 293, 18, 6, false], [151, 311, 16, 6, true], [154, 330, 17, 6, false],
-    [157, 350, 16, 6, true], [154, 372, 17, 6, false],
-  ] as const) {
-    drawWornFlagstone(ctx, sx, sy, sw, sh, warm)
-  }
+  // 3. 庭院手砌暖石矮缘、温润嵌石与自然错落的南向入园步石小径
+  paintGardenStonework(ctx)
 
   // 5. 沿栅栏脚部的茂密海风绣球花灌木丛
   for (const [bx, by, bw, col] of [
