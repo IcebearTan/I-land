@@ -257,3 +257,20 @@ class GardenDisplay(SQLModel, table=True):
     vase_updated_at: Optional[datetime] = None
 
 
+class TreeCapsule(SQLModel, table=True):
+    """树下时间胶囊（不区分给谁、极简字条与图片、零系统提示自然偶遇）。"""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tree_id: str = Field(index=True)  # 19 棵海岛命名树之一（含 ancient-oak）
+    author: str = Field(index=True)  # bear | her
+    marker_style: str = "soil"  # soil | pebble | clover
+    unlock_mode: str = "on_find"  # on_find | scheduled
+    unlock_date: Optional[str] = None  # YYYY-MM-DD（仅 scheduled 使用，Asia/Shanghai）
+    note: str = ""
+    attachment_id: str = ""
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    opened_at: Optional[datetime] = Field(default=None, index=True)
+    opened_by: str = ""
+
+
+

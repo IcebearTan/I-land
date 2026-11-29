@@ -85,6 +85,17 @@ def _cmd_garden(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]
     raise IlandCliError(f"未知 garden 操作：{args.action}")
 
 
+def _cmd_capsules(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
+    if args.action == "archive":
+        res = api_request(cfg, "GET", "/api/capsules/archive")
+        return {
+            "ok": True,
+            "opened": res.get("opened", []),
+            "mine_buried": res.get("mine_buried", []),
+        }
+    raise IlandCliError(f"未知 capsules 操作：{args.action}")
+
+
 def _cmd_lighthouse(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
     if args.action == "get":
         return {"ok": True, **api_request(cfg, "GET", "/api/lighthouse")}
@@ -250,6 +261,10 @@ def build_parser() -> argparse.ArgumentParser:
     gd_hv.add_argument("--send", action="store_true")
     gd_hv.add_argument("--message", default="")
 
+    p_cap = sub.add_parser("capsules", help="树下时间胶囊（严格零剧透，仅查看已挖开的时光匣与自己埋藏的清单）")
+    cap_sub = p_cap.add_subparsers(dest="action", required=True)
+    cap_sub.add_parser("archive", help="查看已挖开的时光胶囊与自己埋在树下的清单")
+
     p_let = sub.add_parser("letters", help="小屋信箱")
     let_sub = p_let.add_subparsers(dest="action", required=True)
     let_ls = let_sub.add_parser("list")
@@ -332,6 +347,7 @@ def main(argv: list[str] | None = None) -> int:
         "rooms": _cmd_rooms,
         "study": _cmd_study,
         "garden": _cmd_garden,
+        "capsules": _cmd_capsules,
         "lighthouse": _cmd_lighthouse,
         "letters": _cmd_letters,
         "anniversaries": _cmd_anniversaries,

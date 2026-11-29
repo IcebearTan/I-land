@@ -11,6 +11,7 @@ from .routers import (
     agent_router,
     anniversaries_router,
     auth_router,
+    capsules_router,
     garden_router,
     letters_router,
     lighthouse_router,
@@ -60,6 +61,7 @@ app.include_router(settings_router)
 app.include_router(rooms_router)
 app.include_router(study_router)
 app.include_router(garden_router)
+app.include_router(capsules_router)
 app.include_router(agent_router)
 
 # 照片、信纸等私人内容一律走登录校验的 /api 接口（见 routers/uploads.py），

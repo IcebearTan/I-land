@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 from ..db import get_db
 from ..deps import get_current_user
 from ..models import Anniversary, Letter, Memory, User, Visit, WorldState, jload
+from ..capsule_service import build_capsule_digest
 from ..garden_service import build_garden_digest
 from ..room_runtime import room_runtimes
 from ..study_service import summarize_sessions_range
@@ -177,6 +178,7 @@ def get_agent_digest(
         "presence": presence,
         "study": study_summary,
         "garden": build_garden_digest(db, user.name),
+        "capsules": build_capsule_digest(db),
         "rooms": {
             "seaside": room_runtimes["seaside"].read_summary(db),
             "interior": room_runtimes["interior"].read_summary(db),

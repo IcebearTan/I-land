@@ -21,7 +21,7 @@ from PIL import Image, ImageOps
 from sqlmodel import Session, select
 
 from .config import MAX_IMAGE_PIXELS, MAX_UPLOAD_BYTES, UPLOADS_DIR
-from .models import Attachment, Letter, Memory, StudyMessage, jload
+from .models import Attachment, Letter, Memory, StudyMessage, TreeCapsule, jload
 
 VARIANTS = ("original", "display", "thumb")
 # 各档最长边；原图超过 4096 时等比收进（手机全景等超大图）
@@ -170,6 +170,10 @@ def list_orphan_attachments(db: Session, older_than_days: int = 2) -> List[dict]
     for msg in db.exec(select(StudyMessage)).all():
         if msg.attachment_id:
             referenced.add(msg.attachment_id)
+    # 树下时间胶囊附带的照片同样属于正式引用。
+    for capsule in db.exec(select(TreeCapsule)).all():
+        if capsule.attachment_id:
+            referenced.add(capsule.attachment_id)
     cutoff = datetime.utcnow() - timedelta(days=older_than_days)
     orphans: List[dict] = []
     for attachment in db.exec(select(Attachment)).all():
