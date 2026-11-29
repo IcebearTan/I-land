@@ -108,20 +108,28 @@ export function CapsuleArchiveView({ archive, loading, error, onChanged, onClose
               )}
               <div className="cap-photo-row">
                 {confirmId === item.id ? (
-                  <>
-                    <span className="cap-meta">确认趁还没被发现轻轻取回吗？</span>
-                    <button
-                      type="button"
-                      className="text-button"
-                      disabled={busyId === item.id}
-                      onClick={() => handleRetrieve(item.id)}
-                    >
-                      {busyId === item.id ? '取回中…' : '确认取回'}
-                    </button>
-                    <button type="button" className="text-button" onClick={() => setConfirmId(null)}>
-                      算了
-                    </button>
-                  </>
+                  <div className="cap-confirm-bar" role="alert">
+                    <span className="cap-confirm-text">
+                      取出后这颗未开启的胶囊会直接清除，不会保留在时光匣里，确认取出吗？
+                    </span>
+                    <div className="cap-confirm-actions">
+                      <button
+                        type="button"
+                        className="px-btn px-btn-sm"
+                        disabled={busyId === item.id}
+                        onClick={() => handleRetrieve(item.id)}
+                      >
+                        {busyId === item.id ? '清除中…' : '确认清除'}
+                      </button>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setConfirmId(null)}
+                      >
+                        先留着
+                      </button>
+                    </div>
+                  </div>
                 ) : (
                   <button
                     type="button"

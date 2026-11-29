@@ -43,6 +43,16 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
   const [archiveError, setArchiveError] = useState('')
   const [confirmRetrieve, setConfirmRetrieve] = useState(false)
   const [busyAction, setBusyAction] = useState(false)
+  const [buryDirty, setBuryDirty] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [sessionId, setSessionId] = useState(0)
+
+  const handleBuryDirtyChange = useCallback((dirty: boolean) => {
+    setBuryDirty(dirty)
+    if (!dirty) {
+      setConfirmDiscard(false)
+    }
+  }, [])
 
   const loadArchive = useCallback(() => {
     setArchiveLoading(true)
@@ -88,6 +98,9 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
       setInspectRes(null)
       setInspectError('')
       setConfirmRetrieve(false)
+      setBuryDirty(false)
+      setConfirmDiscard(false)
+      setSessionId((n) => n + 1)
       setOpen(true)
       eventBus.emit('PANEL_OPENED', { panel: 'capsule' })
       if (hasMine) {
@@ -111,6 +124,9 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
       setInspectRes(null)
       setInspectError('')
       setConfirmRetrieve(false)
+      setBuryDirty(false)
+      setConfirmDiscard(false)
+      setSessionId((n) => n + 1)
       setTab('inspect')
       setOpen(true)
       eventBus.emit('PANEL_OPENED', { panel: 'capsule' })
@@ -125,12 +141,24 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
     }
   }, [runInspect])
 
-  function close() {
+  function forceClose() {
+    setConfirmDiscard(false)
+    setBuryDirty(false)
     setOpen(false)
     eventBus.emit('PANEL_CLOSED', { panel: 'capsule' })
   }
 
-  const dialog = useDialogFocus(open, close)
+  const canKeepBuryForm = Boolean(target && !target.hasMine && tab !== 'inspect')
+
+  function requestClose() {
+    if (canKeepBuryForm && buryDirty) {
+      setConfirmDiscard(true)
+      return
+    }
+    forceClose()
+  }
+
+  const dialog = useDialogFocus(open, requestClose)
 
   async function handleRetrieveMine(id: number) {
     if (busyAction) return
@@ -139,7 +167,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
     try {
       await retrieveOwnCapsule(id)
       onFieldRefresh()
-      close()
+      forceClose()
     } catch (err) {
       setInspectError(err instanceof Error ? err.message : '取回失败，请稍后再试')
     } finally {
@@ -166,7 +194,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
         : '埋藏时间胶囊'
 
   return (
-    <div className="modal-mask" onClick={close}>
+    <div className="modal-mask" onClick={requestClose}>
       <div
         ref={dialog}
         className="wood-panel modal-panel capsule-panel px-pop"
@@ -180,10 +208,36 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
             <PixelIcon name="spark" size={18} />
             <span>{title}</span>
           </div>
-          <button type="button" className="px-slot" onClick={close} aria-label="关上时间胶囊面板">
+          <button
+            type="button"
+            className="px-slot"
+            onClick={requestClose}
+            aria-label="关上时间胶囊面板"
+          >
             <PixelIcon name="close" size={18} />
           </button>
         </div>
+
+        {confirmDiscard && canKeepBuryForm && (
+          <div className="cap-confirm-bar" role="alert">
+            <span className="cap-confirm-text">字条或照片还没埋下去，要放弃当前内容吗？</span>
+            <div className="cap-confirm-actions">
+              <button
+                type="button"
+                className="px-btn px-btn-accent px-btn-sm"
+                onClick={() => {
+                  setConfirmDiscard(false)
+                  setTab('bury')
+                }}
+              >
+                继续编辑
+              </button>
+              <button type="button" className="text-button" onClick={forceClose}>
+                确认放弃
+              </button>
+            </div>
+          </div>
+        )}
 
         {(tab === 'bury' || tab === 'archive' || inspectRes?.status === 'mine_waiting') && (
           <div className="cap-tabs" role="tablist">
@@ -193,6 +247,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
               aria-selected={tab !== 'archive'}
               className={`cap-tab${tab !== 'archive' ? ' is-active' : ''}`}
               onClick={() => {
+                setConfirmDiscard(false)
                 if (target.hasMine) {
                   setTab('inspect')
                   if (!inspectRes) runInspect(target.treeId, false)
@@ -208,30 +263,38 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
               role="tab"
               aria-selected={tab === 'archive'}
               className={`cap-tab${tab === 'archive' ? ' is-active' : ''}`}
-              onClick={switchToArchive}
+              onClick={() => {
+                setConfirmDiscard(false)
+                switchToArchive()
+              }}
             >
               已开启的时光匣
             </button>
           </div>
         )}
 
-        {tab === 'bury' && (
+        {canKeepBuryForm && (
           <CapsuleBuryForm
+            key={`${sessionId}-${target.treeId}`}
             treeId={target.treeId}
             treeName={target.treeName}
+            hidden={tab !== 'bury'}
+            onDirtyChange={handleBuryDirtyChange}
             onBuried={() => {
               onFieldRefresh()
               eventBus.emit('TREE_WHISPER', {
                 text: `已在「${target.treeName}」树根下悄悄埋好了时间胶囊`,
               })
-              close()
+              forceClose()
             }}
             onSurpriseHit={() => {
+              setBuryDirty(false)
+              setConfirmDiscard(false)
               setTarget((prev) => (prev ? { ...prev, viaDig: true } : prev))
               setTab('inspect')
               runInspect(target.treeId, false)
             }}
-            onCancel={close}
+            onCancel={requestClose}
           />
         )}
 
@@ -244,7 +307,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
               onFieldRefresh()
               loadArchive()
             }}
-            onClose={close}
+            onClose={requestClose}
           />
         )}
 
@@ -271,7 +334,11 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                   盒盖锁得紧紧的，先轻轻把泥土盖回原样吧，等那天再来亲手挖开它。
                 </p>
                 <div className="cap-actions">
-                  <button type="button" className="px-btn px-btn-accent px-btn-sm" onClick={close}>
+                  <button
+                    type="button"
+                    className="px-btn px-btn-accent px-btn-sm"
+                    onClick={forceClose}
+                  >
                     轻轻盖回泥土
                   </button>
                 </div>
@@ -313,7 +380,11 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                   <button type="button" className="px-btn px-btn-sm" onClick={switchToArchive}>
                     打开时光匣
                   </button>
-                  <button type="button" className="px-btn px-btn-accent px-btn-sm" onClick={close}>
+                  <button
+                    type="button"
+                    className="px-btn px-btn-accent px-btn-sm"
+                    onClick={forceClose}
+                  >
                     收好这份心意
                   </button>
                 </div>
@@ -345,24 +416,28 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                 )}
                 <div className="cap-actions">
                   {confirmRetrieve ? (
-                    <>
-                      <span className="cap-meta">确认趁还没被发现轻轻取回吗？</span>
-                      <button
-                        type="button"
-                        className="px-btn px-btn-sm"
-                        disabled={busyAction}
-                        onClick={() => handleRetrieveMine(inspectRes.capsule.id)}
-                      >
-                        {busyAction ? '取回中…' : '确认取回'}
-                      </button>
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => setConfirmRetrieve(false)}
-                      >
-                        再留着
-                      </button>
-                    </>
+                    <div className="cap-confirm-bar" role="alert">
+                      <span className="cap-confirm-text">
+                        取出后这颗未开启的胶囊会直接清除，不会保留在时光匣里，确认取出吗？
+                      </span>
+                      <div className="cap-confirm-actions">
+                        <button
+                          type="button"
+                          className="px-btn px-btn-sm"
+                          disabled={busyAction}
+                          onClick={() => handleRetrieveMine(inspectRes.capsule.id)}
+                        >
+                          {busyAction ? '清除中…' : '确认清除'}
+                        </button>
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setConfirmRetrieve(false)}
+                        >
+                          先留着
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <>
                       <button
@@ -384,7 +459,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                       <button
                         type="button"
                         className="px-btn px-btn-accent px-btn-sm"
-                        onClick={close}
+                        onClick={forceClose}
                       >
                         先留在这里
                       </button>

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, uploadImage } from '../../api/client'
 import {
   buryCapsule,
@@ -21,12 +21,22 @@ function todayShanghaiIso(): string {
 interface Props {
   treeId: string
   treeName: string
+  hidden?: boolean
+  onDirtyChange?: (dirty: boolean) => void
   onBuried: () => void
   onSurpriseHit: () => void
   onCancel: () => void
 }
 
-export function CapsuleBuryForm({ treeId, treeName, onBuried, onSurpriseHit, onCancel }: Props) {
+export function CapsuleBuryForm({
+  treeId,
+  treeName,
+  hidden = false,
+  onDirtyChange,
+  onBuried,
+  onSurpriseHit,
+  onCancel,
+}: Props) {
   const [note, setNote] = useState('')
   const [marker, setMarker] = useState<CapsuleMarkerStyle>('soil')
   const [mode, setMode] = useState<CapsuleUnlockMode>('on_find')
@@ -37,6 +47,18 @@ export function CapsuleBuryForm({ treeId, treeName, onBuried, onSurpriseHit, onC
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const fileRef = useRef<HTMLInputElement | null>(null)
+
+  const isDirty = note.trim().length > 0 || photo !== null || uploading
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false)
+    }
+  }, [onDirtyChange])
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -97,7 +119,7 @@ export function CapsuleBuryForm({ treeId, treeName, onBuried, onSurpriseHit, onC
   }
 
   return (
-    <form className="cap-form" onSubmit={handleSubmit}>
+    <form className="cap-form" hidden={hidden} aria-hidden={hidden} onSubmit={handleSubmit}>
       <p className="cap-intro">
         埋在「{treeName}」树根下。系统不会发任何提醒或红点，等某天散步摇树时自然偶遇。
       </p>
