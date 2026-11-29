@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
+import { GardenGlyph } from '../garden/GardenGlyph'
 import type { useIslandAudio } from '../audio/useIslandAudio'
 import { characterId } from '../characters'
 import { eventBus, type DayTick, type Phase } from '../game/EventBus'
@@ -237,6 +238,19 @@ export function Hud({
                   <PixelIcon name="book" size={18} />
                   <span className="hud-menu-label">阁楼书房</span>
                   {studyLit && <span className="hud-menu-badge">亮灯</span>}
+                </button>
+              )}
+              {!quiet && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="hud-menu-item"
+                  onClick={() =>
+                    runMenuAction(() => eventBus.emit('TRAVEL_REQUEST', { from: 'island', to: 'garden' }))
+                  }
+                >
+                  <GardenGlyph name="flower" size={18} />
+                  <span className="hud-menu-label">海风花圃</span>
                 </button>
               )}
               {!quiet && (

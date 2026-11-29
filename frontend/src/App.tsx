@@ -3,6 +3,7 @@ import { characterId } from './characters'
 import { api } from './api/client'
 import { eventBus, type IslandIdentity, type SceneState } from './game/EventBus'
 import type { StudyOverview } from './study/types'
+import { fetchGarden, type GardenState } from './garden/types'
 import type { User } from './types'
 import { GameShell } from './components/GameShell'
 import { DockOverlay, type DockMode } from './components/DockOverlay'
@@ -23,6 +24,9 @@ const InteriorControls = lazy(() =>
 )
 const StudyWorkspace = lazy(() =>
   import('./study/StudyWorkspace').then((m) => ({ default: m.StudyWorkspace })),
+)
+const GardenControls = lazy(() =>
+  import('./garden/GardenControls').then((m) => ({ default: m.GardenControls })),
 )
 const MailboxPanel = lazy(() =>
   import('./components/panels/MailboxPanel').then((m) => ({ default: m.MailboxPanel })),
@@ -73,6 +77,7 @@ export default function App() {
   const [studyLit, setStudyLit] = useState(false)
   const unreadLettersRef = useRef(0)
   const studyRoofRef = useRef<{ lit: boolean; companionFocusing?: boolean; companionName?: string }>({ lit: false })
+  const gardenRef = useRef<GardenState | null>(null)
   const enteredUser = useRef<number | null>(null)
   const audio = useIslandAudio(user?.id ?? null)
 
@@ -160,6 +165,13 @@ export default function App() {
           eventBus.emit('STUDY_ROOF_STATUS', payload)
         })
         .catch(() => {})
+    const syncGarden = () =>
+      fetchGarden()
+        .then((gs) => {
+          gardenRef.current = gs
+          eventBus.emit('GARDEN_STATE_UPDATED', gs)
+        })
+        .catch(() => {})
     const onUnread = ({ count }: { count: number }) => {
       unreadLettersRef.current = count
     }
@@ -167,26 +179,40 @@ export default function App() {
       studyRoofRef.current = payload
       setStudyLit(payload.lit)
     }
+    const onGardenUpdated = (gs: GardenState) => {
+      gardenRef.current = gs
+    }
+    const onGardenRequest = () => {
+      if (gardenRef.current) eventBus.emit('GARDEN_STATE_UPDATED', gardenRef.current)
+      else void syncGarden()
+    }
     const onSceneReady = ({ scene: readyScene }: { scene: string }) => {
       if (readyScene === 'island') {
         eventBus.emit('MAILBOX_UNREAD_CHANGED', { count: unreadLettersRef.current })
         eventBus.emit('STUDY_ROOF_STATUS', studyRoofRef.current)
+        if (gardenRef.current) eventBus.emit('GARDEN_STATE_UPDATED', gardenRef.current)
       }
     }
     eventBus.on('MAILBOX_UNREAD_CHANGED', onUnread)
     eventBus.on('STUDY_ROOF_STATUS', onRoof)
+    eventBus.on('GARDEN_STATE_UPDATED', onGardenUpdated)
+    eventBus.on('GARDEN_REQUEST_STATE', onGardenRequest)
     eventBus.on('SCENE_READY', onSceneReady)
     beat()
     syncMailbox()
     syncStudy()
+    syncGarden()
     const timer = window.setInterval(() => {
       beat()
       syncMailbox()
       syncStudy()
+      syncGarden()
     }, 30_000)
     return () => {
       eventBus.off('MAILBOX_UNREAD_CHANGED', onUnread)
       eventBus.off('STUDY_ROOF_STATUS', onRoof)
+      eventBus.off('GARDEN_STATE_UPDATED', onGardenUpdated)
+      eventBus.off('GARDEN_REQUEST_STATE', onGardenRequest)
       eventBus.off('SCENE_READY', onSceneReady)
       window.clearInterval(timer)
     }
@@ -321,7 +347,7 @@ export default function App() {
           {showIslandUi && scene.scene !== 'study' && (
             <Hud
               user={user}
-              quiet={scene.scene === 'seaside' || scene.scene === 'interior'}
+              quiet={scene.scene === 'seaside' || scene.scene === 'interior' || scene.scene === 'garden'}
               studyLit={studyLit}
               audio={audio}
               onDepart={handleDepart}
@@ -330,6 +356,7 @@ export default function App() {
           {scene.scene === 'island' && !scene.transitioning && <IslandControls />}
           {scene.scene === 'seaside' && <SeasideControls transitioning={scene.transitioning} />}
           {scene.scene === 'interior' && <InteriorControls transitioning={scene.transitioning} />}
+          {scene.scene === 'garden' && <GardenControls transitioning={scene.transitioning} />}
           {scene.scene === 'study' && (
             <StudyWorkspace user={user} audio={audio} transitioning={scene.transitioning} />
           )}
