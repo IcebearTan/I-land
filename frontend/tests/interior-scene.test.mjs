@@ -112,7 +112,15 @@ class Scene {
 }
 globalThis.__homeTestBus = bus;
 globalThis.__homeTestPhaser = { Scene, Math: { Clamp: (value, min, max) => Math.max(min, Math.min(max, value)) }, Scenes: { Events: { SHUTDOWN: 'shutdown', DESTROY: 'destroy' } } };
-globalThis.__homeTestArt = { HOME_LAYOUT, createInteriorArt: scene => { scene.artCreates = (scene.artCreates ?? 0) + 1; }, paintInteriorBackdrop: (scene, hour) => scene.backdrops.push(hour), paintInteriorTV: (scene, ...args) => scene.programs.push(args) };
+globalThis.__homeTestArt = {
+    HOME_LAYOUT,
+    ATTIC_LADDER: { visual: { x: 266, y: 20, w: 28, h: 90 }, stand: { x: 274, y: 112 } },
+    interiorNight: () => 0,
+    createInteriorArt: scene => { scene.artCreates = (scene.artCreates ?? 0) + 1; },
+    paintInteriorBackdrop: (scene, hour) => scene.backdrops.push(hour),
+    paintInteriorTV: (scene, ...args) => scene.programs.push(args),
+};
+globalThis.__homeTestLighting = { InteriorLighting: class { update() {} destroy() {} } };
 globalThis.__homeTestTexture = (scene, key) => scene.textureCreates.push(key);
 const clients = [];
 const member = (account, seat = null) => ({ user_id: account === 'bear' ? 1 : 2, account, sprite: account, display: account, seat, pose: seat === null ? 'standing' : 'seated' });
@@ -162,6 +170,7 @@ const source = compile('../src/game/scenes/InteriorScene.ts')
     .replace(/import Phaser from ['"]phaser['"];?/, 'const Phaser = globalThis.__homeTestPhaser;')
     .replace(/import \{ eventBus \} from ['"]\.\.\/EventBus['"];?/, 'const eventBus = globalThis.__homeTestBus;')
     .replace(/import \{([^}]+)\} from ['"]\.\.\/art\/interior['"];?/, 'const {$1} = globalThis.__homeTestArt;')
+    .replace(/import \{([^}]+)\} from ['"]\.\.\/art\/interiorLighting['"];?/, 'const {$1} = globalThis.__homeTestLighting;')
     .replace(/import \{ makeTexture \} from ['"]\.\.\/pixels['"];?/, 'const makeTexture = globalThis.__homeTestTexture;')
     .replace(/from ['"]\.\.\/\.\.\/audio\/types['"]/, `from '${audioUrl}'`)
     .replace(/from ['"]\.\.\/\.\.\/interior\/navigation['"]/, `from '${navigationUrl}'`)
@@ -299,6 +308,14 @@ test('blur and visibility cancel old movement and sitting without late animation
         t.advance(80);
         assert.equal(t.states.at(-1).pose, 'walking');
         assert.deepEqual(point(t.actor()), HOME_LAYOUT.standPoints[0]);
+        // 切走再回到前台并收到服务端恢复坐姿快照时，应直接落回原沙发座而不重播走动动画
+        const tweensBeforeResume = t.scene.tweens.items.length;
+        t.client.snapshot = { ...t.client.snapshot, revision: t.client.snapshot.revision + 1, members: [member('bear', 0)] };
+        t.client.deliver();
+        assert.equal(t.states.at(-1).pose, 'seated');
+        assert.equal(t.states.at(-1).seat, 0);
+        assert.deepEqual(point(t.actor()), HOME_LAYOUT.seats[0]);
+        assert.equal(t.scene.tweens.items.length, tweensBeforeResume);
     }
     finally {
         t.destroy();

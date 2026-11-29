@@ -42,6 +42,8 @@ class JoinIn(RoomIn):
     expected_account: Literal["bear", "her"] | None = None
     page_id: UUID | None = None
     entry_generation: int | None = Field(default=None, strict=True, ge=1)
+    resume_pose: Literal["seated", "leaning"] | None = None
+    resume_seat: int | None = Field(default=None, strict=True, ge=0, le=1)
 
     @model_validator(mode="after")
     def paired_entry(self):
@@ -134,8 +136,16 @@ def get_room(room: str, request: Request, iland_session: str | None = Cookie(def
 @router.post("/{room}/join")
 def join_room(room: str, body: JoinIn, request: Request, iland_session: str | None = Cookie(default=None)):
     check_source(request)
-    return get_runtime(room).join(iland_session, str(body.client_id), body.connection_generation, body.expected_account,
-                                  str(body.page_id) if body.page_id else None, body.entry_generation)
+    return get_runtime(room).join(
+        iland_session,
+        str(body.client_id),
+        body.connection_generation,
+        body.expected_account,
+        str(body.page_id) if body.page_id else None,
+        body.entry_generation,
+        resume_pose=body.resume_pose,
+        resume_seat=body.resume_seat,
+    )
 
 
 @router.post("/{room}/heartbeat")

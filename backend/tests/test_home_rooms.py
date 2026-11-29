@@ -257,3 +257,45 @@ def test_grove_entry_standing_sit_lean_and_cross_room_transfer(client, second_cl
     assert [m['account'] for m in sea['snapshot']['members']] == ['her']
     assert [(m['account'], m['pose']) for m in client.get(GROVE).json()['members']] == [('bear', 'seated')]
     assert client.post(GROVE + '/leave', json={'lease_id': one['lease_id']}).json()['snapshot']['members'] == []
+
+
+def test_rejoin_restores_seated_and_leaning_across_rooms_but_takeover_resets(client, second_client):
+    login(client, 'bear'); login(second_client, 'her')
+    # 1. 小屋沙发：切后台 leave 后带 resume_pose/resume_seat 回归应原地恢复坐姿；座位被占时退回 standing
+    page = str(uuid4())
+    one = join(client, HOME, client_id=page)
+    assert seat(client, one['lease_id'], 1).status_code == 200
+    assert client.post(HOME + '/leave', json={'lease_id': one['lease_id']}).status_code == 200
+    resumed = join(client, HOME, client_id=page, resume_pose='seated', resume_seat=1)
+    assert [(m['account'], m['seat'], m['pose']) for m in resumed['snapshot']['members']] == [('bear', 1, 'seated')]
+    # 另一新窗口接管时绝不沿用 resume_seat，必须从 standing 开始
+    page2 = str(uuid4())
+    takeover = join(client, HOME, client_id=page2, resume_pose='seated', resume_seat=1)
+    assert [(m['account'], m['seat'], m['pose']) for m in takeover['snapshot']['members']] == [('bear', None, 'standing')]
+    # 座位被伴侣占走后再恢复则安全退回 standing
+    two = join(second_client, HOME)
+    assert seat(second_client, two['lease_id'], 1).status_code == 200
+    assert client.post(HOME + '/leave', json={'lease_id': takeover['lease_id']}).status_code == 200
+    blocked = join(client, HOME, client_id=page2, resume_pose='seated', resume_seat=1)
+    assert next(m for m in blocked['snapshot']['members'] if m['account'] == 'bear')['seat'] is None
+    assert client.post(HOME + '/leave', json={'lease_id': blocked['lease_id']}).status_code == 200
+    assert second_client.post(HOME + '/leave', json={'lease_id': two['lease_id']}).status_code == 200
+
+    # 2. 海边与古树：单人恢复 leaning 降级为 seated；伴侣仍在座时直接恢复 leaning 且保留左右座位
+    for root in (SEA, GROVE):
+        cid = str(uuid4())
+        a = join(client, root, client_id=cid)
+        b = join(second_client, root)
+        assert client.put(root + '/pose', json={'lease_id': a['lease_id'], 'pose': 'seated'}).status_code == 200
+        assert second_client.put(root + '/pose', json={'lease_id': b['lease_id'], 'pose': 'seated'}).status_code == 200
+        assert client.put(root + '/pose', json={'lease_id': a['lease_id'], 'pose': 'leaning'}).status_code == 200
+        assert client.post(root + '/leave', json={'lease_id': a['lease_id']}).status_code == 200
+        back_with_partner = join(client, root, client_id=cid, resume_pose='leaning', resume_seat=0)
+        bear_member = next(m for m in back_with_partner['snapshot']['members'] if m['account'] == 'bear')
+        assert (bear_member['seat'], bear_member['pose']) == (0, 'leaning')
+        assert second_client.post(root + '/leave', json={'lease_id': b['lease_id']}).status_code == 200
+        assert client.post(root + '/leave', json={'lease_id': back_with_partner['lease_id']}).status_code == 200
+        back_solo = join(client, root, client_id=cid, resume_pose='leaning', resume_seat=1)
+        solo_member = next(m for m in back_solo['snapshot']['members'] if m['account'] == 'bear')
+        assert (solo_member['seat'], solo_member['pose']) == (1, 'seated')
+        assert client.post(root + '/leave', json={'lease_id': back_solo['lease_id']}).status_code == 200

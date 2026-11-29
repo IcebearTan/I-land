@@ -3,7 +3,7 @@ import type { RoomAccount, RoomTiming, RoomConnectionState } from '../../seaside
 
 export interface RoomSnapshotBase {
   epoch: string; revision: number; server_now_ms: number
-  members: { account: RoomAccount; user_id: number }[]
+  members: { account: RoomAccount; user_id: number; pose?: string; seat?: number | null }[]
 }
 export interface SharedRoomView<S> {
   state: RoomConnectionState; pending: boolean; snapshot?: S; message?: string
@@ -182,9 +182,17 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
         this.terminal('error', '旧连接还在收尾，重新加入就能换一个位置。')
         return
       }
-      const { data, timing } = await this.request('join', 'POST', {
+      const joinBody: Record<string, unknown> = {
         client_id: this.clientId, connection_generation: generation, expected_account: this.options.account,
-      })
+      }
+      if (reconnecting && this.lastSnapshot) {
+        const previousSelf = this.lastSnapshot.members.find(member => member.account === this.options.account)
+        if (previousSelf && (previousSelf.pose === 'seated' || previousSelf.pose === 'leaning')) {
+          joinBody.resume_pose = previousSelf.pose
+          if (previousSelf.seat === 0 || previousSelf.seat === 1) joinBody.resume_seat = previousSelf.seat
+        }
+      }
+      const { data, timing } = await this.request('join', 'POST', joinBody)
       const result = data as { lease_id?: unknown; snapshot?: unknown; self?: unknown }
       if (typeof result.lease_id !== 'string' || !result.lease_id || !this.options.isSnapshot(result.snapshot)) {
         throw new RoomRequestError(502, { message: '房间状态暂时无法确认，请稍后再试。' })

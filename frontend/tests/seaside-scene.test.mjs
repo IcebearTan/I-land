@@ -306,6 +306,19 @@ test('disconnect clears online people, blocks actions, and only explicit retry a
   } finally { t.destroy() }
 })
 
+test('returning from away with a restored seated or leaning pose snaps immediately without walk-in arrival', () => {
+  const t = setup()
+  try {
+    t.client.server(packet({ members: [member('bear', 0), member('her', 1)] })); t.complete()
+    t.client.status('away')
+    const tweensBefore = t.scene.tweens.items.length
+    t.client.server(packet({ revision: 2, members: [member('bear', 0, 'leaning'), member('her', 1, 'seated')] }))
+    assert.equal(t.scene.tweens.items.length, tweensBefore)
+    assert.equal(t.states.at(-1).pose, 'leaning')
+    assert.equal(t.actor('bear').texture, 'bear-lean-right-1')
+  } finally { t.destroy() }
+})
+
 test('panels block pose, scenery, retry and keyboard API calls without restoring island movement or key capture', () => {
   const t = setup({ reduce: true })
   try {

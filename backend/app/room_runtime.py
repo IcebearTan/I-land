@@ -319,7 +319,8 @@ class RoomRuntime:
 
     def join(self, token: str | None, client_id: str, connection_generation: int | None = None,
              expected_account: str | None = None, page_id: str | None = None,
-             entry_generation: int | None = None) -> dict:
+             entry_generation: int | None = None, *,
+             resume_pose: str | None = None, resume_seat: int | None = None) -> dict:
         with self.lock, Session(self.engine) as db:
             self._clean(db)
             user = self._auth(db, token)
@@ -357,15 +358,32 @@ class RoomRuntime:
                     other._end_leaning()
                     other._publish(db)
             occupied = {member.seat for member in self.members.values() if member.user_id != user.id}
+            others = [member for member in self.members.values() if member.user_id != user.id]
+            can_resume = current is None
             if self.room in ("seaside", "grove"):
-                seat = current.seat if current else next(seat for seat in (0, 1) if seat not in occupied)
-                default_pose = "standing"
+                if current:
+                    seat = current.seat
+                elif can_resume and resume_seat in (0, 1) and resume_seat not in occupied:
+                    seat = resume_seat
+                else:
+                    seat = next(seat for seat in (0, 1) if seat not in occupied)
+                if can_resume and resume_pose == "leaning":
+                    partner_seated = bool(others) and all(other.pose in ("seated", "leaning") for other in others)
+                    default_pose = "leaning" if partner_seated else "seated"
+                elif can_resume and resume_pose == "seated":
+                    default_pose = "seated"
+                else:
+                    default_pose = "standing"
             elif self.room == "study":
                 seat = 0 if user.name == "bear" else 1
                 default_pose = "seated"
             else:
-                seat = None
-                default_pose = "standing"
+                if can_resume and resume_pose == "seated" and resume_seat in (0, 1) and resume_seat not in occupied:
+                    seat = resume_seat
+                    default_pose = "seated"
+                else:
+                    seat = None
+                    default_pose = "standing"
             if current:
                 self.retired.append((current.user_id, current.client_id))
                 self.retired_leases.append((current.user_id, current.lease_id))

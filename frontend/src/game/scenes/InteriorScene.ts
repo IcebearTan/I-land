@@ -25,6 +25,7 @@ export class InteriorScene extends Phaser.Scene {
   private remoteActors = new Map<string, Phaser.GameObjects.Image>()
   private program = new SharedProgramClock()
   private confirmedSeat: 0 | 1 | null = null
+  private resumingConnection = false
   private afterStand?: () => void
   private lifetime = 0
   private identity: IslandIdentity = { character: 'bear', display: '小熊' }
@@ -88,7 +89,7 @@ export class InteriorScene extends Phaser.Scene {
     this.notice = undefined; this.lastLabel = null; this.interaction = null; this.nearTV = false; this.nearSofa = false
     this.noticeEpoch++
     this.elapsed = 0; this.fireBoostUntil = 0
-    this.members = []; this.remoteActors = new Map(); this.confirmedSeat = null; this.afterStand = undefined
+    this.members = []; this.remoteActors = new Map(); this.confirmedSeat = null; this.resumingConnection = false; this.afterStand = undefined
     this.connection = { state: 'joining', pending: false }; this.program = new SharedProgramClock()
     this.clockTimer = 0; this.tvTimer = 0; this.backdropKey = -1; this.facing = 'front'; this.flip = false
     this.seatTween = undefined; this.tvTween = undefined; this.finishMotion = undefined; this.motionReturn = undefined
@@ -215,6 +216,7 @@ export class InteriorScene extends Phaser.Scene {
         if (this.disposed || this.leaving || lifetime !== this.lifetime) return
         this.connection = view
         if (view.state !== 'connected') {
+          if (view.state === 'away' || view.state === 'reconnecting') this.resumingConnection = true
           this.members = []; this.clearRemotes(); this.clearInput(); this.stopActivities()
           if (this.seat !== null) this.player.setPosition(HOME_LAYOUT.standPoints[this.seat].x, HOME_LAYOUT.standPoints[this.seat].y)
           this.pose = 'walking'; this.seat = null; this.confirmedSeat = null; this.afterStand = undefined
@@ -330,10 +332,12 @@ export class InteriorScene extends Phaser.Scene {
     const self = snapshot.members.find(m => m.account === (this.identity.account ?? this.identity.character))
     if (!self) return
     const previous = this.confirmedSeat
+    const resuming = this.resumingConnection
+    this.resumingConnection = false
     this.members = snapshot.members
     this.confirmedSeat = self.seat
     this.television = snapshot.television.powered; this.channel = snapshot.television.channel
-    if (previous !== this.confirmedSeat) this.applyConfirmedSeat(!this.panelOpen && !this.reducedMotion.matches, previous)
+    if (previous !== this.confirmedSeat) this.applyConfirmedSeat(!resuming && !this.panelOpen && !this.reducedMotion.matches, previous)
     this.drawRemotes(); this.drawTV(); this.publish(); this.updatePrompt(true)
   }
 

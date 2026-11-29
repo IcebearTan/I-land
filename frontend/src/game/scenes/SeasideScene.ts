@@ -83,6 +83,7 @@ export class SeasideScene extends Phaser.Scene {
   private panelOpen = false
   private travelling = false
   private disposed = false
+  private resumingConnection = false
   private lifetime = 0
   private width = 0
   private height = 0
@@ -118,7 +119,7 @@ export class SeasideScene extends Phaser.Scene {
     this.sharedClock = new SharedSceneryClock()
     this.members = []; this.actors = new Map(); this.snapshot = undefined
     this.connection = { state: 'joining', pending: false }
-    this.panelOpen = false; this.travelling = false; this.disposed = false
+    this.panelOpen = false; this.travelling = false; this.disposed = false; this.resumingConnection = false
     this.elapsed = 0; this.paintTimer = 0; this.stateTimer = 0
     this.resetBlend = undefined; this.notice = undefined
     this.effects = undefined
@@ -158,6 +159,7 @@ export class SeasideScene extends Phaser.Scene {
       // accept() 紧接着交出此包的校时戳；不能先推进旧时钟，再拿更早的戳校时。
       if (view.state === 'connected' && view.snapshot && view.snapshot !== this.snapshot) return
       if (view.state !== 'connected') {
+        if (view.state === 'away' || view.state === 'reconnecting') this.resumingConnection = true
         this.clearActors()
         this.resetRoamState()
       }
@@ -484,6 +486,8 @@ export class SeasideScene extends Phaser.Scene {
     const present = new Set(this.members.map(member => member.account))
     for (const [account, actor] of this.actors) if (!present.has(account)) { this.stopActor(actor); actor.image.destroy(); this.actors.delete(account) }
 
+    const resuming = this.resumingConnection
+    this.resumingConnection = false
     let triggerAfterStand: (() => void) | undefined
     for (const member of this.members) {
       let actor = this.actors.get(member.account)
@@ -492,12 +496,13 @@ export class SeasideScene extends Phaser.Scene {
       const companionChanged = previousMembers.find(other => other.account !== member.account)?.pose !== this.members.find(other => other.account !== member.account)?.pose
       if (!actor) {
         const layout = seasideLayout(this.width, this.height)
-        const spawn = member.pose === 'standing'
-          ? seasideActorPosition(this.width, this.height, member.seat, 'standing')
+        const companion = this.members.find(other => other.account !== member.account)
+        const spawn = member.pose === 'standing' || resuming || member.pose === 'leaning'
+          ? seasideActorPosition(this.width, this.height, member.seat, member.pose, companion?.pose)
           : { x: layout.seats[member.seat] + 22, y: layout.seatY + 46 }
         actor = { member, arriving: false, generation: 0, image: this.add.image(spawn.x, spawn.y, CHARACTER_ATLAS, actorFrame(member.sprite, 'up')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(10 + member.seat) }
         this.actors.set(member.account, actor)
-        if (member.pose === 'seated' && !this.reducedMotion.matches) { this.arrive(actor, 1400); continue }
+        if (member.pose === 'seated' && !resuming && !this.reducedMotion.matches) { this.arrive(actor, 1400); continue }
       }
       actor.member = member
       if (isSelf && member.pose !== 'standing') {

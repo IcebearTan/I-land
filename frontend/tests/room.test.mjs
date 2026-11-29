@@ -403,6 +403,8 @@ test('hidden/pagehide releases only the current lease and visible rejoins withou
     assert.deepEqual(leaves[0].body, { lease_id: 'lease-1' })
     h.visibility(true); await flush()
     assert.equal(h.requests.at(-1).body.client_id, 'page-1')
+    assert.equal(h.requests.at(-1).body.resume_pose, 'seated')
+    assert.equal(h.requests.at(-1).body.resume_seat, 0)
     h.sockets.at(-1).frame(snapshot({ revision: 2 }))
     assert.equal(h.client.status.state, 'connected')
   } finally { h.client.dispose() }
