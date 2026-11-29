@@ -13,6 +13,7 @@ import {
   GARDEN_W,
   paintGardenBackdrop,
 } from '../art/gardenArt'
+import { GARDEN_WET_SOIL_KEY, ensureGardenSoilTextures } from '../art/gardenBeds'
 import { FLOWER_SWATCH, ensureGardenFlowerTextures, flowerTextureKey } from '../art/gardenFlowers'
 import { seasideMoodAt, toHex } from '../art/seasidePalette'
 import { GardenLighting } from '../art/gardenLighting'
@@ -37,7 +38,7 @@ function phaseFromHour(h: number): Phase {
 }
 
 interface BedVisual {
-  wetOverlay: Phaser.GameObjects.Rectangle
+  wetOverlay: Phaser.GameObjects.Image
   flower: Phaser.GameObjects.Image
   notePin: Phaser.GameObjects.Graphics
   bloomTag: Phaser.GameObjects.Rectangle
@@ -85,6 +86,7 @@ export class GardenScene extends Phaser.Scene {
 
   create(): void {
     ensureGardenFlowerTextures(this)
+    ensureGardenSoilTextures(this)
     const hour = gardenHourNow()
     paintGardenBackdrop(this, hour)
     this.cameras.main.setBackgroundColor(toHex(seasideMoodAt(hour).skyTop))
@@ -94,7 +96,8 @@ export class GardenScene extends Phaser.Scene {
 
     this.beds = GARDEN_BEDS.map((bed) => {
       const wetOverlay = this.add
-        .rectangle(bed.x, bed.y, 34, 24, 0x3b1e0e, 0.36)
+        .image(bed.x - 18, bed.y - 13, GARDEN_WET_SOIL_KEY)
+        .setOrigin(0, 0)
         .setDepth(4)
         .setVisible(false)
       const flower = this.add
