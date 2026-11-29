@@ -251,6 +251,17 @@
     width: 16px;
     height: 16px;
   }
+  .seaside-ui[data-seaside-pose='standing'] .shore-bottom {
+    left: auto;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: none;
+    width: min(244px, calc(100% - 122px));
+    align-items: flex-end;
+  }
+  .seaside-ui[data-seaside-pose='standing'] .island-interact-bubble {
+    bottom: max(112px, calc(env(safe-area-inset-bottom) + 102px));
+  }
 }
 
 @media (max-height: 500px) and (orientation: landscape) {

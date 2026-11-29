@@ -134,10 +134,18 @@ globalThis.__seasideTestArt = {
 }
 globalThis.__seasideTestPhaser = { Scene, Scenes: { Events: { SHUTDOWN: 'shutdown', DESTROY: 'destroy' } } }
 const v2Url = moduleUrl(compile('../src/visual/artV2.ts'))
-const layoutUrl = moduleUrl(compile('../src/visual/layout.ts'));
+const layoutUrl = moduleUrl(compile('../src/visual/layout.ts'))
+const screenTextUrl = moduleUrl(compile('../src/visual/screenText.ts'))
+const navUrl = moduleUrl(compile('../src/interior/navigation.ts'))
+const seasideNavUrl = moduleUrl(compile('../src/game/art/seasideNavigation.ts')
+  .replace(/from ['"]\.\.\/\.\.\/interior\/navigation['"]/, `from '${navUrl}'`)
+  .replace(/import \{([^}]+)\} from ['"]\.\/seaside['"];?/, 'const {$1} = globalThis.__seasideTestArt;'))
 const source = compile('../src/game/scenes/SeasideScene.ts')
+  .replace(/from ['"]\.\.\/\.\.\/interior\/navigation['"]/, `from '${navUrl}'`)
   .replace(/from ['"]\.\.\/\.\.\/visual\/layout['"]/, `from '${layoutUrl}'`)
   .replace(/from ['"]\.\.\/\.\.\/visual\/artV2['"]/, `from '${v2Url}'`)
+  .replace(/from ['"]\.\.\/\.\.\/visual\/screenText['"]/, `from '${screenTextUrl}'`)
+  .replace(/from ['"]\.\.\/art\/seasideNavigation['"]/, `from '${seasideNavUrl}'`)
   .replace(/import Phaser from ['"]phaser['"];?/, 'const Phaser = globalThis.__seasideTestPhaser;')
   .replace(/import \{ eventBus \} from ['"]\.\.\/EventBus['"];?/, 'const eventBus = globalThis.__seasideTestBus;')
   .replace(/import \{([^}]+)\} from ['"]\.\.\/art\/seaside['"];?/, 'const {$1} = globalThis.__seasideTestArt;')

@@ -81,6 +81,7 @@ export type GameEvents = {
   SEASIDE_REQUEST_STATE: Record<string, never>
   SEASIDE_ACTION: { action: 'sit' | 'stand' | 'lean' | 'unlean' }
   SEASIDE_RECONNECT: Record<string, never>
+  SEASIDE_TOGGLE_CLOCK: Record<string, never>
   STUDY_STATE: StudySceneState
   STUDY_REQUEST_STATE: Record<string, never>
   STUDY_RECONNECT: Record<string, never>
@@ -88,6 +89,9 @@ export type GameEvents = {
   STUDY_SYNC_SNAPSHOT: StudySnapshot
   STUDY_SPEECH_BUBBLE: { sender: 'bear' | 'her'; text: string; hasImage?: boolean; isMine?: boolean }
   STUDY_ROOF_STATUS: { lit: boolean; companionFocusing?: boolean; companionName?: string }
+  STUDY_INTERACTION_NOTICE: { text: string; focusTab?: 'timer' | 'chat' }
+  STUDY_POSE_CHANGED: { pose: 'walking' | 'seated' }
+  STUDY_POSE_REQUEST: { action: 'sit' | 'stand' }
   GARDEN_STATE_UPDATED: GardenState
   GARDEN_REQUEST_STATE: Record<string, never>
   GARDEN_PLOT_SELECTED: { slot: number | null }

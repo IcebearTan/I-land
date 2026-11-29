@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { eventBus, type Phase, type SeasideState } from '../game/EventBus'
 import type { SceneryRate } from '../seaside/clock'
 import { CharacterPortrait } from './CharacterPortrait'
+import { IslandControls } from './IslandControls'
 import { PixelIcon, type PixelIconName } from './PixelIcon'
 
 const PHASE_LABEL: Record<Phase, string> = {
@@ -31,14 +32,18 @@ export function SeasideControls({ transitioning }: { transitioning: boolean }) {
       setClockOpen(false)
     }
     const onClose = () => setPanelOpen(false)
+    const onToggleClock = () => setClockOpen((open) => !open)
     eventBus.on('SEASIDE_STATE', onState)
     eventBus.on('PANEL_OPENED', onOpen)
     eventBus.on('PANEL_CLOSED', onClose)
+    eventBus.on('SEASIDE_TOGGLE_CLOCK', onToggleClock)
     eventBus.emit('SEASIDE_REQUEST_STATE', {})
     return () => {
       eventBus.off('SEASIDE_STATE', onState)
       eventBus.off('PANEL_OPENED', onOpen)
       eventBus.off('PANEL_CLOSED', onClose)
+      eventBus.off('SEASIDE_TOGGLE_CLOCK', onToggleClock)
+      eventBus.emit('MOVE_INPUT', { x: 0, y: 0 })
     }
   }, [])
 
@@ -129,6 +134,8 @@ export function SeasideControls({ transitioning }: { transitioning: boolean }) {
           )}
         </div>
       </div>
+
+      {state?.pose === 'standing' && connection === 'connected' && !transitioning && <IslandControls />}
 
       <div className="shore-bottom">
         {clockOpen && (
