@@ -31,7 +31,86 @@ export function createGroveArt(scene: Phaser.Scene): void {
   }
 }
 
-/** 16-bit 特写《古树荫下》：盘根百年古橡树、阔叶浓荫、步石草地、编织凉垫、木桩清茶与树根罐灯（纯自然基底）。 */
+/** 绘制有机 16-bit 像素叶簇（碎叶边缘 + 非同心斑驳受光，彻底告别光滑圆环感）。 */
+function paintOrganicCanopy(
+  p: PixelArt,
+  width: number,
+  canopyBottom: number,
+  colors: { out: string; deep: string; dark: string; mid: string; hi: string; sun: string },
+  night: number,
+): void {
+  // 1. 构建全幅俯垂的有机古橡树冠轮廓（顶部浓密垂荫 + 两侧自然下垂枝叶）
+  const edgeY: number[] = new Array(width)
+  for (let x = 0; x < width; x++) {
+    const nx = (x / Math.max(1, width)) * 2 - 1 // -1 .. 1
+    const arch = Math.cos(nx * Math.PI * 0.48) * 10
+    const wave =
+      Math.sin(x * 0.055 + 0.4) * 9 +
+      Math.sin(x * 0.13 + 1.8) * 5 +
+      Math.cos(x * 0.27) * 3
+    const sideDrop = nx * nx * 18
+    const y = Math.round(canopyBottom - 10 - arch + sideDrop + wave)
+    edgeY[x] = Math.max(18, Math.min(canopyBottom + 24, y))
+  }
+
+  // 2. 底层暗影与轮廓（锯齿像素叶缘，避免平直切线）
+  for (let x = 0; x < width; x++) {
+    const ey = edgeY[x]
+    p.rect(x, 0, 1, ey, colors.deep)
+    // 像素碎叶下缘轮廓
+    const j = Math.floor(hash2(x >> 1, 13) * 3)
+    p.rect(x, ey, 1, 2 + (j === 2 ? 1 : 0), colors.out)
+    if (x % 3 === 0) p.rect(x, ey - 2, 2, 2, colors.deep)
+  }
+
+  // 3. 大块有机叶冠分团（非同心圆：通过错位小叶团叠加形成星露谷式层次树冠）
+  const cols = Math.max(8, Math.round(width / 26))
+  for (let i = 0; i <= cols; i++) {
+    const bx = Math.round((i / cols) * width)
+    const maxY = edgeY[Math.min(width - 1, Math.max(0, bx))] - 6
+    const rows = Math.max(2, Math.floor(maxY / 16))
+    for (let r = 0; r < rows; r++) {
+      const h = hash2(i * 11 + r, 29)
+      const cx = bx + Math.round((h - 0.5) * 16)
+      const cy = Math.round(r * 16 + 6 + (hash2(i, r * 17 + 7) - 0.5) * 8)
+      if (cy > maxY - 2) continue
+      const rx = 13 + Math.floor(hash2(i, r + 41) * 9)
+      const ry = 8 + Math.floor(hash2(i + 5, r + 53) * 5)
+      // 暗面叶团
+      p.ellipse(cx + 1, cy + 2, rx, ry, colors.dark)
+      // 错位主叶团（微向左上受光）
+      p.ellipse(cx - 2, cy - 1, Math.max(5, rx - 3), Math.max(4, ry - 2), colors.mid)
+      // 锯齿状碎叶高光簇（绝不画同心小圆，改用 2x2/3x2 像素叶片簇）
+      const depthRatio = cy / Math.max(1, canopyBottom)
+      if (depthRatio < 0.84) {
+        for (let k = 0; k < 5; k++) {
+          const lx = cx - Math.round(rx * 0.55) + Math.floor(hash2(i * 7 + k, r * 13 + 3) * rx * 0.9)
+          const ly = cy - Math.round(ry * 0.6) + Math.floor(hash2(i * 19 + k, r * 5 + 11) * ry * 0.85)
+          p.rect(lx, ly, 3, 2, colors.hi)
+          if (night < 0.65 && k < 2 && depthRatio < 0.62) {
+            p.rect(lx, ly - 1, 2, 1, colors.sun)
+          }
+        }
+      }
+    }
+  }
+
+  // 4. 点缀深色叶隙（增加树冠内部立体感与手工像素呼吸感）
+  for (let x = 4; x < width - 4; x += 5) {
+    const ey = edgeY[x]
+    for (let y = 6; y < ey - 4; y += 6) {
+      const n = hash2(x, y + 91)
+      if (n > 0.76) {
+        p.rect(x, y, 2, 2, colors.deep)
+        p.rect(x + 1, y + 1, 2, 1, colors.out)
+      } else if (n < 0.14 && y < ey - 10) {
+        p.rect(x, y, 2, 2, colors.hi)
+      }
+    }
+  }
+}
+
+/** 16-bit 特写《古树荫下》：盘根百年古橡树、手工浓荫叶簇、步石草地、编织凉垫、木桩清茶与树根罐灯（纯自然基底）。 */
 export function paintGrove(scene: Phaser.Scene, width: number, height: number, hour: number): void {
   const paintKey = `${width}x${height}:${Math.round(hour * 60)}`
   if (lastPaintByScene.get(scene) === paintKey && scene.textures.exists(GROVE_BACKDROP)) return
@@ -46,49 +125,56 @@ export function paintGrove(scene: Phaser.Scene, width: number, height: number, h
   const tone = (dayHex: string, duskHex: string, nightHex: string) =>
     mixHex(mixHex(dayHex, duskHex, dusk * 0.85), nightHex, night)
 
-  // 1. 远景林间空隙与柔和像素天空（树冠与草地之间的林际线）
+  // 1. 远景林间空隙与柔和像素天空
   const skyEnd = Math.min(height, rootY + 6)
   for (let y = 0; y < skyEnd; y++) {
     const t = Math.round((y / Math.max(1, skyEnd)) * 32) / 32
     p.rect(0, y, width, 1, toHex(skyColorAt(m, t)))
   }
 
-  // 2. 远景柔和丘陵与灌木剪影（营造北坡古树草坪的开阔纵深）
-  const hillFar = tone('#5d9462', '#687654', '#243a44')
-  const hillNear = tone('#4a7f4f', '#546648', '#1c3138')
+  // 2. 远景柔和林缘丘陵与背景灌木剪影（营造被绿意环抱的小岛北坡感）
+  const hillFar = tone('#659c6a', '#6d7a56', '#243a44')
+  const hillMid = tone('#4f8753', '#596b48', '#1c3138')
+  const bushDark = tone('#3a6d41', '#425638', '#15272e')
   for (let x = 0; x < width; x++) {
-    const h1 = rootY - 14 + Math.round(Math.sin(x * 0.024 + 0.5) * 6 + Math.cos(x * 0.011) * 4)
-    const h2 = rootY - 6 + Math.round(Math.sin(x * 0.036 + 2.1) * 4)
+    const h1 = rootY - 16 + Math.round(Math.sin(x * 0.022 + 0.5) * 6 + Math.cos(x * 0.011) * 4)
+    const h2 = rootY - 7 + Math.round(Math.sin(x * 0.038 + 2.1) * 4)
     p.rect(x, h1, 1, Math.max(1, rootY - h1 + 8), hillFar)
-    p.rect(x, h2, 1, Math.max(1, rootY - h2 + 12), hillNear)
+    p.rect(x, h2, 1, Math.max(1, rootY - h2 + 12), hillMid)
+  }
+  // 两侧林缘低矮灌木丛
+  for (const [fx, r] of [[0.06, 18], [0.15, 14], [0.85, 14], [0.94, 18]] as const) {
+    const bx = Math.round(width * fx)
+    p.ellipse(bx, rootY - 4, r, Math.round(r * 0.6), bushDark)
+    p.ellipse(bx - 2, rootY - 6, Math.round(r * 0.72), Math.round(r * 0.42), hillMid)
   }
 
-  // 3. 树荫草地与温润暖土基底（从 rootY - 4 铺至画布底部）
-  const grassLight = tone('#7eb364', '#869652', '#2b4744')
-  const grassMid = tone('#659c52', '#6c7e47', '#233b3b')
-  const grassShade = tone('#4b7e43', '#4f633c', '#1a2f32')
-  const grassDeep = tone('#386437', '#3c4e31', '#132429')
+  // 3. 树荫草地与温润像素草纹理
+  const grassSun = tone('#92c36c', '#989f58', '#31504b')
+  const grassLight = tone('#7eb362', '#849351', '#294542')
+  const grassMid = tone('#659a50', '#6b7c46', '#213939')
+  const grassShade = tone('#4a7c42', '#4f623b', '#182d31')
+  const grassDeep = tone('#366035', '#3b4c30', '#122227')
   p.rect(0, rootY - 4, width, height - (rootY - 4), grassLight)
 
-  // 像素草坡微纹理（有秩序的星露谷风草簇与起伏色带）
   for (let y = rootY; y < height; y += 2) {
-    for (let x = (y % 4); x < width; x += 6) {
+    for (let x = y % 4; x < width; x += 6) {
       const n = hash2(x, y)
       if (n > 0.62) p.rect(x, y, 3, 1, grassMid)
-      else if (n < 0.18) p.rect(x, y, 2, 1, tone('#95c473', '#9aa45d', '#33534e'))
+      else if (n < 0.2) p.rect(x, y, 2, 1, grassSun)
     }
   }
 
-  // 4. 古树宽阔三层树荫（自然椭圆阴影叠加）
-  const shadeRx = Math.round(Math.min(width * 0.44, 152))
-  p.ellipse(center, rootY + 18, shadeRx, 34, grassMid)
-  p.ellipse(center, rootY + 14, Math.round(shadeRx * 0.8), 25, grassShade)
+  // 4. 古树宽阔三层树荫（层次柔和过渡）
+  const shadeRx = Math.round(Math.min(width * 0.44, 154))
+  p.ellipse(center, rootY + 18, shadeRx, 36, grassMid)
+  p.ellipse(center, rootY + 14, Math.round(shadeRx * 0.8), 26, grassShade)
   p.ellipse(center, rootY + 8, Math.round(shadeRx * 0.54), 16, grassDeep)
 
-  // 5. 南部回岛暖色步石小径（从草地底缘蜿蜒引至树荫凉垫前）
+  // 5. 南部回岛暖色步石小径
   const stoneMid = tone('#cfc0a2', '#c0a27f', '#515e6a')
-  const stoneHi = tone('#e3d6bc', '#d4b792', '#6a7884')
-  const stoneEdge = tone('#8f8068', '#836c54', '#313d49')
+  const stoneHi = tone('#e5d8bf', '#d6b994', '#6b7985')
+  const stoneEdge = tone('#8c7c64', '#816a52', '#303c48')
   const stepCount = Math.max(3, Math.floor((height - (seatY + 26)) / 14))
   for (let i = 0; i < stepCount; i++) {
     const sy = seatY + 28 + i * 14
@@ -99,74 +185,86 @@ export function paintGrove(scene: Phaser.Scene, width: number, height: number, h
     p.rect(sx - 5, sy - 2, 7, 1, stoneHi)
   }
 
-  // 6. 百年古橡树特写树干与盘根错节的主根
-  const barkOut = tone('#2c1810', '#2a1711', '#140f17')
-  const barkDark = tone('#4a2b1c', '#48281a', '#231c24')
-  const barkMid = tone('#6b412a', '#6a3c24', '#332930')
-  const barkHi = tone('#8c593b', '#935b38', '#483a40')
-  const mossMid = tone('#538748', '#56713f', '#213a39')
-  const mossHi = tone('#78ab5e', '#7c8b4c', '#32514c')
+  // 6. 百年古橡树 gnarled 粗壮树干、主枝与盘根
+  const barkOut = tone('#2b1710', '#291610', '#130e16')
+  const barkDark = tone('#4a2a1b', '#472719', '#221b23')
+  const barkMid = tone('#6b4029', '#6a3c24', '#33282f')
+  const barkHi = tone('#8f5b3c', '#955d3a', '#483a40')
+  const mossMid = tone('#518546', '#55703e', '#213a39')
+  const mossHi = tone('#77aa5d', '#7b8a4b', '#32514c')
 
-  // 粗壮树干主体（向上没入茂密树冠）
-  const trunkTop = Math.max(0, canopyBottom - 34)
-  const trunkHalf = 22
-  for (let y = trunkTop; y <= rootY + 4; y++) {
-    const t = (y - trunkTop) / Math.max(1, rootY + 4 - trunkTop)
-    const flare = Math.round(t * t * 14)
-    const hw = trunkHalf + flare
-    p.rect(center - hw - 1, y, (hw + 1) * 2, 1, barkOut)
-    p.rect(center - hw, y, hw * 2, 1, barkDark)
-    p.rect(center - hw + 3, y, Math.max(4, hw * 2 - 7), 1, barkMid)
-    // 左侧受光面暖木纹高光
-    p.rect(center - hw + 4, y, Math.max(2, Math.round(hw * 0.42)), 1, barkHi)
-    if (y % 4 === 0) {
-      p.rect(center - Math.round(hw * 0.25), y, 2, 3, barkDark)
-      p.rect(center + Math.round(hw * 0.3), y + 1, 2, 2, barkOut)
+  // 粗壮微弯的苍劲树干（顶部与宽阔主枝自然衔接进浓荫）
+  const trunkTop = Math.max(0, canopyBottom - 26)
+  for (let y = trunkTop; y <= rootY + 5; y++) {
+    const t = (y - trunkTop) / Math.max(1, rootY + 5 - trunkTop)
+    const curve = Math.round(Math.sin(t * Math.PI) * -2)
+    const topFlare = Math.round((1 - t) * (1 - t) * 7)
+    const rootFlare = Math.round(t * t * t * 18)
+    const hw = 19 + topFlare + rootFlare
+    const cx = center + curve
+    p.rect(cx - hw - 1, y, (hw + 1) * 2, 1, barkOut)
+    p.rect(cx - hw, y, hw * 2, 1, barkDark)
+    p.rect(cx - hw + 3, y, Math.max(4, hw * 2 - 8), 1, barkMid)
+    p.rect(cx - hw + 4, y, Math.max(2, Math.round(hw * 0.36)), 1, barkHi)
+    // 树冠下方在树干上投下深浅有致的树荫
+    if (y < trunkTop + 14) p.rect(cx - hw, y, hw * 2, 1, barkDark)
+    // 苍劲纵向像素树皮裂纹
+    if ((y + 1) % 5 < 3) {
+      p.rect(cx - Math.round(hw * 0.44), y, 1, 2, barkDark)
+      p.rect(cx - 2, y, 2, 2, barkDark)
+      p.rect(cx + Math.round(hw * 0.34), y, 2, 2, barkOut)
     }
   }
-  // 舒展左右粗枝（托起头顶浓荫）
-  p.polygon([[center - 18, trunkTop + 14], [center - 74, trunkTop - 6], [center - 68, trunkTop + 6], [center - 16, trunkTop + 26]], barkDark)
-  p.polygon([[center - 18, trunkTop + 15], [center - 68, trunkTop - 3], [center - 65, trunkTop + 2], [center - 17, trunkTop + 20]], barkMid)
-  p.polygon([[center + 16, trunkTop + 16], [center + 76, trunkTop - 4], [center + 70, trunkTop + 8], [center + 16, trunkTop + 28]], barkDark)
-  p.polygon([[center + 16, trunkTop + 17], [center + 70, trunkTop - 1], [center + 67, trunkTop + 4], [center + 16, trunkTop + 22]], barkMid)
+  // 树干左侧小树洞细节（温馨自然，无人工挂饰）
+  p.ellipse(center - 6, rootY - 22, 4, 5, barkOut)
+  p.ellipse(center - 6, rootY - 22, 2, 3, tone('#1d100b', '#1b0f0a', '#0c080f'))
+  p.rect(center - 10, rootY - 24, 1, 4, barkHi)
 
-  // 盘根主根（左右斜伸入草地，留出正前方柔和树根凹窝供两人靠坐）
+  // 左右舒展主枝（托起头顶有机树冠）
+  p.polygon([[center - 16, trunkTop + 16], [center - 74, trunkTop - 6], [center - 66, trunkTop + 7], [center - 14, trunkTop + 28]], barkDark)
+  p.polygon([[center - 16, trunkTop + 17], [center - 68, trunkTop - 3], [center - 64, trunkTop + 3], [center - 15, trunkTop + 21]], barkMid)
+  p.polygon([[center + 14, trunkTop + 18], [center + 78, trunkTop - 4], [center + 70, trunkTop + 9], [center + 14, trunkTop + 29]], barkDark)
+  p.polygon([[center + 14, trunkTop + 19], [center + 72, trunkTop - 1], [center + 67, trunkTop + 4], [center + 14, trunkTop + 23]], barkMid)
+
+  // 盘根错节的主根与青苔绒垫
   const roots: ReadonlyArray<readonly [number, number, number, number]> = [
-    [-36, 4, 14, 5], [-46, 9, 10, 4], [-22, 7, 11, 4],
-    [36, 4, 14, 5], [46, 9, 10, 4], [22, 7, 11, 4],
+    [-36, 4, 15, 5], [-48, 9, 10, 4], [-22, 7, 11, 4],
+    [36, 4, 15, 5], [48, 9, 10, 4], [22, 7, 11, 4],
   ]
   for (const [dx, dy, rx, ry] of roots) {
     p.ellipse(center + dx, rootY + dy + 1, rx + 1, ry + 1, barkOut)
     p.ellipse(center + dx, rootY + dy, rx, ry, barkMid)
     p.ellipse(center + dx - 2, rootY + dy - 1, Math.max(3, rx - 4), Math.max(1, ry - 2), barkHi)
   }
-  // 树根青苔绒垫
-  for (const [dx, dy, rx, ry] of [[-32, 3, 7, 3], [-16, 4, 5, 2], [28, 3, 7, 3], [40, 8, 5, 2]] as const) {
+  for (const [dx, dy, rx, ry] of [[-33, 3, 7, 3], [-16, 4, 5, 2], [29, 3, 7, 3], [42, 8, 5, 2]] as const) {
     p.ellipse(center + dx, rootY + dy, rx, ry, mossMid)
     p.rect(center + dx - 3, rootY + dy - 1, Math.max(3, rx - 2), 1, mossHi)
   }
 
-  // 7. 树根正前方双人手工编织蒲草凉垫（暖麻色 + 软坐垫）
+  // 7. 树根前双人手工编织蒲草凉垫与软坐垫
   const matOut = tone('#6b472a', '#644026', '#2b222a')
   const matBase = tone('#d6b984', '#c9a16d', '#5d5558')
   const matStripe = tone('#b8915c', '#ab7e4e', '#46424a')
-  const cushion = tone('#f2e2be', '#e2c598', '#78737a')
+  const cushion = tone('#f4e4c2', '#e4c79a', '#78737a')
   p.rect(center - 26, seatY - 6, 52, 14, matOut)
   p.rect(center - 25, seatY - 5, 50, 12, matBase)
   for (let x = center - 22; x <= center + 22; x += 6) p.rect(x, seatY - 5, 2, 12, matStripe)
-  // 左右两枚软抱枕坐垫
+  // 凉垫左右小穗边
+  for (let y = seatY - 4; y <= seatY + 5; y += 3) {
+    p.rect(center - 28, y, 2, 1, matBase)
+    p.rect(center + 26, y, 2, 1, matBase)
+  }
   p.rect(center - 20, seatY - 4, 14, 9, matOut)
   p.rect(center - 19, seatY - 3, 12, 7, cushion)
   p.rect(center + 6, seatY - 4, 14, 9, matOut)
   p.rect(center + 7, seatY - 3, 12, 7, cushion)
 
-  // 8. 左侧小树桩茶座与温热像素茶杯
+  // 8. 左侧小树桩茶座与温热青瓷茶杯
   p.ellipse(stumpX, stumpY + 4, 10, 4, grassDeep)
   p.rect(stumpX - 8, stumpY - 4, 16, 8, barkOut)
   p.rect(stumpX - 7, stumpY - 3, 14, 6, barkMid)
   p.ellipse(stumpX, stumpY - 4, 8, 3, tone('#d8bc8e', '#c6a273', '#61595e'))
   p.ellipse(stumpX, stumpY - 4, 5, 2, tone('#b79361', '#a57e50', '#484248'))
-  // 陶土茶杯与一壶清茶
   p.rect(stumpX - 4, stumpY - 8, 4, 4, tone('#f5ebd2', '#e8d0ad', '#8f929b'))
   p.rect(stumpX - 3, stumpY - 7, 2, 1, tone('#7da663', '#8c9c55', '#4c6d5c'))
   p.rect(stumpX + 2, stumpY - 9, 4, 5, tone('#a85d46', '#9e523d', '#58383d'))
@@ -175,45 +273,42 @@ export function paintGrove(scene: Phaser.Scene, width: number, height: number, h
   // 9. 右侧树根玻璃罐灯（白天透亮微光，黄昏/夜晚亮起暖金灯芯）
   p.ellipse(lanternX, lanternY + 4, 7, 3, grassDeep)
   p.rect(lanternX - 4, lanternY - 7, 8, 10, barkOut)
-  const jarFill = night > 0.25 || dusk > 0.3
-    ? tone('#ffe28f', '#ffd573', '#ffdf85')
-    : tone('#cbe2de', '#f2cf88', '#ffd97a')
-  p.rect(lanternX - 3, lanternY - 6, 6, 8, jarFill)
-  p.rect(lanternX - 1, lanternY - 4, 2, 4, night > 0.25 || dusk > 0.3 ? '#fff9dc' : '#eef8f6')
+  const lit = night > 0.25 || dusk > 0.3
+  p.rect(lanternX - 3, lanternY - 6, 6, 8, lit ? tone('#ffe28f', '#ffd573', '#ffdf85') : tone('#cbe2de', '#f2cf88', '#ffd97a'))
+  p.rect(lanternX - 1, lanternY - 4, 2, 4, lit ? '#fff9dc' : '#eef8f6')
   p.rect(lanternX - 4, lanternY - 8, 8, 2, tone('#8c593b', '#835034', '#4d3a32'))
   p.rect(lanternX - 2, lanternY - 10, 4, 2, tone('#c79a65', '#be8a54', '#705843'))
 
-  // 10. 俯垂的宽阔 16-bit 百年古橡树树冠（环抱画面上方，无任何多余挂饰）
-  const leafDeep = tone('#22492a', '#263e28', '#102127')
-  const leafDark = tone('#326638', '#385532', '#172e34')
-  const leafMid = tone('#4a8748', '#566f3d', '#213f42')
-  const leafHi = tone('#73b058', '#898f4a', '#2f5452')
-  const leafSun = tone('#a4cc6c', '#c69e52', '#426b62')
+  // 10. 手工像素化有机宽阔古橡树冠（碎叶边缘 + 自然叶团层次，无同心圆圈、无节日挂饰）
+  paintOrganicCanopy(
+    p,
+    width,
+    canopyBottom,
+    {
+      out: tone('#1b3b22', '#203322', '#0c191f'),
+      deep: tone('#27522e', '#2c462b', '#12242a'),
+      dark: tone('#386e3c', '#3f5d35', '#193238'),
+      mid: tone('#528e4b', '#5d7440', '#244548'),
+      hi: tone('#78b45c', '#8c924c', '#325956'),
+      sun: tone('#a8cf6f', '#c8a156', '#446f66'),
+    },
+    night,
+  )
 
-  const clusters: ReadonlyArray<readonly [number, number, number, number]> = [
-    [0.06, 0.22, 46, 28], [0.20, 0.18, 56, 32], [0.36, 0.14, 62, 34],
-    [0.50, 0.12, 68, 36], [0.64, 0.14, 62, 34], [0.80, 0.18, 56, 32], [0.94, 0.22, 46, 28],
-    [0.12, 0.31, 36, 20], [0.28, 0.28, 42, 22], [0.46, 0.24, 48, 24],
-    [0.62, 0.26, 44, 22], [0.78, 0.29, 38, 20], [0.91, 0.33, 32, 18],
-  ]
-  for (const [fx, fy, rx, ry] of clusters) {
-    const cx = Math.round(width * fx)
-    const cy = Math.round(Math.min(canopyBottom, height * fy))
-    p.ellipse(cx, cy + 4, rx + 2, ry + 1, leafDeep)
-    p.ellipse(cx, cy, rx, ry, leafDark)
-    p.ellipse(cx - 2, cy - 3, Math.round(rx * 0.84), Math.round(ry * 0.78), leafMid)
-    p.ellipse(cx - 5, cy - 6, Math.round(rx * 0.56), Math.round(ry * 0.5), leafHi)
-    if (night < 0.7) p.ellipse(cx - 7, cy - 8, Math.round(rx * 0.26), Math.round(ry * 0.24), leafSun)
-  }
-
-  // 11. 草地上的自然野花、三叶草与几片落叶
+  // 11. 草地自然野花、落叶与三叶草细节点缀
   const flowers = [tone('#fff7de', '#f7dfb8', '#8a99a8'), tone('#f4d26e', '#e5b35d', '#6e7e8f'), tone('#d9c4ef', '#c4a9cb', '#676f8a')]
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 20; i++) {
     const fx = 16 + Math.floor(hash2(i, 71) * Math.max(24, width - 32))
     const fy = rootY + 14 + Math.floor(hash2(i, 83) * Math.max(20, height - rootY - 26))
     if (Math.abs(fx - center) < 28 && Math.abs(fy - seatY) < 14) continue
     p.rect(fx, fy, 1, 1, flowers[i % flowers.length])
     p.rect(fx + 1, fy + 1, 1, 1, grassDeep)
+  }
+  const leafFall = tone('#b88948', '#b57b42', '#3e4742')
+  for (const [dx, dy] of [[-48, 22], [-28, 30], [32, 26], [54, 18], [14, 34]] as const) {
+    const lx = center + dx
+    const ly = rootY + dy
+    if (lx > 10 && lx < width - 10 && ly < height - 10) p.rect(lx, ly, 2, 1, leafFall)
   }
 
   p.texture(scene, GROVE_BACKDROP)

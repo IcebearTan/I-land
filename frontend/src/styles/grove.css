@@ -165,7 +165,7 @@
     align-items: flex-end;
   }
   .grove-ui[data-grove-pose='standing'] .island-interact-stack {
-    bottom: max(112px, calc(env(safe-area-inset-bottom) + 102px));
+    bottom: max(146px, calc(env(safe-area-inset-bottom) + 140px));
   }
 }
 
