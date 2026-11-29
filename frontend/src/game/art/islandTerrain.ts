@@ -1,5 +1,5 @@
 import { hash2 } from '../art'
-import { coastRadius, DOCK, HOME, landDistance, TOWER, TREES, WORLD } from './island'
+import { coastRadius, DOCK, HOME, LAMPS, landDistance, MAIL, TOWER, TREES, WORLD } from './island'
 
 export const ISLAND_PATHS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[320, 384], [320, 303], [285, 272], [266, 245], [266, 226]],
@@ -19,7 +19,7 @@ function bayerAt(x: number, y: number): number {
   return (BAYER4[((y & 3) << 2) | (x & 3)] + 0.5) / 16
 }
 
-/** 平滑大尺度地形噪声（仅用于舒展的阳光草坡与海岸沙洲，不产生细碎脏噪点）。 */
+/** 平滑多频值噪声（确定性、零闪烁，用于细腻草丛深浅、风吹沙纹与水下沙洲）。 */
 function smoothNoise(x: number, y: number, scale: number, seed: number): number {
   const sx = x / scale
   const sy = y / scale
@@ -58,26 +58,42 @@ function setPixel(data: Uint8ClampedArray, idx: number, rgb: readonly [number, n
   data[idx + 3] = 255
 }
 
+function mixRgb(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  t: number,
+): [number, number, number] {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ]
+}
+
 const PAL = {
-  seaAbyss: [52, 99, 146] as const,
-  seaDeep: [65, 114, 162] as const,
-  seaMid: [83, 138, 182] as const,
-  seaShoal: [108, 166, 202] as const,
-  seaShallow: [136, 192, 218] as const,
-  seaRim: [170, 216, 232] as const,
-  sandWet: [212, 188, 144] as const,
-  sandMid: [236, 213, 166] as const,
-  sandWarm: [247, 228, 184] as const,
-  sandHi: [253, 241, 208] as const,
-  grassRim: [96, 158, 82] as const,
-  grassShadow: [98, 158, 84] as const,
-  grassShade: [112, 174, 88] as const,
-  grassBase: [130, 192, 100] as const,
-  grassWarm: [145, 204, 109] as const,
-  grassSun: [160, 214, 120] as const,
-  pathEdge: [210, 184, 138] as const,
-  pathMid: [234, 212, 164] as const,
-  pathCenter: [245, 227, 186] as const,
+  // 6 阶澄澈海洋（保留丰富像素抖动层次）
+  seaAbyss: [50, 97, 144] as const,
+  seaDeep: [63, 112, 160] as const,
+  seaMid: [81, 136, 180] as const,
+  seaShoal: [106, 164, 200] as const,
+  seaShallow: [133, 190, 216] as const,
+  seaRim: [166, 213, 229] as const,
+  // 干净暖金沙滩（微风沙纹 + 清爽湿潮线）
+  sandWet: [208, 184, 140] as const,
+  sandMid: [234, 211, 164] as const,
+  sandWarm: [246, 226, 180] as const,
+  sandHi: [252, 239, 204] as const,
+  // 鲜活饱满的 4 阶星露谷草丛深浅（告别发灰发暗的荒芜感）
+  grassRim: [95, 156, 80] as const,
+  grassDeep: [108, 170, 86] as const,
+  grassBase: [125, 188, 95] as const,
+  grassWarm: [142, 200, 104] as const,
+  grassSun: [159, 212, 115] as const,
+  // 温暖磨旧的乡间土路（中心踩磨泛浅、两侧夯实暖沙、自然柔边）
+  pathEdge: [206, 178, 131] as const,
+  pathMid: [229, 204, 155] as const,
+  pathWorn: [243, 224, 182] as const,
+  pathHi: [250, 236, 202] as const,
 }
 
 function insideGardenRect(x: number, y: number): boolean {
@@ -98,67 +114,101 @@ function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 }
 
 function drawWildflower(ctx: CanvasRenderingContext2D, x: number, y: number, petal: string, core: string): void {
-  px(ctx, x, y + 1, 1, 3, '#4c8248')
-  px(ctx, x - 2, y + 2, 2, 1, '#68a454')
-  px(ctx, x + 1, y + 3, 2, 1, '#68a454')
+  px(ctx, x, y + 1, 1, 3, '#4e8448')
+  px(ctx, x - 2, y + 2, 2, 1, '#6aa654')
+  px(ctx, x + 1, y + 3, 2, 1, '#6aa654')
   px(ctx, x - 1, y - 1, 3, 3, petal)
   px(ctx, x - 2, y, 5, 1, petal)
   px(ctx, x, y, 1, 1, core)
 }
 
+/** 轻盈细腻的阳光草簇（去除了笨重黑底横条，保留草叶深浅层次）。 */
 function drawGrassTuft(ctx: CanvasRenderingContext2D, x: number, y: number, sunny: boolean): void {
-  const shade = sunny ? '#68a354' : '#58924d'
-  const mid = sunny ? '#96cc6e' : '#7cb85e'
-  const hi = sunny ? '#bde086' : '#a0d276'
-  px(ctx, x, y + 1, 1, 2, shade)
-  px(ctx, x + 2, y, 1, 3, shade)
-  px(ctx, x + 4, y + 1, 1, 2, shade)
+  const deep = sunny ? '#6da856' : '#5e994e'
+  const mid = sunny ? '#91c96c' : '#7cb85e'
+  const hi = sunny ? '#bce084' : '#a2d476'
+  px(ctx, x, y + 1, 1, 2, deep)
+  px(ctx, x + 2, y, 1, 3, deep)
+  px(ctx, x + 4, y + 1, 1, 2, deep)
   px(ctx, x, y, 1, 1, mid)
   px(ctx, x + 2, y - 1, 1, 2, hi)
   px(ctx, x + 4, y, 1, 1, mid)
 }
 
-function drawPathStone(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  px(ctx, x, y + 1, w, h, '#c7b085')
-  px(ctx, x, y, w - 1, h - 1, '#ece2c6')
-  px(ctx, x + 1, y, Math.max(1, w - 3), 1, '#f8f2df')
+/** 柔和磨旧的扁平踏脚石（嵌在土路里、无脏黑硬框）。 */
+function drawWornRoadStone(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  px(ctx, x, y + 1, w, h, '#cab388')
+  px(ctx, x, y, w - 1, h - 1, '#e6dcc0')
+  px(ctx, x + 1, y, Math.max(1, w - 3), 1, '#f7f1de')
 }
 
 function drawCoastalRock(ctx: CanvasRenderingContext2D, x: number, y: number, big: boolean): void {
   const rx = big ? 8 : 5
   const ry = big ? 4 : 3
-  px(ctx, x - rx + 1, y + ry - 1, rx * 2 - 1, 2, 'rgba(63, 98, 120, 0.24)')
-  px(ctx, x - rx, y - ry + 2, rx * 2, ry * 2 - 1, '#756f64')
-  px(ctx, x - rx + 1, y - ry + 1, rx * 2 - 2, ry * 2 - 2, '#a8a18e')
-  px(ctx, x - rx + 2, y - ry, rx * 2 - 4, ry, '#d4ccb2')
-  px(ctx, x - rx + 3, y - ry, Math.max(2, rx - 1), 1, '#f5eed8')
-  px(ctx, x - rx + 1, y + ry - 2, 3, 2, '#68a254')
+  px(ctx, x - rx + 2, y + ry - 1, rx * 2 - 2, 2, 'rgba(63, 98, 120, 0.24)')
+  px(ctx, x - rx, y - ry + 2, rx * 2, ry * 2 - 1, '#756f63')
+  px(ctx, x - rx + 1, y - ry + 1, rx * 2 - 2, ry * 2 - 2, '#a69f8c')
+  px(ctx, x - rx + 2, y - ry, rx * 2 - 4, ry, '#d2cab0')
+  px(ctx, x - rx + 3, y - ry, Math.max(2, rx - 1), 1, '#f4edd6')
+  px(ctx, x - rx + 1, y + ry - 2, 3, 2, '#659e50')
 }
 
 function drawBeachDetail(ctx: CanvasRenderingContext2D, x: number, y: number, kind: number): void {
   if (kind === 0) {
-    px(ctx, x - 2, y, 5, 2, '#d6a896')
+    px(ctx, x - 2, y, 5, 2, '#d4a694')
     px(ctx, x - 1, y - 2, 3, 3, '#faf0dc')
-    px(ctx, x, y - 1, 1, 3, '#e8beaa')
+    px(ctx, x, y - 1, 1, 3, '#e7bcab')
   } else if (kind === 1) {
-    px(ctx, x, y - 2, 1, 5, '#e8907e')
-    px(ctx, x - 2, y, 5, 1, '#e8907e')
-    px(ctx, x - 1, y + 1, 1, 2, '#cf7668')
-    px(ctx, x + 1, y + 1, 1, 2, '#cf7668')
+    px(ctx, x, y - 2, 1, 5, '#e68d7b')
+    px(ctx, x - 2, y, 5, 1, '#e68d7b')
+    px(ctx, x - 1, y + 1, 1, 2, '#cd7466')
+    px(ctx, x + 1, y + 1, 1, 2, '#cd7466')
     px(ctx, x, y, 1, 1, '#fce0b2')
   } else {
-    px(ctx, x - 4, y + 1, 9, 2, '#d4b88a')
-    px(ctx, x - 4, y, 8, 2, '#966c4a')
-    px(ctx, x - 3, y, 6, 1, '#c49a6e')
-    px(ctx, x + 3, y - 1, 2, 1, '#b0835a')
+    px(ctx, x - 4, y + 1, 9, 2, '#d2b688')
+    px(ctx, x - 4, y, 8, 2, '#946a48')
+    px(ctx, x - 3, y, 6, 1, '#c2986c')
+    px(ctx, x + 3, y - 1, 2, 1, '#ad8158')
   }
 }
 
+/** 计算建筑、树木与路灯等真实遮挡物投下的克制像素软影（仅落在实际物体脚下，绝不乱撒脏斑）。 */
+function objectShadowAt(x: number, y: number): number {
+  let s = 0
+  // 树木：紧凑椭圆树冠阴影（微向右下偏移，贴合树干与树冠）
+  for (let ti = 0; ti < TREES.length; ti++) {
+    const dtx = (x - (TREES[ti][0] + 3)) / 18
+    const dty = (y - (TREES[ti][1] + 2)) / 8.5
+    const r2 = dtx * dtx + dty * dty
+    if (r2 < 1) s = Math.max(s, r2 < 0.58 ? 0.16 : 0.09)
+  }
+  // 小屋：仅沿屋脚与门前屋檐窄带轻落影（不压脏石板庭院）
+  const chx = (x - (HOME.x + 2)) / 53
+  const chy = (y - (HOME.y - 3)) / 13
+  if (chx * chx + chy * chy < 1) s = Math.max(s, 0.14)
+  // 灯塔底座紧凑阴影
+  const tlx = (x - (TOWER.x + 2)) / 20
+  const tly = (y - (TOWER.y + 1)) / 8
+  if (tlx * tlx + tly * tly < 1) s = Math.max(s, 0.14)
+  // 邮筒与三盏路灯脚下的微小接地影
+  const mx = (x - (MAIL.x + 1)) / 9
+  const my = (y - (MAIL.y + 1)) / 4.5
+  if (mx * mx + my * my < 1) s = Math.max(s, 0.13)
+  for (let li = 0; li < LAMPS.length; li++) {
+    const lx = (x - (LAMPS[li][0] + 1)) / 7
+    const ly = (y - (LAMPS[li][1] + 1)) / 3.5
+    if (lx * lx + ly * ly < 1) s = Math.max(s, 0.12)
+  }
+  // 东侧观海长椅下方轻影（398, 241）
+  if (x >= 380 && x <= 418 && y >= 239 && y <= 245) s = Math.max(s, 0.11)
+  return s
+}
+
 /**
- * 16-bit 星露谷式清新通透主岛地形层（640×480）：
- * - 清爽明快的大块阳光草坡分层（彻底去除细碎噪点与泥污感）
- * - 干净立体草埂 → 暖金沙滩 → 退潮湿沙 → 6 阶清澈海面
- * - 柔顺干净的奶油砂石主径 + 手工布置的步石、花丛与海边小景
+ * 16-bit 星露谷级精细主岛地形层（640×480）：
+ * - 完整保留丰富的 Bayer 像素编织质感、微风沙纹与 6 阶海面抖动
+ * - 草坪深浅鲜活明快，仅在树木/建筑/路灯/长椅下方克制投落真实遮挡阴影
+ * - 乡间小径呈自然踩磨泛浅的温馨磨旧质感（告别破败黑斑）
  */
 export function paintIslandTerrain(ctx: CanvasRenderingContext2D): void {
   const { width, height } = WORLD
@@ -173,95 +223,99 @@ export function paintIslandTerrain(ctx: CanvasRenderingContext2D): void {
       const d = Math.hypot(dx, dy) / coastRadius(angle)
       const bayer = bayerAt(x, y)
 
-      const nMacro = smoothNoise(x, y, 42, 1)
-      const nMid = smoothNoise(x, y, 20, 2)
+      const nMacro = smoothNoise(x, y, 28, 1)
+      const nMid = smoothNoise(x, y, 12, 2)
+      const nFine = smoothNoise(x, y, 5.5, 3)
 
-      // 柔和流畅的海岸草缘轮廓（零毛刺）
-      const grassEdge = 0.840
-        + Math.sin(x * 0.055 + y * 0.025) * 0.008
-        + (nMid - 0.5) * 0.016
+      const grassEdge = 0.838
+        + Math.sin(x * 0.068 + y * 0.028) * 0.008
+        + (nMid - 0.5) * 0.018
 
       let rgb: readonly [number, number, number]
 
       if (d < grassEdge) {
-        // 清爽通透的星露谷大块阳光草坪分层（零高频棋盘抖动）
-        const northCool = Math.max(0, (192 - y) / 155) * 0.22
-        const meadowTone = nMacro * 0.72 + nMid * 0.28 - northCool
-        if (meadowTone < 0.34) rgb = PAL.grassShade
-        else if (meadowTone < 0.60) rgb = PAL.grassBase
-        else if (meadowTone < 0.80) rgb = PAL.grassWarm
+        // 鲜活饱满的 4 阶草丛深浅 + 克制细腻的 Bayer 像素交织过渡
+        const northCool = Math.max(0, (186 - y) / 160) * 0.16
+        const meadowTone = nMacro * 0.62 + nMid * 0.30 + nFine * 0.08 - northCool
+        if (meadowTone < 0.30 + (bayer - 0.5) * 0.085) rgb = PAL.grassDeep
+        else if (meadowTone < 0.58 + (bayer - 0.5) * 0.095) rgb = PAL.grassBase
+        else if (meadowTone < 0.80 + (bayer - 0.5) * 0.095) rgb = PAL.grassWarm
         else rgb = PAL.grassSun
 
-        // 干净利落的 2px 立体草埂收边
-        if (d > grassEdge - 0.014) {
-          rgb = d > grassEdge - 0.007 ? PAL.grassRim : PAL.grassShade
+        // 海岸鲜绿立体草埂（生气盎然，不用发枯泥色）
+        if (d > grassEdge - 0.016) {
+          rgb = d > grassEdge - 0.008 || bayer > 0.62 ? PAL.grassRim : PAL.grassDeep
         }
+      } else if (d < grassEdge + 0.010) {
+        // 草缘向阳光金沙的细微自然过渡
+        const t = (d - grassEdge) / 0.010
+        rgb = bayer > t ? PAL.grassRim : PAL.sandHi
       } else if (d < 0.966) {
-        // 干净柔和的暖金沙滩：宽幅顺滑色带，无细碎黑点噪粒
-        const upperGlow = d < grassEdge + 0.036
-        const lowerBand = d > 0.934
-        if (lowerBand) {
-          const wt = (d - 0.934) / 0.032
-          rgb = wt > 0.52 ? PAL.sandMid : PAL.sandWarm
-        } else if (upperGlow && nMacro > 0.44) {
+        // 温暖沙滩 + 细腻海风波状沙脊质感
+        const ripple = Math.sin((x * 0.15 + y * 0.21) + nMid * 2.8) * 0.5 + 0.5
+        const sandVal = ripple * 0.55 + nFine * 0.45
+        if (d > 0.936) {
+          const wt = (d - 0.936) / 0.030
+          rgb = bayer < wt ? PAL.sandMid : PAL.sandWarm
+        } else if (sandVal > 0.66 + (bayer - 0.5) * 0.16) {
           rgb = PAL.sandHi
+        } else if (sandVal < 0.26 + (bayer - 0.5) * 0.14) {
+          rgb = PAL.sandMid
         } else {
           rgb = PAL.sandWarm
         }
       } else if (d < 0.999) {
-        // 退潮湿润浅沙带
-        rgb = d > 0.978 ? PAL.sandWet : PAL.sandMid
+        // 干净退潮湿沙带
+        const wt = (d - 0.966) / 0.033
+        rgb = bayer < wt * 0.82 ? PAL.sandWet : PAL.sandMid
       } else {
-        // 6 阶澄澈海水：仅在窄色阶接缝处用轻量像素过渡，水面主体保持清透平滑
-        const shoalShift = (nMacro - 0.5) * 0.036 + Math.sin(angle * 4 - 0.6) * 0.015
+        // 6 阶澄澈海洋 + 水下沙洲微透 + 经典 Bayer 有序像素抖动
+        const shoalShift = (nMacro - 0.5) * 0.042 + Math.sin(angle * 4 - 0.6) * 0.018
         const sd = d + shoalShift
-        if (sd < 1.015) rgb = PAL.seaRim
-        else if (sd < 1.058) {
-          const t = (sd - 1.015) / 0.043
-          rgb = t > 0.72 && bayer < (t - 0.72) / 0.28 ? PAL.seaShoal : PAL.seaShallow
-        } else if (sd < 1.130) {
-          const t = (sd - 1.058) / 0.072
-          rgb = t > 0.76 && bayer < (t - 0.76) / 0.24 ? PAL.seaMid : PAL.seaShoal
-        } else if (sd < 1.240) {
-          const t = (sd - 1.130) / 0.110
-          rgb = t > 0.78 && bayer < (t - 0.78) / 0.22 ? PAL.seaDeep : PAL.seaMid
+        if (sd < 1.015) rgb = bayer < 0.72 ? PAL.seaRim : PAL.seaShallow
+        else if (sd < 1.062) {
+          const t = (sd - 1.015) / 0.047
+          rgb = bayer < t ? PAL.seaShoal : PAL.seaShallow
+        } else if (sd < 1.135) {
+          const t = (sd - 1.062) / 0.073
+          rgb = bayer < t ? PAL.seaMid : PAL.seaShoal
+        } else if (sd < 1.245) {
+          const t = (sd - 1.135) / 0.11
+          rgb = bayer < t ? PAL.seaDeep : PAL.seaMid
         } else {
-          const t = Math.min(1, (sd - 1.240) / 0.140)
-          rgb = t > 0.75 && bayer < (t - 0.75) / 0.25 ? PAL.seaAbyss : PAL.seaDeep
+          const t = Math.min(1, (sd - 1.245) / 0.18)
+          rgb = bayer < t * 0.72 ? PAL.seaAbyss : PAL.seaDeep
         }
       }
 
-      // 干净柔和的奶油砂石小径（流畅曲线、无脏污锯齿毛边）
+      // 温馨磨旧乡间土路：中心日久踩磨泛浅，两侧温润夯实，边缘柔和嵌草（无发黑破败感）
       if (d < 0.955) {
-        const wobble = Math.sin(x * 0.09 + y * 0.07) * 0.7 + (nMid - 0.5) * 1.1
-        const pd = islandPathDistance(x, y) + wobble
-        if (pd < 8.4) {
-          if (pd < 4.5) rgb = PAL.pathCenter
-          else if (pd < 7.1) rgb = PAL.pathMid
-          else rgb = PAL.pathEdge
-        }
-      }
-
-      // 干净单阶赛璐璐像素树影与建筑接地影（拒绝模糊发黑混合）
-      if (d < grassEdge - 0.008) {
-        let inShadow = false
-        for (let ti = 0; ti < TREES.length; ti++) {
-          const dtx = (x - (TREES[ti][0] + 3)) / 18
-          const dty = (y - (TREES[ti][1] + 2)) / 8
-          if (dtx * dtx + dty * dty < 1) {
-            inShadow = true
-            break
+        const edgeWave = (nMid - 0.5) * 1.6 + (nFine - 0.5) * 0.9
+        const pd = islandPathDistance(x, y) + edgeWave
+        if (pd < 8.8) {
+          const wear = nMid * 0.6 + nFine * 0.4
+          if (pd < 3.6) {
+            // 路心最常走过的日晒磨浅浅痕
+            rgb = wear > 0.62 && bayer > 0.42 ? PAL.pathHi : PAL.pathWorn
+          } else if (pd < 6.4) {
+            // 路心到路肩的细腻磨旧过渡
+            const t = (pd - 3.6) / 2.8
+            rgb = bayer > t + (wear - 0.5) * 0.25 ? PAL.pathWorn : PAL.pathMid
+          } else if (pd < 7.9) {
+            const t = (pd - 6.4) / 1.5
+            rgb = bayer < t * 0.75 ? PAL.pathEdge : PAL.pathMid
+          } else if (bayer > (pd - 7.9) / 0.95) {
+            rgb = PAL.pathEdge
           }
         }
-        if (!inShadow) {
-          const chx = (x - (HOME.x + 2)) / 54
-          const chy = (y - (HOME.y + 1)) / 13
-          const tlx = (x - (TOWER.x + 2)) / 22
-          const tly = (y - (TOWER.y + 2)) / 8
-          if (chx * chx + chy * chy < 1 || tlx * tlx + tly * tly < 1) inShadow = true
-        }
-        if (inShadow && islandPathDistance(x, y) > 7.5) {
-          rgb = PAL.grassShadow
+      }
+
+      // 克制的真实物体遮挡投影（树木、小屋、灯塔、邮筒、路灯、长椅）
+      if (d < grassEdge + 0.004) {
+        const shade = objectShadowAt(x, y)
+        if (shade > 0) {
+          // 保持清澈翠绿阴影色相，绝不发黑发脏
+          rgb = mixRgb(rgb, [56, 108, 66], shade)
         }
       }
 
@@ -270,51 +324,74 @@ export function paintIslandTerrain(ctx: CanvasRenderingContext2D): void {
   }
   ctx.putImageData(img, 0, 0)
 
-  // 手工精选的温暖踏脚步石（沿主路径疏落有致，不乱撒碎块）
+  // 路面上克制的磨旧细砂高光点（呈现被阳光晒暖的细微颗粒感，不发暗）
+  for (let i = 0; i < 240; i++) {
+    const x = Math.floor(hash2(i, 41) * width)
+    const y = Math.floor(hash2(i, 47) * height)
+    if (insideGardenRect(x, y) || insideCourtyard(x, y) || insidePicnic(x, y)) continue
+    const d = landDistance(x, y)
+    const pd = islandPathDistance(x, y)
+    if (d < 0.91 && pd < 4.8 && i % 3 === 0) {
+      px(ctx, x, y, 2 + (i % 2), 1, i % 2 === 0 ? '#f6ebd0' : '#d8bf90')
+    } else if (d < 0.82 && pd >= 7.8 && pd < 9.6 && i % 7 === 0) {
+      // 极克制的路边探头小嫩草（点到为止，不显杂草丛生）
+      px(ctx, x, y, 2, 1, '#7ab85e')
+      px(ctx, x + 1, y - 1, 1, 1, '#a9d778')
+    }
+  }
+
+  // 路口、家门、花圃与码头沿线嵌入土路的磨旧平步石
   for (const [sx, sy, sw, sh] of [
-    [318, 344, 6, 3], [316, 326, 7, 3], [317, 308, 6, 3],
-    [301, 290, 7, 3], [286, 273, 7, 4], [274, 258, 6, 3],
+    [317, 344, 6, 3], [316, 326, 7, 3], [317, 308, 6, 3],
+    [301, 290, 7, 3], [285, 272, 7, 4], [273, 257, 6, 3],
     [258, 272, 6, 3], [238, 275, 7, 3],
     [314, 270, 7, 3], [344, 270, 7, 3], [374, 271, 6, 3],
     [404, 276, 7, 3], [435, 277, 6, 3], [462, 269, 6, 3],
     [382, 294, 6, 3], [404, 326, 6, 3],
   ] as const) {
-    drawPathStone(ctx, sx, sy, sw, sh)
+    drawWornRoadStone(ctx, sx, sy, sw, sh)
   }
 
-  // 舒朗克制的柔嫩草簇（保留留白呼吸感，干净不凌乱）
-  for (let i = 0; i < 160; i++) {
+  // 细腻且克制的生态草丛、野花、北林蘑菇、沙滩贝壳与海面微光
+  for (let i = 0; i < 620; i++) {
     const x = Math.floor(hash2(i, 4) * width)
     const y = Math.floor(hash2(i, 8) * height)
     if (insideGardenRect(x, y) || insideCourtyard(x, y) || insidePicnic(x, y)) continue
-    if (x > HOME.x - 56 && x < HOME.x + 58 && y > HOME.y - 44 && y < HOME.y + 12) continue
-    if (x > TOWER.x - 24 && x < TOWER.x + 24 && y > TOWER.y - 24 && y < TOWER.y + 12) continue
+    if (x > HOME.x - 54 && x < HOME.x + 56 && y > HOME.y - 42 && y < HOME.y + 8) continue
+    if (x > TOWER.x - 22 && x < TOWER.x + 22 && y > TOWER.y - 22 && y < TOWER.y + 10) continue
+
     const d = landDistance(x, y)
     const pd = islandPathDistance(x, y)
-    if (d < 0.79 && pd > 14 && i % 3 === 0) {
-      drawGrassTuft(ctx, x, y, y > 208)
-    } else if (d > 1.09 && i % 4 === 0) {
-      // 清爽柔和的海面远波反光
-      px(ctx, x, y, 6 + (i % 6), 1, d < 1.18 ? '#a4d4e6' : '#74aac9')
-    }
-  }
 
-  // 成簇手工点缀的阳光野花与北林红白小蘑菇（自然聚落，拒绝盐粒散点）
-  for (const [fx, fy, petal, core] of [
-    [224, 174, '#fff8e6', '#ffd87a'], [232, 179, '#f6b8be', '#fff4cc'],
-    [354, 198, '#fff8e6', '#ffd87a'], [363, 203, '#b9dcfa', '#fff5d1'],
-    [418, 224, '#ffe399', '#e59a55'], [426, 229, '#fff8e6', '#ffd87a'],
-    [164, 212, '#f6b8be', '#fff4cc'], [173, 216, '#fff8e6', '#ffd87a'],
-    [340, 326, '#fff8e6', '#ffd87a'], [348, 332, '#ffe399', '#e59a55'],
-    [452, 306, '#b9dcfa', '#fff5d1'], [460, 311, '#fff8e6', '#ffd87a'],
-    [206, 324, '#ffe399', '#e59a55'], [215, 329, '#f6b8be', '#fff4cc'],
-  ] as const) {
-    drawWildflower(ctx, fx, fy, petal, core)
-  }
-  for (const [mx, my] of [[194, 168], [344, 152], [430, 176]] as const) {
-    px(ctx, mx, my + 1, 2, 2, '#f6ebd4')
-    px(ctx, mx - 1, my - 1, 4, 2, '#dc6d64')
-    px(ctx, mx, my - 1, 1, 1, '#fff8ea')
+    if (d < 0.80 && pd > 12) {
+      if (i % 6 === 0) {
+        drawGrassTuft(ctx, x, y, y > 210)
+      } else if (i % 23 === 0) {
+        const palettes = [
+          ['#fff8e6', '#ffd87a'],
+          ['#f5b6bc', '#fff4cc'],
+          ['#b9dcfa', '#fff5d1'],
+          ['#ffe399', '#e59a55'],
+        ] as const
+        const [petal, core] = palettes[i % palettes.length]
+        drawWildflower(ctx, x, y, petal, core)
+      } else if (i % 53 === 0 && y < 192) {
+        px(ctx, x, y + 1, 2, 2, '#f5ebd4')
+        px(ctx, x - 1, y - 1, 4, 2, '#da6b62')
+        px(ctx, x, y - 1, 1, 1, '#fff7e6')
+      } else if (i % 21 === 0) {
+        // 轻盈柔亮的嫩草三叶小点（不发暗）
+        px(ctx, x, y, 2, 1, '#7ab85e')
+        px(ctx, x + 2, y + 1, 2, 1, '#a9d778')
+      }
+    } else if (d > 0.88 && d < 0.96 && i % 7 === 0) {
+      // 细腻沙滩小贝砂高光
+      px(ctx, x, y, 2, 1, '#dcc292')
+      px(ctx, x + 1, y + 1, 1, 1, '#fcf2d8')
+    } else if (d > 1.07 && i % 6 === 0) {
+      px(ctx, x, y, 5 + (i % 7), 1, d < 1.16 ? '#9dd0e2' : '#6fa6c6')
+      if (i % 12 === 0) px(ctx, x + 2, y + 2, 3, 1, '#5d90b4')
+    }
   }
 
   // 手工摆放的海岸礁石群（避开码头与主航道）
@@ -328,7 +405,7 @@ export function paintIslandTerrain(ctx: CanvasRenderingContext2D): void {
     drawCoastalRock(ctx, rx, ry, big)
   }
 
-  // 海边贝壳、海星与漂流木小景
+  // 海边贝壳、海星与漂流木故事小景
   for (const [bx, by, kind] of [
     [248, 372, 0], [416, 365, 0], [452, 342, 1], [206, 345, 0],
     [275, 375, 1], [174, 336, 2], [446, 362, 2], [389, 379, 0],

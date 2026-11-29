@@ -14,8 +14,8 @@ function drawMicroBlossom(ctx: CanvasRenderingContext2D, x: number, y: number, c
 
 function drawHorizontalFence(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, step = 12): void {
   const span = count * step
-  // 栅栏落影
-  px(ctx, x + 1, y + 11, span + 2, 2, 'rgba(42, 72, 42, 0.34)')
+  // 栅栏克制落影
+  px(ctx, x + 1, y + 11, span + 2, 2, 'rgba(46, 82, 46, 0.22)')
   // 双层横木档
   px(ctx, x, y + 3, span, 3, '#7a4b2b')
   px(ctx, x, y + 3, span, 1, '#d8aa72')
@@ -31,7 +31,7 @@ function drawHorizontalFence(ctx: CanvasRenderingContext2D, x: number, y: number
 }
 
 function drawVerticalFence(ctx: CanvasRenderingContext2D, x: number, y0: number, y1: number): void {
-  px(ctx, x + 3, y0 + 2, 2, y1 - y0, 'rgba(42, 72, 42, 0.30)')
+  px(ctx, x + 3, y0 + 2, 2, y1 - y0, 'rgba(46, 82, 46, 0.20)')
   px(ctx, x, y0, 3, y1 - y0, '#5a351d')
   px(ctx, x + 1, y0, 1, y1 - y0, '#c89660')
   for (let py = y0; py <= y1; py += 11) {
@@ -52,18 +52,20 @@ function paintGardenZone(ctx: CanvasRenderingContext2D): void {
   // 花圃清新草坪基座 + 明亮干净的奶油园艺碎石庭院
   px(ctx, 128, 245, 76, 65, '#68a354')
   px(ctx, 131, 248, 70, 59, '#7cb85e')
-  // 中心暖奶油砂石庭院底色
-  px(ctx, 134, 253, 66, 51, '#d8cfb0')
-  px(ctx, 135, 254, 64, 49, '#e7dfc2')
+  // 中心暖奶油细砂石庭院（带细微质感颗粒，温润不发脏）
+  px(ctx, 134, 253, 66, 51, '#d4cba9')
+  px(ctx, 135, 254, 64, 49, '#e3dbb9')
   // 四角草皮软化收边
   for (const [cx, cy] of [[134, 253], [196, 253], [134, 300], [196, 300]] as const) {
     px(ctx, cx, cy, 4, 4, '#7cb85e')
   }
   for (const [mx, my] of [
-    [142, 256], [176, 256], [142, 299], [182, 299],
+    [139, 256], [158, 255], [178, 256], [192, 260],
+    [140, 277], [159, 276], [179, 277], [193, 278],
+    [142, 299], [164, 300], [186, 299],
   ] as const) {
-    px(ctx, mx, my, 3, 1, '#f2ebd2')
-    px(ctx, mx + 8, my + 1, 2, 1, '#cfc5a4')
+    px(ctx, mx, my, 3, 1, '#f2ead0')
+    px(ctx, mx + 5, my + 1, 2, 1, '#ccc2a0')
   }
 
   // 入口石板步径（向东连接主岛夯土路，并穿过两排木花床中间）
@@ -92,7 +94,7 @@ function paintGardenZone(ctx: CanvasRenderingContext2D): void {
   for (const [bx, by] of ISLAND_GARDEN_PLOTS) {
     const x = bx - 9
     const y = by - 7
-    px(ctx, x + 1, y + 14, 17, 2, 'rgba(54, 48, 36, 0.36)')
+    px(ctx, x + 1, y + 14, 17, 2, 'rgba(72, 62, 44, 0.24)')
     px(ctx, x, y, 18, 14, '#472716')
     px(ctx, x + 1, y + 1, 16, 12, '#9a633a')
     px(ctx, x + 1, y + 1, 16, 2, '#d49d62')
@@ -169,8 +171,8 @@ function paintCottageCourtyard(ctx: CanvasRenderingContext2D): void {
 
 /** 3. 东侧海风双人野餐角（流苏格纹布 + 藤编篮 + 热茶点心 + 小雏菊）。 */
 function paintPicnicCorner(ctx: CanvasRenderingContext2D): void {
-  // 草地压影
-  px(ctx, 355, 298, 48, 30, 'rgba(46, 78, 44, 0.34)')
+  // 草地克制压影
+  px(ctx, 355, 298, 48, 30, 'rgba(46, 82, 46, 0.20)')
   // 白色流苏穗边
   for (let fx = 353; fx <= 398; fx += 3) {
     px(ctx, fx, 294, 1, 2, '#f5ebd6')
