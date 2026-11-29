@@ -18,7 +18,7 @@ export const SEASIDE_RETURN = { x: 360, y: 338 }
 export const GARDEN_ENTRY = { x: 196, y: 280 }
 export const GARDEN_RETURN = { x: 214, y: 280 }
 export const GARDEN_ARCH = { x: 168, y: 251 }
-export const ISLAND_GROUND_KEY = 'island-ground-v4'
+export const ISLAND_GROUND_KEY = 'island-ground-v5'
 export const ISLAND_GARDEN_PLOTS: ReadonlyArray<readonly [number, number]> = [
   [148, 265], [168, 265], [188, 265],
   [148, 289], [168, 289], [188, 289],

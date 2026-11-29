@@ -1,6 +1,7 @@
 import type Phaser from 'phaser'
 import { hash2 } from '../art'
 import { DOCK, HOME, ISLAND_GARDEN_PLOTS, PixelArt, TOWER } from './island'
+import { drawCompanionPebble, drawMossWisp, drawOrganicStone } from './stonework'
 
 function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string): void {
   ctx.fillStyle = color
@@ -42,12 +43,6 @@ function drawVerticalFence(ctx: CanvasRenderingContext2D, x: number, y0: number,
   }
 }
 
-function drawSteppingStone(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  px(ctx, x, y + 1, w, h, '#87806c')
-  px(ctx, x, y, w - 1, h - 1, '#cbc3a8')
-  px(ctx, x + 1, y, Math.max(1, w - 3), 1, '#ebe4cc')
-}
-
 /** 1. 西侧精致海风花圃（与进园后的《海风花圃》100% 风格与布局呼应）。 */
 function paintGardenZone(ctx: CanvasRenderingContext2D): void {
   // 花圃清新草坪基座 + 明亮干净的奶油园艺碎石庭院
@@ -69,13 +64,19 @@ function paintGardenZone(ctx: CanvasRenderingContext2D): void {
     px(ctx, mx + 5, my + 1, 2, 1, '#ccc2a0')
   }
 
-  // 入口石板步径（向东连接主岛夯土路，并穿过两排木花床中间）
-  for (const [sx, sy, sw, sh] of [
-    [203, 277, 8, 5], [213, 278, 7, 4], [195, 276, 7, 5],
-    [183, 276, 8, 4], [165, 276, 9, 4], [146, 276, 9, 4],
+  // 入口手工自然步石径（向东连接主岛土路，并穿过两排木花床中间，与园内步石同源）
+  for (const [sx, sy, shape, pal, flip, surface] of [
+    [216, 280, 7, 1, false, 'dirt'],
+    [206, 279, 6, 0, true, 'dirt'],
+    [197, 278, 8, 2, false, 'gravel'],
+    [186, 277, 7, 1, false, 'gravel'],
+    [168, 278, 6, 0, true, 'gravel'],
+    [149, 277, 7, 2, false, 'gravel'],
   ] as const) {
-    drawSteppingStone(ctx, sx, sy, sw, sh)
+    drawOrganicStone(ctx, sx, sy, shape, pal, sx + sy, surface, flip)
   }
+  drawCompanionPebble(ctx, 202, 283, false, 1, 'dirt')
+  drawMossWisp(ctx, 198, 271, false)
 
   // 四周雕花橡木栅栏：北/西/南围合，东侧留拱口衔接主径
   drawHorizontalFence(ctx, 129, 240, 6, 12)
@@ -158,27 +159,33 @@ function paintGardenZone(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-/** 2. 小屋前天然拼花石板庭院 + 两侧矮花境 + 门前草席垫。 */
+/** 2. 小屋前手工拼石暖阳庭院 + 两侧矮花境 + 门前草席垫。 */
 function paintCottageCourtyard(ctx: CanvasRenderingContext2D): void {
-  // 庭院底层软泥缝隙
-  px(ctx, 217, 229, 98, 29, '#8b8570')
-  const tones = ['#cec7ad', '#dfd8be', '#bfb89e', '#d6cfb5'] as const
+  // 温润暖沙石灰缝基底（柔化四角收边，替代生硬灰矩形块）
+  px(ctx, 219, 229, 94, 28, '#c5ba9b')
+  px(ctx, 217, 231, 98, 23, '#c5ba9b')
+  px(ctx, 223, 256, 86, 2, '#b6aa8b')
+  const courtyardShapes = [9, 6, 7, 9, 6] as const
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 8; col++) {
       const stagger = (row % 2) * 5
-      const sx = 218 + col * 12 + stagger
-      const sy = 230 + row * 7
-      if (sx + 10 > 315) continue
-      // 避让最外四角让庭院轮廓略带圆润有机感
+      const sx = 223 + col * 12 + stagger
+      const sy = 232 + row * 7
+      if (sx + 5 > 314) continue
+      // 柔和圆润四角轮廓
       if (row === 3 && (col === 0 || col === 7)) continue
-      const w = 10 + ((row + col) % 2)
-      const h = 5
-      const tone = tones[(row * 3 + col) % tones.length]
-      px(ctx, sx, sy + 1, w, h, '#7f7865')
-      px(ctx, sx, sy, w - 1, h - 1, tone)
-      px(ctx, sx + 1, sy, w - 3, 1, '#f0e9d2')
-      if ((row + col) % 4 === 0) px(ctx, sx + w - 2, sy + h - 1, 2, 1, '#6aa152')
+      if (row === 0 && col === 7) continue
+      const shape = courtyardShapes[(row * 3 + col) % courtyardShapes.length]
+      const pal = (row * 2 + col) % 3
+      const flip = ((row + col) & 1) === 1
+      drawOrganicStone(ctx, sx, sy, shape, pal, row * 29 + col * 11 + 3, 'terrace', flip)
     }
+  }
+  // 庭院边缝轻盈小苔草点缀，自然融入四周草坪
+  for (const [mx, my, bloom] of [
+    [219, 251, false], [242, 256, true], [291, 256, false], [310, 250, true], [218, 235, false],
+  ] as const) {
+    drawMossWisp(ctx, mx, my, bloom)
   }
   // 小屋入口编织小门垫（对齐 HOME.x = 266, y = 232）
   px(ctx, HOME.x - 12, HOME.y + 2, 24, 7, '#6b4226')
@@ -252,13 +259,10 @@ function paintPicnicCorner(ctx: CanvasRenderingContext2D): void {
 function paintDockAndHeadland(ctx: CanvasRenderingContext2D): void {
   // 码头入水投影与水下阴影
   px(ctx, DOCK.left + 4, DOCK.top + 5, 37, DOCK.bottom - DOCK.top + 2, 'rgba(34, 66, 94, 0.42)')
-  // 岸边木枕过渡石板
-  for (const [sx, sy, sw, sh] of [
-    [DOCK.left + 3, DOCK.top - 6, 12, 5],
-    [DOCK.left + 19, DOCK.top - 5, 13, 5],
-  ] as const) {
-    drawSteppingStone(ctx, sx, sy, sw, sh)
-  }
+  // 岸边木枕过渡天然石板
+  drawOrganicStone(ctx, DOCK.left + 10, DOCK.top - 4, 9, 0, 71, 'sand', false)
+  drawOrganicStone(ctx, DOCK.left + 25, DOCK.top - 3, 6, 1, 79, 'sand', true)
+  drawCompanionPebble(ctx, DOCK.left + 16, DOCK.top - 7, false, 2, 'sand')
   // 逐块纹理木板（深浅交替、木纹、防滑缝隙与铁钉）
   const plankColors = ['#bc9362', '#c59c6a', '#b38959', '#c19766'] as const
   for (let y = DOCK.top, idx = 0; y < DOCK.bottom; y += 5, idx++) {
@@ -282,26 +286,22 @@ function paintDockAndHeadland(ctx: CanvasRenderingContext2D): void {
       px(ctx, x, y + 6, 5, 1, '#bda06e')
     }
   }
-  // 灯塔南坡小鹅卵石过渡，让灯塔底座与路径更融合
-  for (const [sx, sy, sw, sh] of [
-    [TOWER.x - 6, TOWER.y + 8, 9, 4],
-    [TOWER.x + 5, TOWER.y + 11, 7, 4],
-    [TOWER.x - 10, TOWER.y + 15, 8, 4],
-  ] as const) {
-    drawSteppingStone(ctx, sx, sy, sw, sh)
-  }
+  // 灯塔南坡天然鹅卵步石过渡，让灯塔底座与路径更融合
+  drawOrganicStone(ctx, TOWER.x - 2, TOWER.y + 10, 6, 0, 83, 'dirt', false)
+  drawOrganicStone(ctx, TOWER.x + 8, TOWER.y + 13, 8, 2, 89, 'grass', true)
+  drawOrganicStone(ctx, TOWER.x - 6, TOWER.y + 17, 7, 1, 97, 'dirt', true)
+  drawCompanionPebble(ctx, TOWER.x + 3, TOWER.y + 17, false, 0, 'dirt')
+  drawMossWisp(ctx, TOWER.x - 11, TOWER.y + 14, false)
   // 东侧观海长椅下的暖石垫脚与背后的野花点缀（长椅位于 398, 241）
-  for (const [sx, sy, sw, sh] of [
-    [382, 242, 11, 4], [396, 243, 12, 4], [410, 242, 9, 4],
-  ] as const) {
-    drawSteppingStone(ctx, sx, sy, sw, sh)
-  }
+  drawOrganicStone(ctx, 387, 244, 6, 1, 101, 'grass', false)
+  drawOrganicStone(ctx, 400, 245, 9, 0, 107, 'grass', true)
+  drawOrganicStone(ctx, 412, 244, 7, 2, 113, 'grass', false)
   drawMicroBlossom(ctx, 376, 237, '#fff6dc')
   drawMicroBlossom(ctx, 417, 232, '#f29cb0')
 
-  // 中西南草坪自然留白区的疏密平衡：一组柔和花甸小景与鹅卵石
-  drawSteppingStone(ctx, 258, 318, 6, 3)
-  drawSteppingStone(ctx, 266, 322, 5, 3)
+  // 中西南草坪自然留白区的疏密平衡：一组柔和花甸小景与圆润鹅卵石
+  drawOrganicStone(ctx, 261, 319, 8, 2, 121, 'grass', false)
+  drawCompanionPebble(ctx, 266, 322, true, 1, 'grass')
   for (const [fx, fy, col] of [
     [252, 314, '#fff6dc'], [257, 325, '#ffe18c'], [274, 316, '#f4b0bd'],
     [282, 336, '#b7dcfa'], [246, 334, '#fff6dc'],

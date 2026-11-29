@@ -1,5 +1,6 @@
 import { hash2 } from '../art'
 import { coastRadius, DOCK, HOME, LAMPS, landDistance, MAIL, TOWER, TREES, WORLD } from './island'
+import { drawCompanionPebble, drawMossWisp, drawOrganicStone } from './stonework'
 
 export const ISLAND_PATHS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[320, 384], [320, 303], [285, 272], [266, 245], [266, 226]],
@@ -133,13 +134,6 @@ function drawGrassTuft(ctx: CanvasRenderingContext2D, x: number, y: number, sunn
   px(ctx, x, y, 1, 1, mid)
   px(ctx, x + 2, y - 1, 1, 2, hi)
   px(ctx, x + 4, y, 1, 1, mid)
-}
-
-/** 柔和磨旧的扁平踏脚石（嵌在土路里、无脏黑硬框）。 */
-function drawWornRoadStone(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  px(ctx, x, y + 1, w, h, '#cab388')
-  px(ctx, x, y, w - 1, h - 1, '#e6dcc0')
-  px(ctx, x + 1, y, Math.max(1, w - 3), 1, '#f7f1de')
 }
 
 function drawCoastalRock(ctx: CanvasRenderingContext2D, x: number, y: number, big: boolean): void {
@@ -340,16 +334,33 @@ export function paintIslandTerrain(ctx: CanvasRenderingContext2D): void {
     }
   }
 
-  // 路口、家门、花圃与码头沿线嵌入土路的磨旧平步石
-  for (const [sx, sy, sw, sh] of [
-    [317, 344, 6, 3], [316, 326, 7, 3], [317, 308, 6, 3],
-    [301, 290, 7, 3], [285, 272, 7, 4], [273, 257, 6, 3],
-    [258, 272, 6, 3], [238, 275, 7, 3],
-    [314, 270, 7, 3], [344, 270, 7, 3], [374, 271, 6, 3],
-    [404, 276, 7, 3], [435, 277, 6, 3], [462, 269, 6, 3],
-    [382, 294, 6, 3], [404, 326, 6, 3],
-  ] as const) {
-    drawWornRoadStone(ctx, sx, sy, sw, sh)
+  // 路口、家门、花圃与码头沿线嵌入土路的天然错落步石（与《海风花圃》完全同源材质）
+  const roadStones: readonly (readonly [number, number, number, number, boolean, (readonly [number, number, boolean])?])[] = [
+    [321, 345, 7, 1, false, [-6, 1, false]],
+    [318, 326, 6, 0, true],
+    [322, 307, 8, 2, false, [-6, -1, false]],
+    [303, 290, 7, 1, true],
+    [285, 272, 9, 0, false, [7, 2, true]],
+    [272, 258, 8, 2, false],
+    [259, 272, 7, 1, true],
+    [237, 276, 6, 0, false, [6, -2, false]],
+    [314, 270, 6, 2, true],
+    [344, 271, 7, 0, false, [-6, 1, false]],
+    [374, 271, 9, 1, true],
+    [404, 276, 7, 2, false],
+    [435, 277, 6, 0, true, [-6, 1, false]],
+    [462, 269, 8, 1, false],
+    [382, 294, 7, 0, true],
+    [405, 326, 8, 2, false, [-6, -1, false]],
+  ]
+  for (let i = 0; i < roadStones.length; i++) {
+    const [sx, sy, shape, pal, flip, peb] = roadStones[i]
+    drawOrganicStone(ctx, sx, sy, shape, pal, i * 19 + 5, 'dirt', flip)
+    if (peb) drawCompanionPebble(ctx, sx + peb[0], sy + peb[1], peb[2], pal + 1, 'dirt')
+  }
+  // 关键岔路口路缘零星小苔草点缀
+  for (const [mx, my, bloom] of [[277, 277, false], [326, 333, true], [381, 265, false], [229, 281, false]] as const) {
+    drawMossWisp(ctx, mx, my, bloom)
   }
 
   // 细腻且克制的生态草丛、野花、北林蘑菇、沙滩贝壳与海面微光
