@@ -1,6 +1,7 @@
 @import './tokens.css';
 @import './pixel-ui.css';
 @import './seaside.css';
+@import './grove.css';
 
 /* I-land · 16-bit Stardew carved oak & aged parchment global skin */
 * { box-sizing: border-box; }

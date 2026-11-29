@@ -710,6 +710,14 @@ export class IslandScene extends Phaser.Scene {
     }
     if (!this.nearbyTree) return
     const seat = this.treesCtrl.shadeSeatFor(this.nearbyTree)
+    if (this.nearbyTree.kind === 'ancient') {
+      eventBus.emit('TRAVEL_REQUEST', {
+        from: 'island',
+        to: 'grove',
+        returnPoint: this.walkable(seat.x, seat.y) ? { x: seat.x, y: seat.y } : { x: 382, y: 204 },
+      })
+      return
+    }
     if (!this.walkable(seat.x, seat.y)) return
     this.tapTarget = null
     this.pendingTreeShake = null

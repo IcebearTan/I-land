@@ -14,7 +14,7 @@ export const DEFAULT_AUDIO: AudioSettings = {
 
 export interface AudioMix { dayMusic: number; nightMusic: number; birds: number; crickets: number; waves: number; fireplace: number }
 export interface AudioContextInfo {
-  scene: 'login' | 'island' | 'seaside' | 'interior' | 'study' | 'garden'
+  scene: 'login' | 'island' | 'seaside' | 'interior' | 'study' | 'garden' | 'grove'
   shore?: number
   grove?: number
   phase?: 'dawn' | 'day' | 'dusk' | 'night'
@@ -61,13 +61,16 @@ export function audioMix(settings: AudioSettings, context: AudioContextInfo): Au
       fireplace: ambience * .28,
     }
   }
-  const musicGain = context.scene === 'login' ? .48 : context.scene === 'interior' ? .65 : context.scene === 'seaside' ? .48 : context.scene === 'garden' ? .76 : 1 - .4 * unit(context.shore ?? 0)
+  const musicGain = context.scene === 'login' ? .48 : context.scene === 'interior' ? .65 : context.scene === 'seaside' ? .48 : context.scene === 'grove' ? .58 : context.scene === 'garden' ? .76 : 1 - .4 * unit(context.shore ?? 0)
   // 两种编配同调同节拍，等功率交接，避免到整点时硬切曲目。
   const melody = { dayMusic: music * musicGain * Math.cos(night * Math.PI / 2), nightMusic: music * musicGain * Math.sin(night * Math.PI / 2) }
   if (context.scene === 'login') return { ...melody, birds: 0, crickets: 0, waves: 0, fireplace: 0 }
   // 炉火与个人环境音偏好共用一路；进屋不保留户外声，也不改变静音或播放权限。
   if (context.scene === 'interior') return { ...melody, birds: 0, crickets: 0, waves: 0, fireplace: ambience * .42 }
   if (context.scene === 'seaside') return { ...melody, birds: 0, crickets: ambience * night * .2, waves: ambience, fireplace: 0 }
+  if (context.scene === 'grove') {
+    return { ...melody, birds: ambience * .72 * (1 - night), crickets: ambience * .62 * night, waves: ambience * .12, fireplace: 0 }
+  }
   if (context.scene === 'garden') {
     return { ...melody, birds: ambience * .62 * (1 - night), crickets: ambience * .52 * night, waves: ambience * .22, fireplace: 0 }
   }

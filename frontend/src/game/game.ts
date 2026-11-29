@@ -8,6 +8,7 @@ import { SeasideScene } from './scenes/SeasideScene'
 import { InteriorScene } from './scenes/InteriorScene'
 import { StudyScene } from './scenes/StudyScene'
 import { GardenScene } from './scenes/GardenScene'
+import { GroveScene } from './scenes/GroveScene'
 
 export function createGame(parent: HTMLElement, forceCanvas = false): Phaser.Game {
   return new Phaser.Game({
@@ -24,6 +25,6 @@ export function createGame(parent: HTMLElement, forceCanvas = false): Phaser.Gam
       default: 'arcade',
       arcade: { debug: false },
     },
-    scene: [BootScene, NavigationScene, AudioScene, LoginScene, IslandScene, SeasideScene, InteriorScene, StudyScene, GardenScene],
+    scene: [BootScene, NavigationScene, AudioScene, LoginScene, IslandScene, SeasideScene, InteriorScene, StudyScene, GardenScene, GroveScene],
   })
 }

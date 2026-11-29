@@ -7,9 +7,10 @@ import type { HomeMember, HomeView } from '../interior/room'
 import type { StudyAudioMode, StudySceneState, StudySnapshot } from '../study/types'
 import type { FlowerId, GardenState } from '../garden/types'
 import type { CapsuleFieldTrace } from '../capsules/types'
+import type { GroveState } from '../grove/types'
 
 export interface IslandIdentity { character: CharacterId; display: string; account?: 'bear' | 'her' }
-export type SceneId = 'login' | 'island' | 'seaside' | 'interior' | 'study' | 'garden'
+export type SceneId = 'login' | 'island' | 'seaside' | 'interior' | 'study' | 'garden' | 'grove'
 export interface IslandEntry extends IslandIdentity { returnPoint?: { x: number; y: number } }
 export interface SceneState { scene: SceneId; transitioning: boolean }
 export interface SeasideState {
@@ -83,6 +84,10 @@ export type GameEvents = {
   SEASIDE_ACTION: { action: 'sit' | 'stand' | 'lean' | 'unlean' }
   SEASIDE_RECONNECT: Record<string, never>
   SEASIDE_TOGGLE_CLOCK: Record<string, never>
+  GROVE_STATE: GroveState
+  GROVE_REQUEST_STATE: Record<string, never>
+  GROVE_ACTION: { action: 'sit' | 'stand' | 'lean' | 'unlean' }
+  GROVE_RECONNECT: Record<string, never>
   STUDY_STATE: StudySceneState
   STUDY_REQUEST_STATE: Record<string, never>
   STUDY_RECONNECT: Record<string, never>

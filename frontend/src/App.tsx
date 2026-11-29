@@ -20,6 +20,9 @@ const IslandControls = lazy(() =>
 const SeasideControls = lazy(() =>
   import('./components/SeasideControls').then((m) => ({ default: m.SeasideControls })),
 )
+const GroveControls = lazy(() =>
+  import('./components/GroveControls').then((m) => ({ default: m.GroveControls })),
+)
 const InteriorControls = lazy(() =>
   import('./components/InteriorControls').then((m) => ({ default: m.InteriorControls })),
 )
@@ -375,7 +378,7 @@ export default function App() {
           {showIslandUi && scene.scene !== 'study' && (
             <Hud
               user={user}
-              quiet={scene.scene === 'seaside' || scene.scene === 'interior' || scene.scene === 'garden'}
+              quiet={scene.scene === 'seaside' || scene.scene === 'interior' || scene.scene === 'garden' || scene.scene === 'grove'}
               studyLit={studyLit}
               audio={audio}
               onDepart={handleDepart}
@@ -383,6 +386,7 @@ export default function App() {
           )}
           {scene.scene === 'island' && !scene.transitioning && <IslandControls />}
           {scene.scene === 'seaside' && <SeasideControls transitioning={scene.transitioning} />}
+          {scene.scene === 'grove' && <GroveControls transitioning={scene.transitioning} />}
           {scene.scene === 'interior' && <InteriorControls transitioning={scene.transitioning} />}
           {scene.scene === 'garden' && <GardenControls transitioning={scene.transitioning} />}
           {scene.scene === 'study' && (

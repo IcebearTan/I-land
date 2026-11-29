@@ -1,0 +1,186 @@
+/* 《古树荫下》像素 HUD：零圆角、纯 ArkPixel、手机端自动避让像素摇杆 */
+
+.grove-ui {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.grove-top-left {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  max-width: min(350px, calc(100% - 170px));
+}
+
+.grove-status-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: auto;
+}
+
+.grove-beacon {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 0;
+}
+
+.grove-beacon-warm {
+  background: #ffd98a;
+  box-shadow: 0 0 0 2px rgba(255, 217, 138, 0.28);
+  animation: grove-beacon-pulse 2.6s steps(4) infinite;
+}
+
+.grove-beacon-calm {
+  background: #9cd4a8;
+  box-shadow: 0 0 0 2px rgba(156, 212, 168, 0.24);
+}
+
+.grove-beacon-warn {
+  background: #f0a172;
+  box-shadow: 0 0 0 2px rgba(240, 161, 114, 0.28);
+}
+
+@keyframes grove-beacon-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.48;
+  }
+}
+
+.grove-avatars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.grove-status-text {
+  min-width: 0;
+}
+
+.grove-mini-retry {
+  min-height: 28px;
+  min-width: 48px;
+  border-width: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.grove-bottom {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 20px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.grove-moment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  font-family: var(--px-font);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ui-on-dark);
+  pointer-events: auto;
+}
+
+.grove-dot {
+  opacity: 0.65;
+}
+
+.grove-time-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.grove-controls {
+  width: 100%;
+  padding: 0;
+  pointer-events: auto;
+}
+
+.grove-main-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.grove-btn {
+  width: 100%;
+  padding: 0 4px;
+  font-size: 14px;
+  gap: 5px;
+}
+
+.grove-label-short {
+  display: none;
+}
+
+@media (max-width: 680px) {
+  .grove-top-left {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    max-width: calc(100% - 152px);
+  }
+  .grove-label-wide {
+    display: none;
+  }
+  .grove-label-short {
+    display: inline;
+  }
+  .grove-main-actions {
+    gap: 4px;
+  }
+  .grove-btn {
+    flex-direction: column;
+    gap: 2px;
+    min-height: 48px;
+    border-width: 8px;
+    font-size: 12px;
+  }
+  .grove-btn .px-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .grove-ui[data-grove-pose='standing'] .grove-bottom {
+    left: auto;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: none;
+    width: min(244px, calc(100% - 122px));
+    align-items: flex-end;
+  }
+  .grove-ui[data-grove-pose='standing'] .island-interact-stack {
+    bottom: max(112px, calc(env(safe-area-inset-bottom) + 102px));
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .grove-bottom {
+    bottom: 8px;
+    width: min(400px, calc(100% - 20px));
+  }
+  .grove-moment {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grove-beacon-warm {
+    animation: none;
+  }
+}

@@ -40,6 +40,14 @@ const studyNavUrl = moduleUrl(
 const { STUDY_LAYOUT } = await import(studyLayoutUrl)
 const studyNav = await import(studyNavUrl)
 
+const groveNavUrl = moduleUrl(
+  compile('../src/game/art/groveNavigation.ts').replace(
+    /from ['"]\.\.\/\.\.\/interior\/navigation['"]/,
+    `from '${navUrl}'`,
+  ),
+)
+const groveNav = await import(groveNavUrl)
+
 test('seaside geometry blocks deck interior while keeping standing point and beach paths routable on desktop & mobile', () => {
   for (const [w, h] of [[560, 370], [195, 422]]) {
     const geom = seasideNav.seasideGeometry(w, h)
@@ -120,4 +128,46 @@ test('study click hit-testing and nearby interactions cover all attic props and 
   assert.equal(studyNav.findNearbyStudyInteraction(studyNav.STUDY_BOOKSHELF_STAND, 'bear', false)?.kind, 'bookshelf')
   assert.equal(studyNav.findNearbyStudyInteraction(studyNav.STUDY_CLOCK_STAND, 'bear', false)?.kind, 'clock')
   assert.equal(studyNav.findNearbyStudyInteraction(studyNav.STUDY_STAIRS_STAND, 'bear', false)?.kind, 'stairs')
+})
+
+test('grove geometry blocks ancient oak trunk while keeping standing spot and exit routable on desktop & mobile', () => {
+  for (const [w, h] of [[560, 370], [195, 422]]) {
+    const geom = groveNav.groveGeometry(w, h)
+    const layout = groveNav.groveLayout(w, h)
+    const stand0 = groveNav.groveActorPosition(w, h, 0, 'standing')
+    const stand1 = groveNav.groveActorPosition(w, h, 1, 'standing')
+    assert.equal(homeWalkable(geom, stand0.x, stand0.y), true)
+    assert.equal(homeWalkable(geom, stand1.x, stand1.y), true)
+    assert.equal(homeWalkable(geom, layout.center, layout.rootY), false, 'ancient oak trunk must be blocked')
+
+    const exit = groveNav.groveExitAnchor(w, h)
+    assert.equal(homeWalkable(geom, exit.x, exit.y), true)
+    const route = homeRoute(geom, stand0, exit)
+    assert.ok(route && route.length > 0, `expected valid grove route to exit for ${w}x${h}`)
+  }
+})
+
+test('grove hit-testing and nearby interactions cover shade mat, trunk, stump tea, root lantern and exit', () => {
+  const w = 560, h = 370
+  const layout = groveNav.groveLayout(w, h)
+  const stand0 = groveNav.groveActorPosition(w, h, 0, 'standing')
+  assert.equal(groveNav.findNearbyGroveInteraction(w, h, stand0, 0)?.kind, 'seat')
+
+  const matHit = groveNav.hitGroveObject(w, h, { x: layout.center, y: layout.seatY }, stand0, 0, 'standing', false)
+  assert.equal(matHit?.kind, 'seat')
+  assert.equal(homeWalkable(groveNav.groveGeometry(w, h), matHit.point.x, matHit.point.y), true)
+
+  const trunkHit = groveNav.hitGroveObject(w, h, { x: layout.center, y: layout.rootY - 12 }, stand0, 0, 'standing', false)
+  assert.equal(trunkHit?.kind, 'trunk')
+
+  const teaHit = groveNav.hitGroveObject(w, h, { x: layout.stumpX, y: layout.stumpY - 4 }, stand0, 0, 'standing', false)
+  assert.equal(teaHit?.kind, 'tea')
+  assert.equal(homeWalkable(groveNav.groveGeometry(w, h), teaHit.point.x, teaHit.point.y), true)
+
+  const lanternHit = groveNav.hitGroveObject(w, h, { x: layout.lanternX, y: layout.lanternY - 4 }, stand0, 0, 'standing', false)
+  assert.equal(lanternHit?.kind, 'lantern')
+  assert.equal(homeWalkable(groveNav.groveGeometry(w, h), lanternHit.point.x, lanternHit.point.y), true)
+
+  const exit = groveNav.groveExitAnchor(w, h)
+  assert.equal(groveNav.findNearbyGroveInteraction(w, h, exit, 0)?.kind, 'exit')
 })
