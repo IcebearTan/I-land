@@ -1,34 +1,17 @@
 import type Phaser from 'phaser'
 import type { CharacterId } from '../../characters'
-import { colorAt, hash2, lerpRGB, type RGB } from '../art'
+import { hash2 } from '../art'
 import { makeTexture } from '../pixels'
 import { PixelArt } from './island'
+import { SeasideAmbience } from './seasideAmbience'
+import { paintSeasideCamp } from './seasideCamp'
+import { SeasideLighting } from './seasideLighting'
+import { celestialAt, mixHex, seaColorAt, seasideMoodAt, skyColorAt, toHex } from './seasidePalette'
 
 export const SEASIDE_MAX = 640
 const BACKDROP = 'seaside-panorama-v1'
 export type SeasideOccupant = { character: CharacterId; seat: 0 | 1; pose: 'arriving' | 'seated' | 'standing' | 'leaning' }
-type Mood = { sky: RGB; middle: RGB; horizon: RGB; sea: RGB; near: RGB; sand: RGB; shade: RGB; night: number; warmth: number }
-const rgb = (hex: string): RGB => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]
-const hex = (c: RGB) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
-const mix = (a: string, b: string, t: number) => hex(lerpRGB(rgb(a), rgb(b), Math.max(0, Math.min(1, t))))
-const mood = (sky: string, middle: string, horizon: string, sea: string, near: string, sand: string, shade: string, night: number, warmth: number): Mood =>
-  ({ sky: rgb(sky), middle: rgb(middle), horizon: rgb(horizon), sea: rgb(sea), near: rgb(near), sand: rgb(sand), shade: rgb(shade), night, warmth })
-const NIGHT = mood('#2b1b45', '#374566', '#777a9e', '#354869', '#587894', '#a49b9c', '#74768a', 1, 0)
-const DAWN = mood('#7b759f', '#d6a7b2', '#ffd98a', '#617f9e', '#adc7cf', '#e3c6b0', '#a8a6a3', .25, .75)
-const DAY = mood('#7fb6d9', '#bdd9e1', '#f5eee2', '#3f6f9e', '#7fb6d9', '#f0d9a8', '#c6ad88', 0, 0)
-const DUSK = mood('#655079', '#cd8c99', '#f4b942', '#756d97', '#d19aa0', '#edc5a0', '#af929a', .15, 1)
-const MOODS: Array<[number, Mood]> = [[0, NIGHT], [5, NIGHT], [6.3, DAWN], [8, DAY], [16, DAY], [18, DUSK], [20, NIGHT], [24, NIGHT]]
-
-function moodAt(hour: number): Mood {
-  const h = ((hour % 24) + 24) % 24
-  const index = MOODS.findIndex(([at]) => at > h)
-  const [aHour, a] = MOODS[Math.max(0, index - 1)], [bHour, b] = MOODS[index < 0 ? MOODS.length - 1 : index]
-  const t = (h - aHour) / (bHour - aHour)
-  return Object.fromEntries(Object.keys(a).map(key => {
-    const k = key as keyof Mood, av = a[k], bv = b[k]
-    return [k, typeof av === 'number' && typeof bv === 'number' ? av + (bv - av) * t : lerpRGB(av as RGB, bv as RGB, t)]
-  })) as unknown as Mood
-}
+const lastPaintByScene = new WeakMap<Phaser.Scene, string>()
 
 export function seasideLayout(width: number, height: number) {
   const portrait = height > width * 1.1
@@ -37,8 +20,8 @@ export function seasideLayout(width: number, height: number) {
   const shore = Math.min(Math.round(height * (portrait ? .59 : .64)), seatY - 26)
   const center = Math.round(width * .5)
   return {
-    horizon, shore, seatY, center, seats: [center - 12, center + 12], standingY: seatY + 14,
-    leaningSeats: [center - 9, center + 9], singleLeaningSeats: [center - 6, center + 6], leaningY: seatY + 2,
+    horizon, shore, seatY, center, seats: [center - 12, center + 12] as [number, number], standingY: seatY + 14,
+    leaningSeats: [center - 9, center + 9] as [number, number], singleLeaningSeats: [center - 6, center + 6] as [number, number], leaningY: seatY + 2,
   }
 }
 
@@ -54,149 +37,216 @@ export function seasideActorPosition(width: number, height: number, seat: 0 | 1,
   }
 }
 
-/** 天空仍为原创程序纹理，人物统一从 Boot 预载 ART-02 图集。 */
+/** 天空与海岸为程序像素底图，人物统一从 Boot 预载 ART-02 图集。 */
 export function createSeasideArt(scene: Phaser.Scene): void {
   if (!scene.textures.exists(BACKDROP)) makeTexture(scene, BACKDROP, Array(SEASIDE_MAX).fill('.'.repeat(SEASIDE_MAX)), {})
 }
 
-export function paintSeaside(scene: Phaser.Scene, width: number, height: number, hour: number, motion: number, participants: CharacterId | readonly SeasideOccupant[]): void {
-  const p = new PixelArt(width, height), m = moodAt(hour)
-  const { horizon, shore, seatY, center, seats } = seasideLayout(width, height)
-  // 旧版单人调用兼容；共享房间传入实际占座名单，离开后的脚印随重绘消失。
+export function paintSeaside(
+  scene: Phaser.Scene,
+  width: number,
+  height: number,
+  hour: number,
+  motion: number,
+  participants: CharacterId | readonly SeasideOccupant[],
+  lighthouseHex = '#ffd98a',
+): void {
   const occupants: readonly SeasideOccupant[] = typeof participants === 'string'
     ? [{ character: participants, seat: participants === 'bear' ? 0 : 1, pose: 'seated' }]
     : participants
-  const skyStops: Array<[number, RGB]> = [[0, m.sky], [.55, m.middle], [1, m.horizon]]
-  // 宽阔而安静的天空，低分辨率色阶而非满屏颗粒。
-  for (let y = 0; y < horizon; y++) p.rect(0, y, width, 1, hex(colorAt(skyStops, Math.round(y / horizon * 48) / 48)))
-  const cloudColor = mix(hex(m.middle), '#f5eee2', .36 - m.night * .19)
-  const cloud = (x: number, y: number, length: number) => {
-    p.rect(x + 10, y, length - 24, 2, cloudColor); p.rect(x + 4, y + 2, length - 8, 3, cloudColor)
-    p.rect(x, y + 5, length, 2, cloudColor); p.rect(x + 7, y + 7, length - 13, 1, mix(cloudColor, hex(m.middle), .5))
+  const occKey = occupants.map((o) => `${o.character}:${o.seat}`).join(',')
+  const paintKey = `${width}x${height}:${Math.round(hour * 120)}:${occKey}:${lighthouseHex}`
+  if (lastPaintByScene.get(scene) === paintKey && scene.textures.exists(BACKDROP)) return
+  lastPaintByScene.set(scene, paintKey)
+
+  const p = new PixelArt(width, height)
+  const m = seasideMoodAt(hour)
+  const layout = seasideLayout(width, height)
+  const { horizon, shore, center } = layout
+
+  // 1. 层次柔美的像素天空渐变（64 级平滑量化，无生硬断层）
+  for (let y = 0; y < horizon; y++) {
+    const t = Math.round((y / Math.max(1, horizon)) * 64) / 64
+    p.rect(0, y, width, 1, toHex(skyColorAt(m, t)))
   }
-  cloud(Math.round(width * .07), Math.round(horizon * .42), Math.round(width * .21))
-  cloud(Math.round(width * .53), Math.round(horizon * .26), Math.round(width * .26))
-  cloud(Math.round(width * .71), Math.round(horizon * .76), Math.round(width * .19))
-  if (m.night > .4) {
-    for (let i = 0; i < Math.round(width / 9); i++) {
-      const x = Math.floor(hash2(i, 149) * width), y = 12 + Math.floor(hash2(i, 157) * (horizon - 30))
-      const star = mix(hex(colorAt(skyStops, y / horizon)), '#f5eee2', .8 * (m.night - .4) / .6)
-      p.rect(x, y, 1, 1, star)
-      if (i % 11 === 0) { p.rect(x - 1, y, 3, 1, star); p.rect(x, y - 1, 1, 3, star) }
+
+  // 地平线处的柔光霞带（晨昏与晴朗皆有空间纵深感）
+  const glowBand = Math.max(6, Math.round(horizon * 0.16))
+  for (let dy = 0; dy < glowBand; dy++) {
+    const k = 1 - dy / glowBand
+    const y = horizon - 1 - dy
+    const base = toHex(skyColorAt(m, y / Math.max(1, horizon)))
+    const tint = m.night > 0.65 ? '#7c8db8' : m.warmth > 0.45 ? '#ffd48c' : '#fff7e8'
+    p.rect(0, y, width, 1, mixHex(base, tint, k * k * (0.28 + m.dusk * 0.22)))
+  }
+
+  // 2. 静谧高空微星底色（闪烁与流星由 GPU 活态层 60fps 叠加）
+  if (m.night > 0.35) {
+    const fade = (m.night - 0.35) / 0.65
+    for (let i = 0; i < Math.round(width / 7); i++) {
+      const sx = Math.floor(hash2(i, 149) * width)
+      const sy = 8 + Math.floor(hash2(i, 157) * Math.max(8, horizon - 26))
+      const sky = toHex(skyColorAt(m, sy / Math.max(1, horizon)))
+      const bright = 0.35 + hash2(i, 163) * 0.55
+      const starCol = i % 9 === 0 ? '#ffe7c4' : i % 7 === 0 ? '#d8e8ff' : '#f8f2e6'
+      p.rect(sx, sy, 1, 1, mixHex(sky, starCol, bright * fade))
+      if (i % 13 === 0) {
+        const arm = mixHex(sky, starCol, bright * fade * 0.55)
+        p.rect(sx - 1, sy, 3, 1, arm)
+        p.rect(sx, sy - 1, 1, 3, arm)
+      }
     }
-    // 很小的心形星座，只在夜空留一点两个人的记号。
-    const sx = Math.round(width * .73), sy = Math.round(horizon * .55)
-    const star = mix(hex(colorAt(skyStops, sy / horizon)), '#f5eee2', .8 * (m.night - .4) / .6)
-    for (const [dx, dy] of [[-5, -2], [-2, -4], [1, -2], [4, -4], [7, -2], [5, 2], [1, 6], [-3, 2]]) p.rect(sx + dx, sy + dy, 1, 1, mix(star, '#e8b4c1', .4))
+    // 两个人专属的心形星座（淡淡的玫瑰星辉，呼吸效果由 GPU 层加持）
+    const hx = Math.round(width * 0.72)
+    const hy = Math.round(horizon * 0.48)
+    const baseSky = toHex(skyColorAt(m, hy / Math.max(1, horizon)))
+    const heartStar = mixHex(baseSky, '#f6c9d4', 0.85 * fade)
+    for (const [dx, dy] of [[-5, -2], [-2, -4], [1, -2], [4, -4], [7, -2], [5, 2], [1, 6], [-3, 2]]) {
+      p.rect(hx + dx, hy + dy, 1, 1, heartStar)
+    }
   }
-  const isSun = hour >= 6 && hour <= 18.8
-  const progress = isSun ? (hour - 6) / 12 : ((hour - 18 + 24) % 24) / 12
-  const celestialX = Math.round(width * (.16 + .68 * progress))
-  const elevation = Math.sin(Math.PI * progress)
-  const celestialY = Math.round(horizon - elevation * horizon * .74)
-  const light = isSun ? '#ffd98a' : '#f5eee2'
-  if (celestialY < horizon + 9) {
-    const radius = isSun ? 9 : 7
-    for (let r = radius + 10; r > radius; r -= 3) p.ellipse(celestialX, celestialY, r, r, mix(hex(colorAt(skyStops, celestialY / horizon)), light, (radius + 11 - r) * .018))
-    p.ellipse(celestialX, celestialY, radius, radius, light)
-    p.ellipse(celestialX - 1, celestialY - 1, radius - 2, radius - 2, isSun ? '#fff0c2' : '#fffbec')
-    if (!isSun) { p.rect(celestialX + 2, celestialY - 2, 2, 2, '#dedbd4'); p.rect(celestialX - 3, celestialY + 2, 2, 1, '#dedbd4') }
+
+  // 3. 太阳 / 月亮（本体像素，外层体积光晕由 GPU 光影层 60fps 渲染）
+  const body = celestialAt(width, horizon, hour)
+  if (body.visible) {
+    const skyBehind = toHex(skyColorAt(m, Math.min(1, Math.max(0, body.y / Math.max(1, horizon)))))
+    for (let r = body.radius + 9; r > body.radius; r -= 3) {
+      p.ellipse(body.x, body.y, r, r, mixHex(skyBehind, body.lightHex, (body.radius + 10 - r) * 0.028))
+    }
+    p.ellipse(body.x, body.y, body.radius, body.radius, body.lightHex)
+    p.ellipse(body.x - 1, body.y - 1, body.radius - 2, body.radius - 2, body.coreHex)
+    if (!body.isSun) {
+      p.rect(body.x + 2, body.y - 2, 2, 2, '#ded9cf')
+      p.rect(body.x - 3, body.y + 2, 2, 1, '#ded9cf')
+      p.rect(body.x + 1, body.y + 3, 1, 1, '#e4dfd6')
+    }
   }
-  // 海面渐变及横向水纹，远处疏细、近处宽缓。
-  const waterHeight = shore - horizon
-  for (let y = horizon; y < height; y++) p.rect(0, y, width, 1, hex(lerpRGB(m.sea, m.near, Math.min(1, (y - horizon) / waterHeight))))
-  p.rect(0, horizon, width, 1, mix(hex(m.horizon), hex(m.sea), .55))
-  for (let i = 0; i < Math.round(width * .36); i++) {
-    const depth = hash2(i, 175), y = horizon + 3 + Math.floor(depth * (waterHeight - 4))
-    const x = Math.round(hash2(i, 187) * width + Math.sin(motion / 2500 + i) * (1 + depth * 2))
-    const length = 2 + Math.floor(depth * 14 + hash2(i, 199) * 12)
-    const base = hex(lerpRGB(m.sea, m.near, depth))
-    p.rect(x, y, length, 1, mix(base, '#f5eee2', .08 + depth * .09))
+
+  // 4. 分层深远大海 + 微光水纹底色
+  const waterHeight = Math.max(1, shore - horizon)
+  for (let y = horizon; y < height; y++) {
+    const t = Math.min(1, (y - horizon) / waterHeight)
+    p.rect(0, y, width, 1, toHex(seaColorAt(m, t)))
   }
-  if (celestialY < horizon + 9) for (let y = horizon + 2; y < shore; y += 3) {
-    const t = (y - horizon) / waterHeight
-    const spread = 3 + t * 19
-    const x = celestialX + (center - celestialX) * t * .18 + Math.sin(y * .7 + motion / 1400) * spread * .22
-    const length = spread * (.65 + hash2(y, 213) * .8)
-    const base = hex(lerpRGB(m.sea, m.near, t))
-    p.rect(Math.round(x - length / 2), y, Math.round(length), 1 + Number(t > .75), mix(base, light, (isSun ? .48 + m.warmth * .28 : .45) * (1 - t * .4)))
-    if (y % 2 === 0) p.rect(Math.round(x + spread), y + 1, 2, 1, mix(base, light, .32))
+  p.rect(0, horizon, width, 1, mixHex(toHex(m.skyHorizon), toHex(m.seaFar), 0.45))
+  p.rect(0, horizon + 1, width, 1, mixHex(toHex(m.seaFar), toHex(m.skyHorizon), 0.18))
+
+  // 柔和远景水平海纹（近处宽缓、远处细密）
+  const rippleCount = Math.round(width * 0.34)
+  for (let i = 0; i < rippleCount; i++) {
+    const depth = hash2(i, 175)
+    const y = horizon + 3 + Math.floor(depth * Math.max(1, waterHeight - 6))
+    const drift = Math.sin(motion / 3200 + i) * (0.8 + depth * 1.4)
+    const x = Math.round(hash2(i, 187) * width + drift)
+    const len = 2 + Math.floor(depth * 13 + hash2(i, 199) * 10)
+    const base = toHex(seaColorAt(m, depth))
+    const glint = m.dusk > 0.35 ? '#ffe3b3' : '#f5eee2'
+    p.rect(x, y, len, 1, mixHex(base, glint, 0.08 + depth * 0.09))
   }
-  // 两端遥远的岛影与灯塔，给开阔海面一点归属感。
-  const far = mix(hex(m.sea), hex(m.horizon), .36)
-  p.polygon([[0, horizon - 4], [width * .04, horizon - 10], [width * .08, horizon - 6], [width * .14, horizon + 2], [0, horizon + 2]], far)
-  p.polygon([[width * .87, horizon + 1], [width * .93, horizon - 5], [width, horizon - 2], [width, horizon + 2]], far)
-  const towerX = Math.round(width * .95)
-  p.rect(towerX, horizon - 15, 3, 11, mix(far, '#f5eee2', .28)); p.rect(towerX - 1, horizon - 17, 5, 2, far)
-  p.rect(towerX, horizon - 15, 2, 1, m.night > .2 ? '#ffd98a' : '#f5eee2')
-  if (m.night < .3) for (let i = 0; i < 2; i++) {
-    const x = Math.round(width * (.28 + i * .13)), y = Math.round(horizon * (.7 + i * .05))
-    p.rect(x, y, 1, 1, far); p.rect(x + 1, y + 1, 1, 1, far); p.rect(x + 2, y, 1, 1, far)
+
+  // 日/月海面柔光倒影底色（闪烁碎金由 GPU 层实时微晃）
+  if (body.visible) {
+    for (let y = horizon + 2; y < shore - 2; y += 3) {
+      const t = (y - horizon) / waterHeight
+      const spread = 4 + t * 22
+      const rx = body.x + (center - body.x) * t * 0.18 + Math.sin(y * 0.65 + motion / 1800) * spread * 0.14
+      const len = spread * (0.65 + hash2(y, 213) * 0.72)
+      const base = toHex(seaColorAt(m, t))
+      const strength = (body.isSun ? 0.45 + m.warmth * 0.3 : 0.42) * (1 - t * 0.42)
+      p.rect(Math.round(rx - len / 2), y, Math.round(len), 1 + Number(t > 0.72), mixHex(base, body.lightHex, strength))
+    }
   }
-  const sand = hex(m.sand), shade = hex(m.shade)
+
+  // 5. 两侧远山双岬角 + 遥远灯塔（实时联动灯语颜色）
+  const farBack = mixHex(toHex(m.seaFar), toHex(m.skyHorizon), 0.48)
+  const farFront = mixHex(toHex(m.seaFar), '#2a334d', 0.32)
+  p.polygon([[0, horizon - 7], [width * 0.06, horizon - 14], [width * 0.14, horizon - 7], [width * 0.21, horizon + 1], [0, horizon + 1]], farBack)
+  p.polygon([[0, horizon - 3], [width * 0.05, horizon - 9], [width * 0.11, horizon - 4], [width * 0.16, horizon + 2], [0, horizon + 2]], farFront)
+
+  p.polygon([[width * 0.80, horizon + 1], [width * 0.88, horizon - 8], [width * 0.95, horizon - 5], [width, horizon - 9], [width, horizon + 1]], farBack)
+  p.polygon([[width * 0.85, horizon + 2], [width * 0.92, horizon - 5], [width, horizon - 2], [width, horizon + 2]], farFront)
+
+  const towerX = Math.round(width * 0.94)
+  const towerBody = mixHex(farFront, '#f5eee2', 0.36)
+  p.rect(towerX, horizon - 17, 4, 13, towerBody)
+  p.rect(towerX, horizon - 12, 4, 2, mixHex(farFront, '#c95c5c', 0.45))
+  p.rect(towerX - 1, horizon - 19, 6, 2, farFront)
+  p.rect(towerX, horizon - 20, 4, 1, farFront)
+  p.rect(towerX + 1, horizon - 17, 2, 2, m.night > 0.15 || m.dusk > 0.3 ? lighthouseHex : '#fff8e8')
+
+  // 6. 湿润反光的沙滩海岸线（动态涌退泡沫由 GPU 活态层 60fps 呈现）
+  const sand = toHex(m.sand)
+  const wetSand = toHex(m.wetSand)
+  const foam = toHex(m.foam)
   for (let x = 0; x < width; x++) {
-    const curve = Math.round(4 * Math.sin(x / width * Math.PI) + 2 * Math.sin(x / 53))
+    const curve = Math.round(4 * Math.sin((x / Math.max(1, width)) * Math.PI) + 2 * Math.sin(x / 52))
     const edge = shore + curve
-    const wave = Math.round(Math.sin(motion / 1900) * 2)
     p.rect(x, edge, 1, height - edge, sand)
-    p.rect(x, edge, 1, 5, mix(sand, hex(m.near), .24))
-    p.rect(x, edge - 2 + wave, 1, 2, mix('#f5eee2', hex(m.near), .25))
-    if (x % 13 < 5) p.rect(x, edge + 6, 1, 1, mix(sand, '#f5eee2', .45))
+    // 湿润过渡沙带
+    p.rect(x, edge, 1, 8, mixHex(sand, wetSand, 0.55))
+    p.rect(x, edge, 1, 4, wetSand)
+    // 柔和底层岸边薄浪线（保证 reduced-motion 或静态截图也很精致）
+    p.rect(x, edge - 1, 1, 2, mixHex(foam, toHex(m.seaNear), 0.32))
+    if (x % 15 < 6) p.rect(x, edge + 8, 1, 1, mixHex(sand, foam, 0.28))
   }
-  for (let i = 0; i < Math.round(width / 3); i++) {
-    const x = Math.round(hash2(i, 271) * width), y = shore + 16 + Math.round(hash2(i, 281) * (height - shore - 16))
-    if (Math.abs(x - center) < 58 && Math.abs(y - seatY) < 26) continue
-    p.rect(x, y, 2, 1, mix(sand, shade, .35))
-    if (i % 7 === 0) p.rect(x + 2, y - 1, 2, 1, mix(sand, '#f5eee2', .25))
-  }
-  // 一小块并排的木台与两处坐席；人物由真实房间名单在上层绘制。
-  p.ellipse(center, seatY + 7, 46, 8, mix(sand, shade, .45))
-  const wood = mix('#c79a65', shade, m.night * .4)
-  p.polygon([[center - 46, seatY - 2], [center + 43, seatY - 2], [center + 48, seatY + 9], [center - 49, seatY + 9]], '#8a5a38')
-  for (let i = 0; i < 5; i++) {
-    p.rect(center - 45 - Math.floor(i / 2), seatY - 1 + i * 2, 89 + i, 1, wood)
-    p.rect(center - 33 + i * 9, seatY - 1 + i * 2, 12, 1, mix(wood, '#f0d9a8', .22))
-  }
-  for (const [i, x] of seats.entries()) {
-    p.ellipse(x, seatY + 1, 11, 4, mix(wood, '#6e4529', .3))
-    p.rect(x - 10, seatY - 4, 20, 6, i ? mix('#7fb6b0', shade, m.night * .3) : mix('#f5eee2', shade, m.night * .3))
-    p.rect(x - 8, seatY - 4, 16, 1, mix('#f5eee2', sand, .1))
-    p.rect(x - 9, seatY + 1, 18, 1, i ? '#547e7d' : '#c6ad88')
-  }
-  const lx = center - 57, ly = seatY + 5
-  if (m.night > .1) for (let r = 22; r > 3; r -= 3) p.ellipse(lx, ly - 4, r, r * .55, mix(sand, '#ffd98a', (.4 - r / 60) * m.night))
-  p.rect(lx - 3, ly - 10, 7, 10, '#6e4529'); p.rect(lx - 2, ly - 9, 5, 7, '#ffd98a')
-  p.rect(lx, ly - 9, 1, 7, '#c79a65'); p.rect(lx - 2, ly - 13, 5, 2, '#8a5a38'); p.rect(lx - 3, ly - 1, 7, 2, '#8a5a38')
-  const cupX = center + 35
-  p.rect(cupX, seatY - 1, 5, 5, '#f5eee2'); p.rect(cupX + 5, seatY, 2, 3, '#d8c293'); p.rect(cupX + 1, seatY - 1, 3, 1, '#8a5a38')
-  // 每位真实岛民各有一路脚印；按座位向外分开，不把两条足迹叠在一起。
-  for (const { character, seat } of occupants) for (let i = 0; i < 4; i++) {
-    const outward = seat === 0 ? -1 : 1
-    const x = seats[seat] + outward * (7 + i * 3), y = seatY + 20 + i * 9
-    p.rect(x, y, character === 'bear' ? 3 : 2, 2, mix(sand, shade, .42))
-    p.rect(x + outward * 5, y + 4, 2, 2, mix(sand, shade, .42))
-  }
-  // 低低的沙丘与草叶收住画面；中心留白给人和海。
-  const green = mix('#5a944a', '#345b40', m.night * .7)
-  const grass = (x: number, y: number, size: number) => {
-    p.rect(x, y - size, 1, size, green); p.rect(x - 2, y - size + 3, 1, size - 3, green); p.rect(x + 2, y - size + 2, 1, size - 2, green)
-    p.rect(x - 3, y - 3, 7, 2, mix(green, '#7cb860', .4))
-  }
-  for (let side = 0; side < 2; side++) {
-    const base = side ? width : 0
-    p.polygon([[base, height], [base, height - 38], [base + (side ? -50 : 40), height - 26], [base + (side ? -76 : 68), height]], mix(sand, shade, .18))
-    for (let i = 0; i < 12; i++) grass(Math.round(base + (side ? -1 : 1) * (6 + hash2(i, 397) * 52)), height - 4 - Math.round(hash2(i, 409) * 27), 6 + i % 7)
-    for (let i = 0; i < 3; i++) {
-      const x = Math.round(base + (side ? -1 : 1) * (14 + i * 12)), y = height - 20 + i * 3
-      p.rect(x, y, 3, 2, mix('#f5eee2', sand, m.night * .25)); p.rect(x + 1, y - 1, 1, 4, '#e8b4a0')
-    }
-  }
-  // 两枚小贝壳与一块暖灰的石头，避免装饰堆满沙地。
-  p.ellipse(center + 65, seatY + 30, 5, 3, mix('#b5b097', shade, .35)); p.rect(center + 62, seatY + 28, 5, 1, mix('#f5eee2', shade, .45))
-  for (const [x, y] of [[center - 35, seatY + 31], [center + 19, seatY + 47]]) {
-    p.rect(x, y, 4, 2, '#e8b4a0'); p.rect(x + 1, y - 1, 2, 1, '#f5eee2')
-  }
+
+  // 7. 温馨双人木栈观海露台、串灯、马灯、野餐篮、足迹与前景沙丘
+  paintSeasideCamp(p, width, height, layout, m, occupants)
+
   p.texture(scene, BACKDROP)
+}
+
+export interface SeasideEffectsController {
+  update(params: {
+    width: number
+    height: number
+    hour: number
+    elapsed: number
+    lighthouseHex: string
+    leaning: boolean
+    reducedMotion: boolean
+    force?: boolean
+  }): void
+  destroy(): void
+}
+
+/** 封装 60 FPS GPU 光影与海洋氛围层，统一由 SeasideScene 生命周期管理。 */
+export function createSeasideEffects(scene: Phaser.Scene): SeasideEffectsController {
+  lastPaintByScene.delete(scene)
+  const ambience = new SeasideAmbience(scene)
+  const lighting = new SeasideLighting(scene)
+  return {
+    update(params) {
+      const layout = seasideLayout(params.width, params.height)
+      ambience.update({
+        width: params.width,
+        height: params.height,
+        layout,
+        hour: params.hour,
+        elapsed: params.elapsed,
+        leaning: params.leaning,
+        reducedMotion: params.reducedMotion,
+      })
+      lighting.update(
+        {
+          width: params.width,
+          height: params.height,
+          layout,
+          hour: params.hour,
+          elapsed: params.elapsed,
+          lighthouseHex: params.lighthouseHex,
+          leaning: params.leaning,
+          reducedMotion: params.reducedMotion,
+        },
+        params.force,
+      )
+    },
+    destroy() {
+      lastPaintByScene.delete(scene)
+      ambience.destroy()
+      lighting.destroy()
+    },
+  }
 }
 
 export const SEASIDE_BACKDROP = BACKDROP
