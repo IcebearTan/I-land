@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { COTTAGE_META } from './cottage'
-import { HOME, LAMPS, landDistance, TOWER, WORLD } from './island'
+import { GARDEN_ARCH, HOME, LAMPS, landDistance, TOWER, WORLD } from './island'
 import {
   buildSeaBeamGlints,
   buildSeaStarReflections,
@@ -196,6 +196,11 @@ export class IslandLighting {
     }
     for (const m of Object.values(NIGHT_MICRO_LAMPS)) {
       this.nightEmissives.add(scene.add.rectangle(m.lightX, m.lightY, 3, 3, 0xffe49e))
+    }
+    // 西侧花圃花棚三颗暖色小串灯（夜晚自动点亮）
+    for (const bx of [GARDEN_ARCH.x - 10, GARDEN_ARCH.x, GARDEN_ARCH.x + 10]) {
+      this.nightEmissives.add(scene.add.rectangle(bx, GARDEN_ARCH.y - 15, 3, 2, 0xffe69c))
+      this.nightEmissives.add(scene.add.rectangle(bx, GARDEN_ARCH.y - 15, 1, 1, 0xfffaf0))
     }
     for (const win of COTTAGE_META.floorWindows) {
       const wx = HOME.x + win.dx, wy = HOME.y + win.dy
@@ -414,6 +419,7 @@ export class IslandLighting {
       addRadial(ctx, 320 * S, 396 * S, 28, 26, `rgba(255, 204, 130, ${0.42 * lamp})`, `rgba(196, 138, 84, ${0.18 * lamp})`)
       addRadial(ctx, NIGHT_MICRO_LAMPS.picnicCandle.lightX * S, NIGHT_MICRO_LAMPS.picnicCandle.lightY * S, 30, 22, `rgba(255, 204, 134, ${mA * 0.72})`, `rgba(214, 148, 88, ${mA * 0.34})`)
       addRadial(ctx, NIGHT_MICRO_LAMPS.gardenNorth.lightX * S, NIGHT_MICRO_LAMPS.gardenNorth.lightY * S, 36, 26, `rgba(255, 212, 142, ${mA * 0.85})`, `rgba(210, 148, 92, ${mA * 0.38})`)
+      addRadial(ctx, GARDEN_ARCH.x * S, (GARDEN_ARCH.y - 6) * S, 38, 22, `rgba(255, 216, 148, ${mA * 0.72})`, `rgba(214, 152, 92, ${mA * 0.30})`)
       addRadial(ctx, NIGHT_MICRO_LAMPS.gardenSouth.lightX * S, NIGHT_MICRO_LAMPS.gardenSouth.lightY * S, 38, 28, `rgba(255, 212, 142, ${mA * 0.88})`, `rgba(210, 148, 92, ${mA * 0.38})`)
       addRadial(ctx, NIGHT_MICRO_LAMPS.benchLantern.lightX * S, NIGHT_MICRO_LAMPS.benchLantern.lightY * S, 36, 25, `rgba(255, 210, 138, ${mA * 0.9})`, `rgba(214, 148, 88, ${mA * 0.4})`)
       addRadial(ctx, HOME.x * S, (HOME.y - 6) * S, 58, 38, `rgba(255, 210, 136, ${0.86 * lamp})`, `rgba(224, 150, 86, ${0.41 * lamp})`)
@@ -453,6 +459,9 @@ export class IslandLighting {
       for (const [key, m] of Object.entries(NIGHT_MICRO_LAMPS)) {
         const ba = key === 'picnicCandle' ? 0.16 * lamp : 0.24 * lamp
         addRadial(ctx, m.lightX * S, m.lightY * S, 11, 9, `rgba(255, 210, 124, ${ba})`, `rgba(255, 164, 76, ${ba * 0.35})`)
+      }
+      for (const bx of [GARDEN_ARCH.x - 10, GARDEN_ARCH.x, GARDEN_ARCH.x + 10]) {
+        addRadial(ctx, bx * S, (GARDEN_ARCH.y - 15) * S, 8, 7, `rgba(255, 218, 134, ${0.22 * lamp})`, `rgba(255, 168, 82, ${0.08 * lamp})`)
       }
       for (const win of COTTAGE_META.floorWindows) {
         addRadial(ctx, (HOME.x + win.dx) * S, (HOME.y + win.dy + 2) * S, 16, 12, `rgba(255, 206, 118, ${0.24 * lamp})`, `rgba(255, 156, 72, ${0.08 * lamp})`)

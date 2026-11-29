@@ -3,6 +3,8 @@ import { hash2 } from '../art'
 import { makeTexture } from '../pixels'
 import { buildIslandSceneryArt } from './scenery'
 import { buildCottageArt } from './cottage'
+import { paintIslandTerrain } from './islandTerrain'
+import { buildIslandGardenArch, paintIslandZones } from './islandZones'
 
 export const WORLD = { width: 640, height: 480, cx: 320, cy: 236, rx: 252, ry: 167 }
 export const HOME = { x: 266, y: 230 }
@@ -15,9 +17,11 @@ export const SEASIDE_ENTRY = { x: 360, y: 376 }
 export const SEASIDE_RETURN = { x: 360, y: 338 }
 export const GARDEN_ENTRY = { x: 196, y: 280 }
 export const GARDEN_RETURN = { x: 214, y: 280 }
+export const GARDEN_ARCH = { x: 168, y: 251 }
+export const ISLAND_GROUND_KEY = 'island-ground-v4'
 export const ISLAND_GARDEN_PLOTS: ReadonlyArray<readonly [number, number]> = [
-  [148, 267], [168, 267], [188, 267],
-  [148, 287], [168, 287], [188, 287],
+  [148, 265], [168, 265], [188, 265],
+  [148, 289], [168, 289], [188, 289],
 ]
 export const ISLAND_WAVE_FRAMES = 6
 export type Obstacle = { x: number; y: number; w: number; h: number }
@@ -78,115 +82,17 @@ export function landDistance(x: number, y: number): number {
   const dx = (x - WORLD.cx) / WORLD.rx, dy = (y - WORLD.cy) / WORLD.ry
   return Math.hypot(dx, dy) / coastRadius(Math.atan2(dy, dx))
 }
-const paths = [
-  [[320, 384], [320, 303], [285, 272], [266, 245], [266, 226]],
-  [[285, 272], [379, 271], [424, 280], [471, 268], [471, 252]],
-  [[281, 271], [197, 280], [173, 282]],
-  [[373, 271], [385, 313], [422, 341]],
-]
-function pathDistance(x: number, y: number): number {
-  let distance = Infinity
-  for (const path of paths) for (let i = 0; i < path.length - 1; i++) {
-    const a = path[i], b = path[i + 1], dx = b[0] - a[0], dy = b[1] - a[1]
-    const t = Phaser.Math.Clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy), 0, 1)
-    distance = Math.min(distance, Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t))
-  }
-  return distance
-}
-function flower(p: PixelArt, x: number, y: number, color: string): void {
-  p.rect(x, y, 1, 5, C.leafDark)
-  p.rect(x - 2, y + 2, 2, 1, C.leaf)
-  p.rect(x - 1, y - 2, 3, 5, color)
-  p.rect(x - 2, y - 1, 5, 3, color)
-  p.rect(x, y, 1, 1, C.warm)
-}
-function fence(p: PixelArt, x: number, y: number, count: number): void {
-  p.rect(x, y + 4, count * 12, 3, '#b4875f')
-  p.rect(x, y + 10, count * 12, 2, C.wood)
-  for (let i = 0; i <= count; i++) {
-    p.rect(x + i * 12, y + 1, 4, 15, C.wood)
-    p.rect(x + i * 12, y, 3, 13, '#ead0a0')
-    p.rect(x + i * 12, y, 1, 12, C.cream)
-  }
-}
-
 function terrain(scene: Phaser.Scene): void {
-  const p = new PixelArt(WORLD.width, WORLD.height)
-  p.rect(0, 0, WORLD.width, WORLD.height, C.sea)
-  for (let y = 0; y < WORLD.height; y += 2) for (let x = 0; x < WORLD.width; x += 2) {
-    const d = landDistance(x, y)
-    const grassEdge = .835 + Math.sin(x * .065) * .007 + Math.cos(y * .12) * .006
-    let color = C.sea
-    if (d < grassEdge) color = C.grass
-    else if (d < grassEdge + .018) color = '#5a944a'
-    else if (d < grassEdge + .031) color = '#b2bc78'
-    else if (d < .968) color = C.sand
-    else if (d < 1) color = '#d8c293'
-    else if (d < 1.012) color = '#94c5df'
-    else if (d < 1.065) color = C.shallow
-    else if (d < 1.15) color = '#629abb'
-    else if (d < 1.26) color = '#5288af'
-    if (d < .96 && pathDistance(x, y) < 9) color = '#e5ce9b'
-    p.rect(x, y, 2, 2, color)
-  }
-  // 成簇的细节与留白交替；小径保持清晰。
-  for (let i = 0; i < 1700; i++) {
-    const x = Math.floor(hash2(i, 4) * WORLD.width), y = Math.floor(hash2(i, 8) * WORLD.height)
-    const d = landDistance(x, y), pd = pathDistance(x, y)
-    if (d < .79 && pd > 14) {
-      if (i % 4 === 0) {
-        p.rect(x, y, 1, 3, '#659e50'); p.rect(x + 2, y - 1, 1, 3, '#659e50')
-        p.rect(x - 1, y + 2, 5, 1, '#8bc16b')
-      } else if (i % 11 === 0) flower(p, x, y, i % 3 ? '#f5eee2' : '#e8b4a0')
-    } else if (d > .9 && d < .955 && i % 3 === 0) {
-      p.rect(x, y, 2, 1, '#d9bd89'); p.rect(x + 2, y + 2, 1, 1, '#faf0cd')
-    } else if (d < .85 && pd < 7 && i % 7 === 0) {
-      p.rect(x, y, 3, 1, '#c6ac7e')
-    } else if (d > 1.1 && i % 7 === 0) {
-      p.rect(x, y, 6 + i % 8, 1, '#6aa2c4'); p.rect(x + 3, y + 2, 3, 1, '#568aaf')
-    }
-  }
-  // 小屋前的石板庭院。
-  for (let row = 0; row < 4; row++) for (let col = 0; col < 9; col++) {
-    const x = 218 + col * 11 + row % 2 * 5, y = 232 + row * 6
-    p.rect(x, y, 10, 5, '#b5b097'); p.rect(x, y, 9, 3, '#d3cdb3')
-  }
-  // 西侧海风花圃：浅色木栅栏 + 2x3 高架木花床（具体花株由 IslandScene 按真实花圃数据动态同步渲染）。
-  p.rect(131, 246, 75, 61, '#659e50')
-  fence(p, 129, 242, 6); fence(p, 129, 305, 6)
-  for (const [bx, by] of ISLAND_GARDEN_PLOTS) {
-    p.rect(bx - 8, by - 6, 16, 13, '#5c361d')
-    p.rect(bx - 7, by - 5, 14, 11, '#b57e4a')
-    p.rect(bx - 6, by - 4, 12, 9, '#7d4d2e')
-    p.rect(bx - 5, by - 2, 10, 1, '#98633e')
-    p.rect(bx - 5, by + 1, 10, 1, '#663c22')
-  }
-  // 东侧双人野餐角，留出通行空间。
-  p.rect(357, 300, 46, 29, '#60974d')
-  p.rect(354, 296, 44, 28, '#fff0da')
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 7; x++) if ((x + y) % 2 === 0) p.rect(355 + x * 6, 297 + y * 6, 6, 6, '#df9c8d')
-  p.rect(363, 301, 12, 8, C.board); p.rect(365, 299, 8, 2, C.wood)
-  for (const x of [382, 392]) { p.rect(x, 311, 4, 4, C.cream); p.rect(x + 1, 311, 2, 1, C.wood) }
-  // 码头：长度缩短，双侧立柱与系船绳。
-  p.rect(DOCK.left + 3, DOCK.top + 4, 38, DOCK.bottom - DOCK.top, '#416c86')
-  for (let y = DOCK.top; y < DOCK.bottom; y += 5) {
-    p.rect(DOCK.left, y, 36, 5, C.wood)
-    p.rect(DOCK.left + 1, y, 34, 4, '#bd9565')
-    p.rect(DOCK.left + 1, y, 34, 1, '#e4bf86')
-    p.rect(DOCK.left + 8 + y % 3, y + 2, 10, 1, '#ac8256')
-    for (const x of [DOCK.left + 3, DOCK.right - 4]) p.rect(x, y + 2, 1, 1, C.woodDark)
-  }
-  for (const x of [DOCK.left - 2, DOCK.right - 2]) for (const y of [DOCK.top + 3, DOCK.bottom - 8]) {
-    p.rect(x, y, 4, 11, C.woodDark); p.rect(x, y - 1, 4, 3, '#ecd0a0'); p.rect(x + 1, y + 2, 1, 7, C.board)
-  }
-  // 海边石块与贝壳。
-  for (const [x, y] of [[105, 304], [111, 310], [509, 310], [488, 338], [230, 372], [401, 378]]) {
-    p.ellipse(x, y, 7, 3, '#b6ac91'); p.ellipse(x - 1, y - 2, 6, 3, '#d6cdb0'); p.rect(x - 3, y - 4, 4, 1, C.cream)
-  }
-  for (const [x, y] of [[244, 370], [415, 365], [450, 342], [203, 342]]) {
-    p.rect(x - 2, y, 5, 2, '#d8a997'); p.rect(x - 1, y - 2, 3, 3, '#f7e9d1'); p.rect(x, y - 1, 1, 3, '#e7beab')
-  }
-  p.texture(scene, 'island-ground-v3')
+  const tex = (
+    scene.textures.exists(ISLAND_GROUND_KEY)
+      ? scene.textures.get(ISLAND_GROUND_KEY)
+      : scene.textures.createCanvas(ISLAND_GROUND_KEY, WORLD.width, WORLD.height)
+  ) as Phaser.Textures.CanvasTexture | null
+  if (!tex) return
+  const ctx = tex.getContext()
+  paintIslandTerrain(ctx)
+  paintIslandZones(ctx)
+  tex.refresh()
 }
 
 function shoreWaves(scene: Phaser.Scene): void {
@@ -289,7 +195,7 @@ export const OBSTACLES: Obstacle[] = [
   ...TREES.map(([x, y]) => ({ x: x - 5, y: y - 5, w: 10, h: 7 })),
 ]
 export function createIslandArt(scene: Phaser.Scene): void {
-  terrain(scene); shoreWaves(scene); buildCottageArt(scene); buildIslandSceneryArt(scene); props(scene)
+  terrain(scene); shoreWaves(scene); buildCottageArt(scene); buildIslandSceneryArt(scene); buildIslandGardenArch(scene); props(scene)
   // 海边入口独立于漂流瓶：小木牌、青绿坐垫和奶油色贝壳。
   makeTexture(scene, 'seaside-waymark', [
     '..................',
