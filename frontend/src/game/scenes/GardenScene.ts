@@ -17,6 +17,7 @@ import {
 } from '../art/gardenArt'
 import { GARDEN_WET_SOIL_KEY, ensureGardenSoilTextures } from '../art/gardenBeds'
 import { FLOWER_SWATCH, ensureGardenFlowerTextures, flowerTextureKey } from '../art/gardenFlowers'
+import { ensureVaseFlowerTextures, vaseFlowerTextureKey } from '../art/gardenFlowersCompact'
 import {
   GARDEN_GEOMETRY,
   bedStandCandidates,
@@ -127,6 +128,7 @@ export class GardenScene extends Phaser.Scene {
 
   create(): void {
     ensureGardenFlowerTextures(this)
+    ensureVaseFlowerTextures(this)
     ensureGardenSoilTextures(this)
     const hour = gardenHourNow()
     paintGardenBackdrop(this, hour)
@@ -161,9 +163,8 @@ export class GardenScene extends Phaser.Scene {
     this.destination.lineStyle(1, 0xfdf6e9, 0.92).strokeEllipse(0, 0, 12, 5)
 
     this.vaseFlower = this.add
-      .image(GARDEN_PROPS.vase.x, GARDEN_PROPS.vase.y - 2, flowerTextureKey('sunflower', 'bloom'))
+      .image(GARDEN_PROPS.vase.x, GARDEN_PROPS.vase.y - 2, vaseFlowerTextureKey('sunflower', false))
       .setOrigin(0.5, 1)
-      .setScale(0.75)
       .setDepth(18)
       .setVisible(false)
 
@@ -520,7 +521,7 @@ export class GardenScene extends Phaser.Scene {
 
     const vase = this.gardenState.vase
     if (vase.flower_id) {
-      const vKey = flowerTextureKey(vase.flower_id, 'bloom', vase.co_nurtured)
+      const vKey = vaseFlowerTextureKey(vase.flower_id, vase.co_nurtured)
       if (this.textures.exists(vKey)) this.vaseFlower.setTexture(vKey).setVisible(true)
     } else {
       this.vaseFlower.setVisible(false)

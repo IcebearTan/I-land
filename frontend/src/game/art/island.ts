@@ -110,9 +110,9 @@ function shoreWaves(scene: Phaser.Scene): void {
     ctx.clearRect(0, 0, WORLD.width, WORLD.height)
 
     const phi = (frame / ISLAND_WAVE_FRAMES) * Math.PI * 2
-    for (let y = 0; y < WORLD.height; y += 2) {
+    for (let y = 0; y < WORLD.height; y++) {
       const dy = (y - WORLD.cy) / WORLD.ry
-      for (let x = 0; x < WORLD.width; x += 2) {
+      for (let x = 0; x < WORLD.width; x++) {
         const dx = (x - WORLD.cx) / WORLD.rx
         const raw = Math.hypot(dx, dy)
         if (raw < 0.86 || raw > 1.32) continue
@@ -127,15 +127,15 @@ function shoreWaves(scene: Phaser.Scene): void {
         const crestD = 1.005 - surge * 0.015
         const distCrest = Math.abs(d - crestD)
 
-        if (distCrest < 0.0082) {
+        if (distCrest < 0.0068) {
           if (surge < -0.22 && hash2(x + frame * 7, y) < 0.38) continue
-          ctx.fillStyle = '#f5eee2'
-          ctx.fillRect(x, y, 2, 2)
+          ctx.fillStyle = distCrest < 0.0036 ? '#f5eee2' : '#e0f0f2'
+          ctx.fillRect(x, y, 1, 1)
           continue
         }
-        if (d > crestD && d < crestD + 0.018 && (surge > 0.25 || ((x + y) >> 1) % 2 === 0)) {
+        if (d > crestD && d < crestD + 0.016 && (surge > 0.25 || ((x + y) & 1) === 0)) {
           ctx.fillStyle = '#c8e4ea'
-          ctx.fillRect(x, y, 2, 2)
+          ctx.fillRect(x, y, 1, 1)
           continue
         }
 
@@ -143,24 +143,24 @@ function shoreWaves(scene: Phaser.Scene): void {
         if (arcMask > -0.15) {
           const cycle = (((frame / ISLAND_WAVE_FRAMES) + Math.sin(angle * 4 + 1.1) * 0.14) % 1 + 1) % 1
           const swellD = 1.145 - cycle * 0.095
-          if (cycle > 0.08 && cycle < 0.92 && Math.abs(d - swellD) < 0.0065) {
+          if (cycle > 0.08 && cycle < 0.92 && Math.abs(d - swellD) < 0.0048) {
             ctx.fillStyle = cycle > 0.22 && cycle < 0.78 ? '#d8eef2' : '#9ed0e0'
-            ctx.fillRect(x, y, 2, 2)
+            ctx.fillRect(x, y, 1, 1)
           }
         }
       }
     }
 
-    // Gentle foam lapping along the submerged wooden dock edges
-    const dockShift = Math.round(Math.sin(phi) * 2)
+    // Gentle 1px foam lapping along the submerged wooden dock edges
+    const dockShift = Math.round(Math.sin(phi))
     ctx.fillStyle = '#f5eee2'
-    for (let y = DOCK.top + 22; y < DOCK.bottom - 2; y += 10) {
-      const py = y + ((frame % 2) * 2)
-      ctx.fillRect(DOCK.left - 3, py, 2, 2)
-      ctx.fillRect(DOCK.right + 1, py + 2, 2, 2)
+    for (let y = DOCK.top + 22; y < DOCK.bottom - 2; y += 9) {
+      const py = y + (frame % 2)
+      ctx.fillRect(DOCK.left - 2, py, 2, 1)
+      ctx.fillRect(DOCK.right + 1, py + 2, 2, 1)
     }
-    for (let x = DOCK.left + 2; x < DOCK.right - 2; x += 6) {
-      ctx.fillRect(x, DOCK.bottom + 2 + (dockShift > 0 ? 0 : 2), 4, 2)
+    for (let x = DOCK.left + 2; x < DOCK.right - 2; x += 5) {
+      ctx.fillRect(x, DOCK.bottom + 2 + (dockShift > 0 ? 0 : 1), 3, 1)
     }
     tex.refresh()
   }

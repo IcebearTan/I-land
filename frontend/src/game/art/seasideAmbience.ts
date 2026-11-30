@@ -14,30 +14,48 @@ export interface SeasideAmbienceInput {
   reducedMotion: boolean
 }
 
-const CLOUD_KEYS = ['seaside-cloud-a-v2', 'seaside-cloud-b-v2', 'seaside-cloud-c-v2'] as const
+const CLOUD_KEYS = [
+  'seaside-cloud-a-v3',
+  'seaside-cloud-b-v3',
+  'seaside-cloud-c-v3',
+  'seaside-cloud-d-v3',
+] as const
 const HEART_KEY = 'seaside-tiny-heart-v2'
 const GULL_KEYS = ['seaside-gull-up-v2', 'seaside-gull-dn-v2'] as const
 
+// 4 款原生 1:1 整数像素云朵（不同幅宽层次，彻底取代旧版非整数 setScale 1.05~1.5）
 const CLOUD_SHAPES: readonly (readonly string[])[] = [
   [
-    '.........xxxxxxxxx..........',
-    '.....xxxxxxxxxxxxxxxxx......',
-    '..xxxxxxxxxxxxxxxxxxxxxxx...',
-    'xxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-    '.oooooooooooooooooooooooooo.',
+    '..............xxxxxxxxxxxx..............',
+    '........xxxxxxxxxxxxxxxxxxxxxxxx........',
+    '....xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx....',
+    '.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    '.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
+    '..oooooooooooooooooooooooooooooooooooo..',
   ],
   [
-    '.............xxxxxxxxxxxx........',
-    '......xxxxxxxxxxxxxxxxxxxxxx.....',
-    '..xxxxxxxxxxxxxxxxxxxxxxxxxxxx...',
-    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-    '..ooooooooooooooooooooooooooooo..',
+    '..................xxxxxxxxxxxxxx................',
+    '..........xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx........',
+    '.....xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...',
+    '..xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    '.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
+    '..oooooooooooooooooooooooooooooooooooooooooooo..',
   ],
   [
-    '......xxxxxxx......',
-    '..xxxxxxxxxxxxxxx..',
-    'xxxxxxxxxxxxxxxxxxx',
-    '.ooooooooooooooooo.',
+    '........xxxxxxxx........',
+    '....xxxxxxxxxxxxxxxx....',
+    '.xxxxxxxxxxxxxxxxxxxxxx.',
+    'xxxxxxxxxxxxxxxxxxxxxxxx',
+    '.oooooooooooooooooooooo.',
+  ],
+  [
+    '..........xxxxxxxxxx..........',
+    '.....xxxxxxxxxxxxxxxxxxxx.....',
+    '.xxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
+    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    '..oooooooooooooooooooooooooo..',
   ],
 ]
 
@@ -70,7 +88,6 @@ interface CloudObj {
   baseX: number
   yRatio: number
   speed: number
-  scale: number
 }
 
 interface WaveRibbon {
@@ -174,21 +191,20 @@ export class SeasideAmbience {
       makeTexture(scene, GULL_KEYS[1], GULL_DN, { x: '#ffffff' })
     }
 
-    // 1. 4 朵分层视差慢漂像素云
-    const cloudSpecs: ReadonlyArray<readonly [number, number, number, number, number]> = [
-      [0, 0.14, 0.34, 0.0022, 1.4],
-      [1, 0.56, 0.22, 0.0017, 1.5],
-      [2, 0.80, 0.60, 0.0028, 1.2],
-      [0, 0.36, 0.72, 0.0014, 1.05],
+    // 1. 4 朵分层视差慢漂像素云（100% 原生 1:1 整数网格）
+    const cloudSpecs: ReadonlyArray<readonly [number, number, number, number]> = [
+      [0, 0.14, 0.34, 0.0022],
+      [1, 0.56, 0.22, 0.0017],
+      [2, 0.80, 0.60, 0.0028],
+      [3, 0.36, 0.72, 0.0014],
     ]
-    cloudSpecs.forEach(([shapeIdx, bx, yr, speed, scale]) => {
+    cloudSpecs.forEach(([shapeIdx, bx, yr, speed]) => {
       const sprite = scene.add
         .image(0, 0, CLOUD_KEYS[shapeIdx])
         .setOrigin(0.5)
         .setDepth(2)
-        .setScale(scale)
         .setAlpha(0.72)
-      this.clouds.push({ sprite, baseX: bx, yRatio: yr, speed, scale })
+      this.clouds.push({ sprite, baseX: bx, yRatio: yr, speed })
     })
 
     // 2. 30 段柔缓涌退的拍岸浪花（双层错相形成呼吸海浪）

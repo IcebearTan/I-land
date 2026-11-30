@@ -7,7 +7,7 @@ import { makeTexture } from '../pixels'
 import { hash2 } from '../art'
 import { createIslandArt, ISLAND_GROUND_KEY, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, GARDEN_ENTRY, GARDEN_RETURN, GARDEN_ARCH, ISLAND_GARDEN_PLOTS, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
 import { IslandTreesController, type LiveTree } from '../art/islandTrees'
-import { ensureGardenFlowerTextures, flowerTextureKey } from '../art/gardenFlowers'
+import { ensureMiniFlowerTextures, miniFlowerTextureKey } from '../art/gardenFlowersCompact'
 import type { GardenState } from '../../garden/types'
 import type { CapsuleFieldTrace } from '../../capsules/types'
 import { COTTAGE_KEY, COTTAGE_META } from '../art/cottage'
@@ -113,14 +113,13 @@ export class IslandScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height)
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height)
     createIslandArt(this)
-    ensureGardenFlowerTextures(this)
+    ensureMiniFlowerTextures(this)
     this.add.image(0, 0, ISLAND_GROUND_KEY).setOrigin(0).setDepth(0)
     this.shoreWave = this.add.image(0, 0, 'island-waves-0').setOrigin(0).setDepth(0.5)
     for (const [gx, gy] of ISLAND_GARDEN_PLOTS) {
       const sp = this.add
-        .image(gx, gy + 4, flowerTextureKey('sunflower', 'seed'))
+        .image(gx, gy + 4, miniFlowerTextureKey('sunflower', 'seed'))
         .setOrigin(0.5, 1)
-        .setScale(0.62)
         .setDepth(gy + 1)
         .setVisible(false)
       this.gardenPlotsSprites.push(sp)
@@ -208,7 +207,7 @@ export class IslandScene extends Phaser.Scene {
           sp.setVisible(false)
           continue
         }
-        const key = flowerTextureKey(plot.flower_id, plot.stage, plot.stage === 'bloom' && plot.co_nurtured)
+        const key = miniFlowerTextureKey(plot.flower_id, plot.stage, plot.stage === 'bloom' && plot.co_nurtured)
         if (this.textures.exists(key)) sp.setTexture(key).setVisible(true)
       }
       this.gardenHasBlooms = state.stats.blooming_count > 0 || state.plots.some(p => p.stage === 'bud' || p.stage === 'bloom')
