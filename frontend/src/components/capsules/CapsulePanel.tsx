@@ -7,7 +7,7 @@ import {
   type CapsuleInspectResult,
   type CapsuleItem,
 } from '../../capsules/types'
-import { eventBus } from '../../game/EventBus'
+import { eventBus, type Phase } from '../../game/EventBus'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
 import { PixelIcon } from '../PixelIcon'
 import { CapsuleArchiveView } from './CapsuleArchiveView'
@@ -18,6 +18,7 @@ import {
   type CapsuleCeremonySpec,
 } from './CapsuleCeremonyOverlay'
 import { PATINA_COPY } from './capsuleCeremonyArt'
+import { fallbackIslandPhase, loadCeremonyAssets } from './ceremonyAssets'
 import './capsules.css'
 
 type PanelTab = 'bury' | 'inspect' | 'archive'
@@ -53,11 +54,26 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
   const [buryDirty, setBuryDirty] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [sessionId, setSessionId] = useState(0)
+  const [islandPhase, setIslandPhase] = useState<Phase>(() => fallbackIslandPhase())
   const [ceremony, setCeremony] = useState<{
     spec: CapsuleCeremonySpec
     after: 'close' | 'reveal'
     whisper?: string
   } | null>(null)
+
+  useEffect(() => {
+    const onDayTick = ({ phase }: { phase: Phase }) => {
+      setIslandPhase(phase)
+    }
+    eventBus.on('DAY_TICK', onDayTick)
+    return () => {
+      eventBus.off('DAY_TICK', onDayTick)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (open) void loadCeremonyAssets()
+  }, [open])
 
   const handleBuryDirtyChange = useCallback((dirty: boolean) => {
     setBuryDirty(dirty)
@@ -96,6 +112,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                   unlockMode: res.capsule.unlock_mode,
                   hasNote: Boolean(res.capsule.note),
                   hasPhoto: Boolean(res.capsule.attachment),
+                  phase: islandPhase,
                 },
                 after: 'reveal',
               })
@@ -105,7 +122,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
         .catch((err) => setInspectError(err instanceof Error ? err.message : '暂时无法拨开树根'))
         .finally(() => setInspecting(false))
     },
-    [loadArchive, onFieldRefresh],
+    [islandPhase, loadArchive, onFieldRefresh],
   )
 
   useEffect(() => {
@@ -200,6 +217,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
         unlockMode: capsule.unlock_mode,
         hasNote: Boolean(capsule.note),
         hasPhoto: Boolean(capsule.attachment),
+        phase: islandPhase,
       },
       after: 'close',
       whisper: `已在「${capsule.tree_name}」树根下悄悄埋好了时间胶囊`,
@@ -386,6 +404,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                   patina={inspectRes.patina_stage}
                   locked={false}
                   marker={inspectRes.marker_style}
+                  phase={islandPhase}
                 />
                 <p className="cap-note-body">
                   {PATINA_COPY[inspectRes.patina_stage].desc}里面藏着一份留给偶遇时刻的心意，要现在轻轻打开它吗？
@@ -421,6 +440,7 @@ export function CapsulePanel({ onFieldRefresh }: { onFieldRefresh: () => void })
                   patina={inspectRes.patina_stage}
                   locked
                   marker={inspectRes.marker_style}
+                  phase={islandPhase}
                 />
                 <span className="cap-sealed-date">
                   约定开启日：{inspectRes.unlock_date}（还差 {inspectRes.days_left} 天）

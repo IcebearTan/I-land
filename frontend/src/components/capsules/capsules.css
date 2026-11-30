@@ -282,25 +282,26 @@
   border-top: 2px solid var(--px-divider);
 }
 
-/* 4 阶岁月风化像素铁盒预览 */
+/* 4 阶岁月风化像素黄铜盒预览 */
 .cap-box-stage {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
   padding: 10px;
-  background: #2b1f22;
+  background: #231815;
   border: 2px solid var(--px-wood-dark);
   box-shadow: var(--ui-shadow-inset);
 }
 
 .cap-box-canvas {
-  width: 192px;
-  height: 136px;
+  width: min(288px, 100%);
+  aspect-ratio: 144 / 92;
+  height: auto;
   display: block;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  border: 2px solid #5a3822;
+  border: 2px solid #59301b;
 }
 
 .cap-patina-badge {
@@ -314,7 +315,16 @@
   color: var(--px-ink);
 }
 
-/* 全屏 16-bit 打包/拆包仪式剧场 */
+/* 全屏 16-bit 埋藏/掘出仪式剧场（沉浸暗幕 + 9-slice 雕花橡木黄铜相框） */
+@keyframes capVeilIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .cap-ceremony-veil {
   position: fixed;
   inset: 0;
@@ -324,8 +334,13 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(20, 14, 16, 0.88);
-  transition: opacity 0.24s ease-out;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(16, 11, 13, 0.84) 0%,
+    rgba(9, 6, 8, 0.95) 100%
+  );
+  animation: capVeilIn 0.24s ease-out;
+  transition: opacity 0.26s ease-out;
   cursor: pointer;
 }
 
@@ -338,33 +353,37 @@
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  width: min(588px, 94vw);
+  width: min(696px, 95vw);
 }
 
 .cap-ceremony-frame {
   width: 100%;
-  padding: 6px;
-  background: var(--px-wood-mid);
-  border: 4px solid var(--px-wood-dark);
-  box-shadow: inset 0 0 0 2px var(--px-wood-hi), 0 8px 0 rgba(16, 10, 8, 0.55);
+  border-style: solid;
+  border-width: 28px;
+  border-color: transparent;
+  border-image-source: url('/art-v2/ui/frame-ceremony-oak.png');
+  border-image-slice: 16;
+  border-image-repeat: round;
+  background-color: #161012;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 10px 0 rgba(10, 6, 5, 0.65));
 }
 
 .cap-ceremony-canvas {
   width: 100%;
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 16 / 9;
   display: block;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  border: 2px solid var(--px-wood-dark);
-  background: #23191d;
+  background: #191d3a;
 }
 
 .cap-ceremony-caption {
   margin: 0;
-  padding: 8px 16px;
+  padding: 8px 18px;
   background: var(--px-cream-hi);
   border: 2px solid var(--px-wood-dark);
-  box-shadow: var(--ui-shadow-control);
+  box-shadow: inset 2px 2px 0 var(--px-cream), 0 4px 0 rgba(12, 7, 5, 0.55);
   font-family: var(--px-font);
   font-size: 16px;
   font-weight: 400;
@@ -378,7 +397,7 @@
   right: 18px;
   bottom: 16px;
   padding: 4px 10px;
-  background: rgba(45, 31, 24, 0.85);
+  background: rgba(34, 22, 17, 0.88);
   border: 2px solid #8a623f;
   font-family: var(--px-font);
   font-size: 12px;
@@ -393,6 +412,10 @@
 }
 
 @media (max-width: 600px) {
+  .cap-ceremony-frame {
+    border-width: 18px;
+  }
+
   .cap-ceremony-caption {
     font-size: 14px;
     padding: 6px 12px;
@@ -406,6 +429,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cap-ceremony-veil {
+    animation: none;
     transition: none;
   }
 }

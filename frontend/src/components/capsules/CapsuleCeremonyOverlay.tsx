@@ -4,13 +4,14 @@ import type {
   CapsulePatinaStage,
   CapsuleUnlockMode,
 } from '../../capsules/types'
-import { eventBus } from '../../game/EventBus'
+import { eventBus, type Phase } from '../../game/EventBus'
 import {
   renderPackFrame,
   renderUnpackFrame,
   STAGE_H,
   STAGE_W,
 } from './capsuleCeremonyArt'
+import { fallbackIslandPhase, loadCeremonyAssets } from './ceremonyAssets'
 
 export interface CapsuleCeremonySpec {
   mode: 'pack' | 'unpack'
@@ -20,6 +21,7 @@ export interface CapsuleCeremonySpec {
   unlockMode: CapsuleUnlockMode
   hasNote: boolean
   hasPhoto: boolean
+  phase?: Phase
 }
 
 interface Props {
@@ -64,12 +66,13 @@ export function CapsuleCeremonyOverlay({ spec, onComplete }: Props) {
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    const durationMs = reduced ? 650 : spec.mode === 'pack' ? 2600 : 2800
-    const sfxBeat = spec.mode === 'pack' ? 0.36 : 0.48
+    const durationMs = reduced ? 700 : spec.mode === 'pack' ? 3000 : 3200
+    const sfxBeat = spec.mode === 'pack' ? 0.39 : 0.49
     const sfxKind = spec.mode === 'pack' ? 'seal' : 'unbox'
 
     let rafId = 0
     let lastCaption = ''
+    let cancelled = false
 
     const finish = () => {
       if (doneRef.current) return
@@ -84,19 +87,21 @@ export function CapsuleCeremonyOverlay({ spec, onComplete }: Props) {
       unlockMode: spec.unlockMode,
       hasNote: spec.hasNote,
       hasPhoto: spec.hasPhoto,
+      phase: spec.phase ?? fallbackIslandPhase(),
     }
 
-    const start = performance.now()
+    let start = performance.now()
     const step = (now: number) => {
-      if (doneRef.current) return
+      if (doneRef.current || cancelled) return
       const elapsed = now - start
       const rawT = Math.min(1, elapsed / durationMs)
-      const renderT = reduced ? (spec.mode === 'pack' ? 0.84 : 0.88) : rawT
+      const renderT = reduced ? (spec.mode === 'pack' ? 0.88 : 0.88) : rawT
+      const animSec = elapsed / 1000
 
       const ctx = canvasRef.current?.getContext('2d')
       if (ctx) {
-        if (spec.mode === 'pack') renderPackFrame(ctx, renderT, frameOpts)
-        else renderUnpackFrame(ctx, renderT, frameOpts)
+        if (spec.mode === 'pack') renderPackFrame(ctx, renderT, frameOpts, animSec)
+        else renderUnpackFrame(ctx, renderT, frameOpts, animSec)
       }
 
       if (!sfxFiredRef.current && (reduced || rawT >= sfxBeat)) {
@@ -110,7 +115,7 @@ export function CapsuleCeremonyOverlay({ spec, onComplete }: Props) {
         setCaption(nextCaption)
       }
 
-      if (rawT >= 0.9) setFadingOut(true)
+      if (rawT >= 0.91) setFadingOut(true)
       if (rawT >= 1) {
         finish()
         return
@@ -118,7 +123,12 @@ export function CapsuleCeremonyOverlay({ spec, onComplete }: Props) {
       rafId = requestAnimationFrame(step)
     }
 
-    rafId = requestAnimationFrame(step)
+    // 先确保分层 PNG 图层就绪（已缓存时同步完成，未缓存仅几毫秒），避免首帧闪空
+    void loadCeremonyAssets().then(() => {
+      if (doneRef.current || cancelled) return
+      start = performance.now()
+      rafId = requestAnimationFrame(step)
+    })
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -130,6 +140,7 @@ export function CapsuleCeremonyOverlay({ spec, onComplete }: Props) {
     window.addEventListener('keydown', onKeyDown, true)
 
     return () => {
+      cancelled = true
       doneRef.current = true
       cancelAnimationFrame(rafId)
       window.removeEventListener('keydown', onKeyDown, true)
