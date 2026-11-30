@@ -1,16 +1,10 @@
 import type Phaser from 'phaser'
-import {
-  STUDY_CHAIRS_KEY,
-  STUDY_DYNAMIC_KEY,
-  STUDY_H,
-  STUDY_W,
-} from './studyLayout'
+import { STUDY_LAYOUT } from './studyLayout'
 import { buildStudyRoomTexture } from './studyRoomArt'
+import { STUDY_WINDOW_KEY } from './studyWindow'
 
 export {
-  STUDY_CHAIRS_KEY,
   STUDY_CORE,
-  STUDY_DYNAMIC_KEY,
   STUDY_H,
   STUDY_LAYOUT,
   STUDY_MOBILE_FOCUS,
@@ -21,16 +15,14 @@ export {
   type StudyDynamicParams,
   type StudySeatVisual,
 } from './studyLayout'
-export { paintStudyDynamic } from './studyPropsArt'
+export { StudyPropsLayer } from './studyPropsArt'
 export { StudyLighting, type StudyLightState } from './studyLighting'
+export { STUDY_WINDOW_KEY } from './studyWindow'
 
-/** Ensures all static and dynamic attic diorama textures exist before scene placement. */
+/** Ensures the static attic architectural texture & live Bayer window canvas exist before scene placement. */
 export function createStudyArt(scene: Phaser.Scene): void {
   buildStudyRoomTexture(scene)
-  if (!scene.textures.exists(STUDY_DYNAMIC_KEY)) {
-    scene.textures.createCanvas(STUDY_DYNAMIC_KEY, STUDY_W, STUDY_H)
-  }
-  if (!scene.textures.exists(STUDY_CHAIRS_KEY)) {
-    scene.textures.createCanvas(STUDY_CHAIRS_KEY, STUDY_W, STUDY_H)
+  if (!scene.textures.exists(STUDY_WINDOW_KEY)) {
+    scene.textures.createCanvas(STUDY_WINDOW_KEY, STUDY_LAYOUT.window.w, STUDY_LAYOUT.window.h)
   }
 }

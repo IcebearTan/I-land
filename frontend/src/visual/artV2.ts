@@ -87,6 +87,17 @@ export const GARDEN_ART_KEYS = {
   hydrangeaCream: 'garden-hydrangea-cream-v2',
 } as const
 
+/** 阶段 2.5E · 二楼星光阁楼书房 6 件雕花暖橡木大件 PNG + 20 帧动态道具状态图集（壁灯复用 1F HOME_PROP_KEYS.wallSconce）。 */
+export const STUDY_PROPS_ATLAS = 'art-v2-study-props'
+export const STUDY_ART_KEYS = {
+  rug: 'study-rug-v2',
+  hatch: 'study-hatch-v2',
+  bookshelf: 'study-bookshelf-v2',
+  clock: 'study-clock-v2',
+  desk: 'study-desk-v2',
+  windowFrame: 'study-window-frame-v2',
+} as const
+
 export const CHARACTER_ORIGIN = { x: .5, y: 29 / 32 } as const
 export const CHARACTER_FOOT = { width: 8, height: 4, offsetX: 12, offsetY: 25 } as const
 export type Facing = 'down' | 'up' | 'left' | 'right'
@@ -185,4 +196,17 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(GARDEN_ART_KEYS.hydrangeaBlue, '/art-v2/garden/garden-hydrangea-blue.png')
   scene.load.image(GARDEN_ART_KEYS.hydrangeaPink, '/art-v2/garden/garden-hydrangea-pink.png')
   scene.load.image(GARDEN_ART_KEYS.hydrangeaCream, '/art-v2/garden/garden-hydrangea-cream.png')
+
+  // Phase 2.5E · StudyScene 6 carved-oak fixtures + 20-frame props atlas
+  scene.load.atlas(
+    STUDY_PROPS_ATLAS,
+    '/art-v2/study/study-props-atlas.png',
+    '/art-v2/study/study-props-atlas.json',
+  )
+  scene.load.image(STUDY_ART_KEYS.rug, '/art-v2/study/study-rug.png')
+  scene.load.image(STUDY_ART_KEYS.hatch, '/art-v2/study/study-hatch.png')
+  scene.load.image(STUDY_ART_KEYS.bookshelf, '/art-v2/study/study-bookshelf.png')
+  scene.load.image(STUDY_ART_KEYS.clock, '/art-v2/study/study-clock.png')
+  scene.load.image(STUDY_ART_KEYS.desk, '/art-v2/study/study-desk.png')
+  scene.load.image(STUDY_ART_KEYS.windowFrame, '/art-v2/study/study-window-frame.png')
 }

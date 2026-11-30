@@ -6,10 +6,7 @@ import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } f
 import { eventBus, type IslandIdentity, type LighthouseSignal, type Phase } from '../EventBus'
 import {
   createStudyArt,
-  paintStudyDynamic,
-  STUDY_CHAIRS_KEY,
   STUDY_CORE,
-  STUDY_DYNAMIC_KEY,
   STUDY_H,
   STUDY_LAYOUT,
   STUDY_MOBILE_FOCUS,
@@ -18,6 +15,7 @@ import {
   studyDesktopConsoleWidth,
   StudyLighting,
   studyNightFactor,
+  StudyPropsLayer,
 } from '../art/study'
 import {
   STUDY_GEOMETRY,
@@ -87,6 +85,7 @@ export class StudyScene extends Phaser.Scene {
   private serverOffsetMs = 0
   private audioMode: StudyAudioMode = 'whitenoise'
   private lighthouseHex = '#ffd98a'
+  private propsLayer!: StudyPropsLayer
   private lighting!: StudyLighting
   private speechBubbles!: StudySpeechBubbles
   private actors = new Map<StudyAccount, Phaser.GameObjects.Image>()
@@ -162,8 +161,7 @@ export class StudyScene extends Phaser.Scene {
     createStudyArt(this)
 
     this.add.image(0, 0, STUDY_ROOM_KEY).setOrigin(0).setDepth(0)
-    this.add.image(0, 0, STUDY_DYNAMIC_KEY).setOrigin(0).setDepth(6)
-    this.add.image(0, 0, STUDY_CHAIRS_KEY).setOrigin(0).setDepth(16)
+    this.propsLayer = new StudyPropsLayer(this)
 
     this.destination = this.add.graphics().setDepth(17).setVisible(false)
     this.destination.lineStyle(1, 0xfdf6e9, 0.92).strokeEllipse(0, 0, 12, 5)
@@ -349,6 +347,7 @@ export class StudyScene extends Phaser.Scene {
       abort.abort()
       this.clearMoveInputs(); this.cancelPath()
       this.room?.dispose(); this.room = undefined
+      this.propsLayer?.destroy()
       this.speechBubbles?.destroy()
       this.actors.forEach((img) => img.destroy()); this.actors.clear()
       this.goalTags.forEach((txt) => txt.destroy()); this.goalTags.clear()
@@ -669,7 +668,7 @@ export class StudyScene extends Phaser.Scene {
       { account: 'her'; present: boolean; seated: boolean; phase: StudyTimer['phase']; goalText: string },
     ]
 
-    paintStudyDynamic(this, {
+    this.propsLayer.update({
       hour,
       beat: this.reducedMotion.matches ? 0 : this.beat,
       lighthouseHex: this.lighthouseHex,
