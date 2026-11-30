@@ -130,7 +130,7 @@ export function hitSeasideObject(
     ])
     return {
       kind: 'lantern',
-      label: '拨亮马灯 · 调景色时间',
+      label: '看看黄铜马灯',
       point: stand,
       promptX: lanternX,
       promptY: lanternY - 24,
@@ -230,7 +230,7 @@ export function findNearbySeasideInteraction(
   consider(
     {
       kind: 'lantern',
-      label: '拨亮马灯 · 调景色时间',
+      label: '看看黄铜马灯',
       point: { x: lanternX, y: seatY + 15 },
       promptX: lanternX,
       promptY: seatY - 22,

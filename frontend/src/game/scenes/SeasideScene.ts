@@ -49,6 +49,10 @@ const SHELL_NOTES = [
   '沙滩上躺着一枚暖橘色的小海星，被海水冲得亮晶晶的。',
   '粉白色的贝壳边沾着细沙，贴近能听见小小的海风声。',
 ] as const
+const LANTERN_NOTES = [
+  '暖黄的黄铜马灯轻轻摇曳，把观海露台照得柔柔的。',
+  '灯芯跳着安静的小火苗，替海风里的两个人留一盏暖光。',
+] as const
 
 const isUiTarget = (target: EventTarget | null) =>
   typeof HTMLElement !== 'undefined' &&
@@ -441,8 +445,7 @@ export class SeasideScene extends Phaser.Scene {
     }
     if (item.kind === 'lantern') {
       this.hopTimer = 0.35
-      eventBus.emit('SEASIDE_TOGGLE_CLOCK', {})
-      this.flashNotice('拨亮了露营马灯，可以调整共享海面的日出日落。')
+      this.flashNotice(LANTERN_NOTES[this.flavorStep++ % LANTERN_NOTES.length])
       return
     }
     if (item.kind === 'picnic') {
