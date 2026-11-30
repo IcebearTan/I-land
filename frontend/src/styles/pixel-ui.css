@@ -47,11 +47,12 @@
 }
 
 /* 9-slice carved oak panels — explicit transparent border-color prevents black-border fallback */
-.px-panel {
+.px-panel,
+.wood-panel {
   border-style: solid;
   border-width: 18px;
   border-color: transparent;
-  border-image-source: url('/art-v2/ui/panel-wood.png');
+  border-image-source: var(--theme-panel-wood);
   border-image-slice: 9 fill;
   border-image-repeat: stretch;
   background-color: transparent;
@@ -65,7 +66,7 @@
   border-style: solid;
   border-width: 12px;
   border-color: transparent;
-  border-image-source: url('/art-v2/ui/panel-wood-compact.png');
+  border-image-source: var(--theme-panel-wood-compact);
   border-image-slice: 6 fill;
   border-image-repeat: stretch;
   background-color: transparent;
@@ -79,7 +80,7 @@
   border-style: solid;
   border-width: 12px;
   border-color: transparent;
-  border-image-source: url('/art-v2/ui/panel-dark.png');
+  border-image-source: var(--theme-panel-dark);
   border-image-slice: 6 fill;
   border-image-repeat: stretch;
   background-color: transparent;
@@ -90,7 +91,8 @@
 }
 
 /* 9-slice tactile pixel buttons — zero black rim on high-DPI displays */
-.px-btn {
+.px-btn,
+.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -101,7 +103,7 @@
   border-style: solid;
   border-width: 10px;
   border-color: transparent;
-  border-image-source: url('/art-v2/ui/btn-wood.png');
+  border-image-source: var(--theme-btn-wood);
   border-image-slice: 6 fill;
   border-image-repeat: stretch;
   background-color: transparent;
@@ -118,38 +120,45 @@
   transition: transform 60ms steps(2);
 }
 
-.px-btn:hover:not(:disabled) {
-  border-image-source: url('/art-v2/ui/btn-wood-hover.png');
+.px-btn:hover:not(:disabled),
+.btn:hover:not(:disabled) {
+  border-image-source: var(--theme-btn-wood-hover);
 }
 
 .px-btn:active:not(:disabled),
-.px-btn.is-active {
-  border-image-source: url('/art-v2/ui/btn-wood-pressed.png');
+.px-btn.is-active,
+.btn:active:not(:disabled) {
+  border-image-source: var(--theme-btn-wood-pressed);
   transform: translateY(2px);
 }
 
-.px-btn-accent {
-  border-image-source: url('/art-v2/ui/btn-accent.png');
+.px-btn-accent,
+.btn-primary {
+  border-image-source: var(--theme-btn-accent);
   color: var(--px-accent-ink);
   text-shadow: 0 1px 0 #1c383e;
 }
 
-.px-btn-accent:hover:not(:disabled) {
-  border-image-source: url('/art-v2/ui/btn-accent-hover.png');
+.px-btn-accent:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+  border-image-source: var(--theme-btn-accent-hover);
 }
 
-.px-btn-accent:active:not(:disabled) {
-  border-image-source: url('/art-v2/ui/btn-accent-pressed.png');
+.px-btn-accent:active:not(:disabled),
+.btn-primary:active:not(:disabled) {
+  border-image-source: var(--theme-btn-accent-pressed);
   transform: translateY(2px);
 }
 
-.px-btn:disabled {
+.px-btn:disabled,
+.btn:disabled {
   opacity: 0.58;
   cursor: default;
   transform: none;
 }
 
-.px-btn-sm {
+.px-btn-sm,
+.btn-mini {
   min-height: 38px;
   min-width: 38px;
   padding: 0 10px;
@@ -209,7 +218,7 @@
   border-style: solid;
   border-width: 8px;
   border-color: transparent;
-  border-image-source: url('/art-v2/ui/slot.png');
+  border-image-source: var(--theme-slot);
   border-image-slice: 5 fill;
   border-image-repeat: stretch;
   background-color: transparent;
@@ -232,7 +241,7 @@
 
 .px-slot.is-active,
 .px-slot[aria-pressed='true'] {
-  border-image-source: url('/art-v2/ui/slot-active.png');
+  border-image-source: var(--theme-slot-active);
 }
 
 /* Ribbon banner for titles — 16px hits exact 2x pixel grid at 150% scaling */
@@ -245,7 +254,7 @@
   border-style: solid;
   border-width: 10px 16px;
   border-color: transparent;
-  border-image-source: url('/art-v2/ui/ribbon-scroll.png');
+  border-image-source: var(--theme-ribbon-scroll);
   border-image-slice: 5 8 fill;
   border-image-repeat: stretch;
   background-color: transparent;
@@ -266,7 +275,7 @@
   border-style: solid;
   border-width: 6px;
   border-color: transparent;
-  border-image-source: url('/art-v2/ui/progress-track.png');
+  border-image-source: var(--theme-progress-track);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;
   image-rendering: pixelated;
@@ -274,7 +283,7 @@
 
 .px-progress-fill {
   height: 100%;
-  background-image: url('/art-v2/ui/progress-fill.png');
+  background-image: var(--theme-progress-fill);
   background-repeat: repeat-x;
   background-size: 24px 100%;
   image-rendering: pixelated;
@@ -288,7 +297,7 @@
   border-style: solid;
   border-width: 8px;
   border-color: transparent;
-  border-image-source: url('/art-v2/ui/slot.png');
+  border-image-source: var(--theme-slot);
   border-image-slice: 5 fill;
   border-image-repeat: stretch;
   image-rendering: pixelated;

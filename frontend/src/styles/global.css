@@ -25,22 +25,22 @@ body {
 :where(button, input, textarea, select) { font: inherit; font-weight: 400; font-synthesis: none; color: inherit; }
 :where([role="dialog"]):focus { outline: none; }
 
-/* Unified carved-oak pixel scrollbars across all scrollable panels */
-:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel) {
+/* Unified carved-oak pixel scrollbars across ALL scrollable island panels & lists */
+:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .login-wrap) {
   scrollbar-width: thin;
-  scrollbar-color: #8a5a38 #eed3a1;
+  scrollbar-color: var(--px-border) var(--px-cream-deep);
 }
-:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel)::-webkit-scrollbar {
+:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .login-wrap)::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
-:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel)::-webkit-scrollbar-track {
-  background: #eed3a1;
-  border-left: 2px solid #cfa76e;
+:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .login-wrap)::-webkit-scrollbar-track {
+  background: var(--px-cream-deep);
+  border-left: 2px solid var(--px-divider);
 }
-:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel)::-webkit-scrollbar-thumb {
-  background: #8a5a38;
-  border: 2px solid #68371d;
+:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .login-wrap)::-webkit-scrollbar-thumb {
+  background: var(--px-border);
+  border: 2px solid var(--px-wood-dark);
   border-radius: 0;
 }
 :where(button) { min-width: 36px; min-height: 36px; touch-action: manipulation; }
@@ -58,21 +58,7 @@ body {
 /* Calendar shortcut is now unified inside the Stardew HUD inventory slot */
 .calendar-shortcut { display: none !important; }
 
-/* Unified 9-slice carved oak panels & pixel buttons across all island modals */
-.wood-panel {
-  border-style: solid;
-  border-width: 18px;
-  border-color: transparent;
-  border-image-source: url('/art-v2/ui/panel-wood.png');
-  border-image-slice: 9 fill;
-  border-image-repeat: stretch;
-  background-color: transparent;
-  background-clip: padding-box;
-  color: var(--px-ink);
-  image-rendering: pixelated;
-  box-shadow: none;
-}
-
+/* 9-slice .wood-panel / .btn / .btn-primary / .btn-mini now unified in pixel-ui.css via --theme-* tokens */
 .btn, .text-button {
   font-size: 14px;
   line-height: 1.35;
@@ -81,37 +67,6 @@ body {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-
-.btn {
-  font-family: var(--px-font);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 2px 10px;
-  border-style: solid;
-  border-width: 10px;
-  border-color: transparent;
-  border-image-source: url('/art-v2/ui/btn-wood.png');
-  border-image-slice: 6 fill;
-  border-image-repeat: stretch;
-  background-color: transparent;
-  background-clip: padding-box;
-  color: var(--px-ink);
-  image-rendering: pixelated;
-  box-shadow: none;
-  transition: transform 60ms steps(2);
-}
-.btn:hover:not(:disabled) { border-image-source: url('/art-v2/ui/btn-wood-hover.png'); }
-.btn:active:not(:disabled) { border-image-source: url('/art-v2/ui/btn-wood-pressed.png'); transform: translateY(2px); }
-.btn-primary {
-  border-image-source: url('/art-v2/ui/btn-accent.png');
-  color: var(--px-accent-ink);
-  text-shadow: 0 1px 0 #1c383e;
-}
-.btn-primary:hover:not(:disabled) { border-image-source: url('/art-v2/ui/btn-accent-hover.png'); }
-.btn-primary:active:not(:disabled) { border-image-source: url('/art-v2/ui/btn-accent-pressed.png'); }
-.btn-mini { padding: 0 10px; min-height: 38px; border-width: 8px; font-size: 14px; }
 
 /* Tactile 2px pixel parchment chip button */
 .text-button {
@@ -161,12 +116,12 @@ body {
 .islander-select { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
 .islander-option {
   display: flex; align-items: center; flex-direction: column; gap: 6px; padding: 8px 6px;
-  border-style: solid; border-width: 8px; border-color: transparent; border-image-source: url('/art-v2/ui/slot.png');
+  border-style: solid; border-width: 8px; border-color: transparent; border-image-source: var(--theme-slot);
   border-image-slice: 5 fill; background: transparent; color: var(--px-ink);
   font-family: var(--px-font); font-size: 14px; cursor: pointer; image-rendering: pixelated;
 }
 .islander-desc { font-family: var(--px-font); font-size: 12px; color: var(--px-ink-soft); line-height: 1.45; }
-.islander-option[aria-pressed="true"] { border-image-source: url('/art-v2/ui/slot-active.png'); }
+.islander-option[aria-pressed="true"] { border-image-source: var(--theme-slot-active); }
 
 /* Mobile pixel D-Pad & contextual Stardew interact bubble */
 .island-controls { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
@@ -185,7 +140,7 @@ body {
   height: 96px;
   padding: 0;
   border: 0;
-  background: url('/art-v2/ui/dpad.png') center / 96px 96px no-repeat;
+  background: var(--theme-dpad) center / 96px 96px no-repeat;
   image-rendering: pixelated;
   opacity: 0.84;
   touch-action: none;

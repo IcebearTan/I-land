@@ -65,6 +65,24 @@
   --ui-room-mobile-seated-bottom: 160px;
   --ui-shore-mobile-bottom: 200px;
 
+  /* Unified 9-Slice UI Theme Asset Tokens (single source of truth for future festival skins) */
+  --theme-panel-wood: url('/art-v2/ui/panel-wood.png');
+  --theme-panel-wood-compact: url('/art-v2/ui/panel-wood-compact.png');
+  --theme-panel-dark: url('/art-v2/ui/panel-dark.png');
+  --theme-frame-ceremony: url('/art-v2/ui/frame-ceremony-oak.png');
+  --theme-ribbon-scroll: url('/art-v2/ui/ribbon-scroll.png');
+  --theme-btn-wood: url('/art-v2/ui/btn-wood.png');
+  --theme-btn-wood-hover: url('/art-v2/ui/btn-wood-hover.png');
+  --theme-btn-wood-pressed: url('/art-v2/ui/btn-wood-pressed.png');
+  --theme-btn-accent: url('/art-v2/ui/btn-accent.png');
+  --theme-btn-accent-hover: url('/art-v2/ui/btn-accent-hover.png');
+  --theme-btn-accent-pressed: url('/art-v2/ui/btn-accent-pressed.png');
+  --theme-slot: url('/art-v2/ui/slot.png');
+  --theme-slot-active: url('/art-v2/ui/slot-active.png');
+  --theme-progress-track: url('/art-v2/ui/progress-track.png');
+  --theme-progress-fill: url('/art-v2/ui/progress-fill.png');
+  --theme-dpad: url('/art-v2/ui/dpad.png');
+
   /* Legacy aliases mapped cleanly onto the unified palette */
   --cream: var(--ui-paper-raised);
   --wood: #e8c48f;
