@@ -26,6 +26,7 @@
    - **后端 REST 优先**：新路由统一复用 `Depends(get_current_user)`，天然支持浏览器 Cookie 与本机回环分账号 Agent Token；若涉及账号安全/真人专属动作则显式使用 `Depends(require_human_session)`。
    - **补入聚合摘要**：将核心计数或最新状态接入 `GET /api/agent/digest`（`backend/app/routers/agent.py`）。
    - **注册 CLI 与 Skill**：在 `openclaw-skills/iland-companion/tools/iland_cli.py` 增加对应子命令，并在 `openclaw-skills/iland-companion/SKILL.md` 补充调用示例与仪式感/权限边界。
+8. **安全发布铁律（必读 `docs/SAFE_DEPLOY_SOP.md`）**：上线一律走 `scripts/publish_cloud.ps1`（内置在线用户守卫、云端漂移校验、WAL 安全部署前 DB 快照、双代前端哈希资源保留与失败自动回滚）；若对象正在岛上活跃优先使用 `-WaitForIdle`，严禁手动 `rm -rf` 覆盖云端代码或直接修改 `/var/lib/couple-space/iland/` 数据文件。
 
 ## 常用命令
 
