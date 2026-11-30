@@ -12,30 +12,30 @@ $ErrorActionPreference = "Stop"
 function Invoke-CloudBash {
     param([string]$Script, [int]$Retries = 3)
     $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes(($Script -replace "`r", "")))
+    $rc = 1
     for ($i = 1; $i -le $Retries; $i++) {
-        & ssh.exe -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 $CloudHost "echo $b64 | base64 -d | bash"
-        if ($LASTEXITCODE -eq 0) { return 0 }
-        if ($LASTEXITCODE -eq 42 -or $LASTEXITCODE -eq 43) { return $LASTEXITCODE }
+        & ssh.exe -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 $CloudHost "echo $b64 | base64 -d | bash" | Out-Host
+        $rc = $LASTEXITCODE
+        if ($rc -eq 0 -or $rc -eq 42 -or $rc -eq 43) { return $rc }
         if ($i -lt $Retries) {
-            Write-Host "SSH command attempt $i failed (exit $LASTEXITCODE), retrying..." -ForegroundColor Yellow
+            Write-Host "SSH command attempt $i failed (exit $rc), retrying..." -ForegroundColor Yellow
             Start-Sleep -Seconds 2
         }
     }
-    return $LASTEXITCODE
+    return $rc
 }
 
 Write-Host "=== [1/5] Pre-flight check: live users & cloud drift guard ===" -ForegroundColor Cyan
 $allowDriftFlag = if ($AllowCloudDrift) { "1" } else { "0" }
 $forceFlag = if ($ForceRestart) { "1" } else { "0" }
 
-$driftScript = @"
+$driftScript = "ALLOW_DRIFT=$allowDriftFlag`n" + @'
 set -euo pipefail
-ALLOW_DRIFT=$allowDriftFlag
 if [ -f /opt/couple-space/iland/.deploy-manifest.sha256 ]; then
   if ! (cd /opt/couple-space/iland && sha256sum -c --quiet .deploy-manifest.sha256 2>/tmp/iland-drift.log); then
     echo "[GUARD] Cloud files inside /opt/couple-space/iland differ from last deploy manifest:"
     (cd /opt/couple-space/iland && sha256sum -c .deploy-manifest.sha256 2>&1 | grep -v ': OK$' || true)
-    if [ "\$ALLOW_DRIFT" != "1" ]; then
+    if [ "$ALLOW_DRIFT" != "1" ]; then
       echo "[ABORT] Refusing to overwrite cloud-modified files. Inspect or pass -AllowCloudDrift."
       exit 43
     fi
@@ -46,7 +46,7 @@ if [ -f /opt/couple-space/iland/.deploy-manifest.sha256 ]; then
 else
   echo "[INFO] First manifest-tracked deploy; baseline will be recorded after swap."
 fi
-"@
+'@
 $driftRc = Invoke-CloudBash -Script $driftScript -Retries 3
 if ($driftRc -eq 43) { throw "Aborted due to cloud file drift in /opt/couple-space/iland." }
 if ($driftRc -ne 0) { throw "Pre-flight cloud drift check failed (exit $driftRc)." }
@@ -54,7 +54,7 @@ if ($driftRc -ne 0) { throw "Pre-flight cloud drift check failed (exit $driftRc)
 $checkBusyScript = @'
 set -euo pipefail
 TOKEN="$(systemctl show couple-iland.service -p Environment --value | tr ' ' '\n' | grep '^ILAND_AGENT_TOKENS=' | sed -E 's/.*bear:([^," ]+).*/\1/' || true)"
-RECENT_HITS="$(journalctl -u couple-iland.service --since '90 seconds ago' --no-pager 2>/dev/null | grep -E 'HTTP/1\.1" (200|201|204|304)' | grep -v '127\.0\.0\.1:' | wc -l || echo 0)"
+RECENT_HITS="$({ journalctl -u couple-iland.service --since '90 seconds ago' --no-pager 2>/dev/null | grep -E 'HTTP/1\.1" (200|201|204|304)' | grep -v '127\.0\.0\.1:' || true; } | wc -l | tr -d '[:space:]')"
 python3 - "$TOKEN" "$RECENT_HITS" <<'PY'
 import json, sys, urllib.request
 token, recent_hits = sys.argv[1], int(sys.argv[2].strip() or "0")
@@ -164,10 +164,10 @@ if [ -d /opt/couple-space/iland-next/frontend-dist/assets ]; then
     if [ -f /opt/couple-space/iland/frontend-dist/.own-assets.list ]; then
       while IFS= read -r fname; do
         [ -n "$fname" ] && [ -f "/opt/couple-space/iland/frontend-dist/assets/$fname" ] && \
-          cp -n "/opt/couple-space/iland/frontend-dist/assets/$fname" /opt/couple-space/iland-next/frontend-dist/assets/ || true
+          cp --update=none "/opt/couple-space/iland/frontend-dist/assets/$fname" /opt/couple-space/iland-next/frontend-dist/assets/ || true
       done < /opt/couple-space/iland/frontend-dist/.own-assets.list
     else
-      cp -rn /opt/couple-space/iland/frontend-dist/assets/. /opt/couple-space/iland-next/frontend-dist/assets/ || true
+      cp -r --update=none /opt/couple-space/iland/frontend-dist/assets/. /opt/couple-space/iland-next/frontend-dist/assets/ || true
     fi
   fi
 fi
