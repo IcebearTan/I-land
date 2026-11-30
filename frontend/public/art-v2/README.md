@@ -34,3 +34,4 @@ Editable sources and integration notes live in `docs/planning/designs/art-02/`. 
 - `art-v2/trees/` (4 PNGs): 18 棵主岛普通橡树与橄榄树 `64×72` 同画布双层 PNG（`oak-trunk/canopy`、`olive-trunk/canopy`）
 - `art-v2/grove/` (5 PNGs): 《古树荫下》近景古树双层特写（`grove-oak-trunk/canopy`）+ 手工编织野餐地毯（`grove-mat`）+ 树桩清茶（`grove-tea-stump`）+ 玻璃罐灯（`grove-jar-lantern`）
 - `art-v2/login/` (4 PNGs): 登录页 `16-bit` 暖阳（`sun`）与 3 款 1:1 蓬松像素云（`cloud-big/med/small`）
+- `art-v2/seaside/` (12 PNGs): 看海场景 `16-bit` 雕花橡木露台+毯垫（`seaside-deck`）、漂流木柱（`seaside-post`）、黄铜马灯日/夜双态（`seaside-lantern-{day,lit}`）、热茶杯（`seaside-cups`）、藤编野餐篮（`seaside-basket`）、礁岸海星/扇贝/卵石、大小双款滨海芦苇簇与玉白满月（`seaside-moon`）

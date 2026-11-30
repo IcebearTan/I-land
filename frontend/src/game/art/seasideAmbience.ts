@@ -1,6 +1,8 @@
 import Phaser from 'phaser'
+import { LOGIN_ART_KEYS } from '../../visual/artV2'
 import { hash2 } from '../art'
 import { makeTexture } from '../pixels'
+import { seasideShoreEdge } from './seasideBackdrop'
 import { seasideCampAnchors, type SeasideCampLayout } from './seasideCamp'
 import { celestialAt, seasideMoodAt } from './seasidePalette'
 
@@ -15,49 +17,14 @@ export interface SeasideAmbienceInput {
 }
 
 const CLOUD_KEYS = [
-  'seaside-cloud-a-v3',
-  'seaside-cloud-b-v3',
-  'seaside-cloud-c-v3',
-  'seaside-cloud-d-v3',
+  LOGIN_ART_KEYS.cloudBig,
+  LOGIN_ART_KEYS.cloudMed,
+  LOGIN_ART_KEYS.cloudSmall,
+  LOGIN_ART_KEYS.cloudMed,
 ] as const
 const HEART_KEY = 'seaside-tiny-heart-v2'
 const GULL_KEYS = ['seaside-gull-up-v2', 'seaside-gull-dn-v2'] as const
-
-// 4 款原生 1:1 整数像素云朵（不同幅宽层次，彻底取代旧版非整数 setScale 1.05~1.5）
-const CLOUD_SHAPES: readonly (readonly string[])[] = [
-  [
-    '..............xxxxxxxxxxxx..............',
-    '........xxxxxxxxxxxxxxxxxxxxxxxx........',
-    '....xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx....',
-    '.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
-    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-    '.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
-    '..oooooooooooooooooooooooooooooooooooo..',
-  ],
-  [
-    '..................xxxxxxxxxxxxxx................',
-    '..........xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx........',
-    '.....xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...',
-    '..xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
-    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-    '.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
-    '..oooooooooooooooooooooooooooooooooooooooooooo..',
-  ],
-  [
-    '........xxxxxxxx........',
-    '....xxxxxxxxxxxxxxxx....',
-    '.xxxxxxxxxxxxxxxxxxxxxx.',
-    'xxxxxxxxxxxxxxxxxxxxxxxx',
-    '.oooooooooooooooooooooo.',
-  ],
-  [
-    '..........xxxxxxxxxx..........',
-    '.....xxxxxxxxxxxxxxxxxxxx.....',
-    '.xxxxxxxxxxxxxxxxxxxxxxxxxxxx.',
-    'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
-    '..oooooooooooooooooooooooooo..',
-  ],
-]
+const TIDE_PERIOD_MS = 6800
 
 const HEART_SHAPE = [
   '.x.x.',
@@ -91,7 +58,9 @@ interface CloudObj {
 }
 
 interface WaveRibbon {
-  sprite: Phaser.GameObjects.Rectangle
+  swash: Phaser.GameObjects.Rectangle
+  wetSheen: Phaser.GameObjects.Rectangle
+  foam: Phaser.GameObjects.Rectangle
   xRatio: number
   wRatio: number
   phase: number
@@ -176,11 +145,6 @@ export class SeasideAmbience {
     )
     if (!this.enabled) return
 
-    CLOUD_KEYS.forEach((key, idx) => {
-      if (!scene.textures.exists(key)) {
-        makeTexture(scene, key, CLOUD_SHAPES[idx] as string[], { x: '#ffffff', o: '#cfd8e6' })
-      }
-    })
     if (!scene.textures.exists(HEART_KEY)) {
       makeTexture(scene, HEART_KEY, HEART_SHAPE, { x: '#ffa3b5' })
     }
@@ -191,35 +155,47 @@ export class SeasideAmbience {
       makeTexture(scene, GULL_KEYS[1], GULL_DN, { x: '#ffffff' })
     }
 
-    // 1. 4 朵分层视差慢漂像素云（100% 原生 1:1 整数网格）
+    // 1. 4 朵分层视差慢漂 16-bit PNG 像素云（与登录页同源，100% 1:1 整数网格）
     const cloudSpecs: ReadonlyArray<readonly [number, number, number, number]> = [
-      [0, 0.14, 0.34, 0.0022],
+      [0, 0.14, 0.30, 0.0022],
       [1, 0.56, 0.22, 0.0017],
-      [2, 0.80, 0.60, 0.0028],
-      [3, 0.36, 0.72, 0.0014],
+      [2, 0.80, 0.56, 0.0028],
+      [3, 0.36, 0.68, 0.0014],
     ]
     cloudSpecs.forEach(([shapeIdx, bx, yr, speed]) => {
+      const key = CLOUD_KEYS[shapeIdx]
+      if (!scene.textures.exists(key)) return
       const sprite = scene.add
-        .image(0, 0, CLOUD_KEYS[shapeIdx])
+        .image(0, 0, key)
         .setOrigin(0.5)
         .setDepth(2)
-        .setAlpha(0.72)
+        .setAlpha(0.86)
       this.clouds.push({ sprite, baseX: bx, yRatio: yr, speed })
     })
 
-    // 2. 30 段柔缓涌退的拍岸浪花（双层错相形成呼吸海浪）
+    // 2. 三层有机潮涨潮落系统（24 段沿岸浅水漫滩舌 + 退潮湿沙反光痕 + 像素白浪沫脊，双浪错相交替）
     for (let layer = 0; layer < 2; layer++) {
-      const segs = 15
+      const segs = 24
       for (let i = 0; i < segs; i++) {
-        const sprite = scene.add
-          .rectangle(0, 0, 20, layer === 0 ? 2 : 1, 0xfffaf0, 0)
+        const wetSheen = scene.add
+          .rectangle(0, 0, 16, 4, 0x9c8264, 0)
+          .setOrigin(0, 0)
+          .setDepth(2.8)
+        const swash = scene.add
+          .rectangle(0, 0, 16, 4, 0x7ec0d8, 0)
+          .setOrigin(0, 0)
+          .setDepth(3.2 + layer * 0.1)
+        const foam = scene.add
+          .rectangle(0, 0, 16, layer === 0 ? 2 : 1, 0xfffaf0, 0)
           .setOrigin(0, 0.5)
-          .setDepth(3 + layer)
+          .setDepth(3.8 + layer * 0.2)
         this.waves.push({
-          sprite,
+          swash,
+          wetSheen,
+          foam,
           xRatio: i / segs,
-          wRatio: 1 / segs + 0.025,
-          phase: i * 0.42 + layer * 2.1,
+          wRatio: 1 / segs + 0.015,
+          phase: i * 0.34 + layer * 1.9,
           layer,
         })
       }
@@ -332,9 +308,9 @@ export class SeasideAmbience {
     const t = reducedMotion ? 0 : elapsed
     const waterH = Math.max(1, layout.shore - layout.horizon)
 
-    // 1. 慢漂像素云
+    // 1. 慢漂 16-bit PNG 像素云
     const cloudTint = rgbToInt(m.cloudLit)
-    const cloudAlpha = 0.72 - m.night * 0.36
+    const cloudAlpha = 0.88 - m.night * 0.24
     for (const c of this.clouds) {
       const span = width + 80
       const x = (((c.baseX * span + t * c.speed) % span) + span) % span - 40
@@ -342,22 +318,67 @@ export class SeasideAmbience {
       c.sprite.setPosition(Math.round(x), y).setTint(cloudTint).setAlpha(cloudAlpha)
     }
 
-    // 2. 60 FPS 柔缓拍岸潮汐浪沫
+    // 2. 60 FPS 有机潮涨潮落动效：浅水舌缓慢漫上沙滩 → 像素白浪沫舒展 → 退潮留下反光湿沙痕
     const foamColor = rgbToInt(m.foam)
+    const swashColor = rgbToInt(m.seaNear)
+    const wetColor = rgbToInt(m.wetSand)
     for (const w of this.waves) {
       const x = Math.floor(w.xRatio * width)
       const segW = Math.ceil(w.wRatio * width) + 1
       const midX = x + segW * 0.5
-      const curve = Math.round(4 * Math.sin((midX / Math.max(1, width)) * Math.PI) + 2 * Math.sin(midX / 52))
-      const cycle = ((t * 0.00032 + w.layer * 0.5) % 1 + 1) % 1
-      // 正弦推上沙滩再缓慢退回
-      const surge = Math.sin(cycle * Math.PI)
-      const localRipple = reducedMotion ? 0 : Math.sin(t * 0.0016 + w.phase) * 1.1
-      const y = layout.shore + curve - 2 + surge * (w.layer === 0 ? 5.2 : 3.2) + localRipple
-      const alpha = reducedMotion
-        ? w.layer === 0 ? 0.42 : 0.18
-        : Math.sin(cycle * Math.PI) * (w.layer === 0 ? 0.72 : 0.44) * (1 - m.night * 0.28)
-      w.sprite.setPosition(x, Math.round(y)).setSize(segW, w.layer === 0 ? 2 : 1).setFillStyle(foamColor).setAlpha(alpha)
+      const baseEdge = seasideShoreEdge(width, layout.shore, midX)
+      const alongWave = Math.sin(w.xRatio * Math.PI * 3.5 + w.layer * 1.4) * 0.055
+      const cycle = reducedMotion
+        ? (w.layer === 0 ? 0.34 : 0.84)
+        : (((t / TIDE_PERIOD_MS) + w.layer * 0.5 + alongWave) % 1 + 1) % 1
+
+      // 非对称自然潮汐曲线：前 42% 舒缓推上沙滩，后 58% 悠长退回大海
+      const surge = cycle < 0.42
+        ? Math.sin((cycle / 0.42) * (Math.PI * 0.5))
+        : Math.pow(Math.cos(((cycle - 0.42) / 0.58) * (Math.PI * 0.5)), 1.25)
+
+      const ripple = reducedMotion ? 0 : Math.sin(t * 0.0017 + w.phase) * 1.1
+      const maxReach = w.layer === 0 ? 7.5 : 4.5
+      const startY = baseEdge - 2
+      const crestY = startY + surge * maxReach + ripple
+      const swashH = Math.max(0, Math.round(crestY - startY))
+
+      // 2a. 潮汐浅水漫滩舌（随涌浪漫过沙滩再轻柔退去）
+      const swashAlpha = swashH > 0
+        ? surge * (w.layer === 0 ? 0.56 : 0.30) * (1 - m.night * 0.16)
+        : 0
+      w.swash
+        .setPosition(x, Math.round(startY))
+        .setSize(segW, Math.max(1, swashH))
+        .setFillStyle(swashColor)
+        .setAlpha(swashAlpha)
+
+      // 2b. 退潮后留在高潮线附近的湿润反光沙痕（逐渐收干淡出）
+      const ebbPhase = cycle > 0.42 ? (cycle - 0.42) / 0.58 : 0
+      const wetAlpha = w.layer === 0 && ebbPhase > 0.02
+        ? Math.pow(1 - ebbPhase, 1.45) * 0.42 * (1 - m.night * 0.22)
+        : 0
+      const highMarkY = baseEdge + maxReach - 1
+      const wetTop = Math.min(highMarkY, Math.round(crestY))
+      const wetH = Math.max(1, Math.round(highMarkY - wetTop + 1))
+      w.wetSheen
+        .setPosition(x, wetTop)
+        .setSize(segW, wetH)
+        .setFillStyle(wetColor)
+        .setAlpha(wetAlpha)
+
+      // 2c. 浪尖白色像素蕾丝泡沫缘
+      const foamStrength = cycle < 0.48
+        ? Math.sin((cycle / 0.48) * Math.PI * 0.72)
+        : Math.pow(Math.max(0, 1 - (cycle - 0.48) / 0.52), 1.35)
+      const foamAlpha = reducedMotion
+        ? (w.layer === 0 ? 0.58 : 0.24)
+        : foamStrength * (w.layer === 0 ? 0.86 : 0.46) * (1 - m.night * 0.22)
+      w.foam
+        .setPosition(x, Math.round(crestY))
+        .setSize(segW, w.layer === 0 && surge > 0.35 ? 2 : 1)
+        .setFillStyle(foamColor)
+        .setAlpha(foamAlpha)
     }
 
     // 3. 海面波光碎金与日月光路微晃
@@ -503,7 +524,11 @@ export class SeasideAmbience {
 
   destroy(): void {
     for (const c of this.clouds) c.sprite.destroy()
-    for (const w of this.waves) w.sprite.destroy()
+    for (const w of this.waves) {
+      w.swash.destroy()
+      w.wetSheen.destroy()
+      w.foam.destroy()
+    }
     for (const g of this.glints) g.sprite.destroy()
     for (const st of this.stars) st.sprite.destroy()
     for (const f of this.fireflies) f.sprite.destroy()

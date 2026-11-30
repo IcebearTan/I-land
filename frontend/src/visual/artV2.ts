@@ -48,6 +48,22 @@ export const LOGIN_ART_KEYS = {
   cloudSmall: 'login-cloud-small-v2',
 } as const
 
+/** 阶段 2.5B · 看海场景 12 件 16-bit PNG 营地与海岸精灵（零焊死沙草）。 */
+export const SEASIDE_ART_KEYS = {
+  deck: 'seaside-deck-v2',
+  post: 'seaside-post-v2',
+  lanternDay: 'seaside-lantern-day-v2',
+  lanternLit: 'seaside-lantern-lit-v2',
+  cups: 'seaside-cups-v2',
+  basket: 'seaside-basket-v2',
+  starfish: 'seaside-starfish-v2',
+  shell: 'seaside-shell-v2',
+  pebble: 'seaside-pebble-v2',
+  reed: 'seaside-reed-v2',
+  reedSmall: 'seaside-reed-small-v2',
+  moon: 'seaside-moon-v2',
+} as const
+
 export const CHARACTER_ORIGIN = { x: .5, y: 29 / 32 } as const
 export const CHARACTER_FOOT = { width: 8, height: 4, offsetX: 12, offsetY: 25 } as const
 export type Facing = 'down' | 'up' | 'left' | 'right'
@@ -109,4 +125,18 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(LOGIN_ART_KEYS.cloudBig, '/art-v2/login/cloud-big.png')
   scene.load.image(LOGIN_ART_KEYS.cloudMed, '/art-v2/login/cloud-med.png')
   scene.load.image(LOGIN_ART_KEYS.cloudSmall, '/art-v2/login/cloud-small.png')
+
+  // Phase 2.5B · SeasideScene 16-bit carved-oak deck, brass lantern, cups, basket & coastal props
+  scene.load.image(SEASIDE_ART_KEYS.deck, '/art-v2/seaside/seaside-deck.png')
+  scene.load.image(SEASIDE_ART_KEYS.post, '/art-v2/seaside/seaside-post.png')
+  scene.load.image(SEASIDE_ART_KEYS.lanternDay, '/art-v2/seaside/seaside-lantern-day.png')
+  scene.load.image(SEASIDE_ART_KEYS.lanternLit, '/art-v2/seaside/seaside-lantern-lit.png')
+  scene.load.image(SEASIDE_ART_KEYS.cups, '/art-v2/seaside/seaside-cups.png')
+  scene.load.image(SEASIDE_ART_KEYS.basket, '/art-v2/seaside/seaside-basket.png')
+  scene.load.image(SEASIDE_ART_KEYS.starfish, '/art-v2/seaside/seaside-starfish.png')
+  scene.load.image(SEASIDE_ART_KEYS.shell, '/art-v2/seaside/seaside-shell.png')
+  scene.load.image(SEASIDE_ART_KEYS.pebble, '/art-v2/seaside/seaside-pebble.png')
+  scene.load.image(SEASIDE_ART_KEYS.reed, '/art-v2/seaside/seaside-reed.png')
+  scene.load.image(SEASIDE_ART_KEYS.reedSmall, '/art-v2/seaside/seaside-reed-small.png')
+  scene.load.image(SEASIDE_ART_KEYS.moon, '/art-v2/seaside/seaside-moon.png')
 }
