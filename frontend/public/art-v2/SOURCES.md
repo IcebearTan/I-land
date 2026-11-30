@@ -6,3 +6,4 @@
 - The ART-01 ImageGen concept image remains a design reference only. None of its raster pixels were cropped, scaled or copied into these runtime assets.
 - All PNGs are generated from editable native-grid source in `docs/planning/designs/art-02/source/`; no resampling is used to manufacture runtime frames. Nearest-neighbour enlargements are confined to previews outside this directory.
 - Chinese text exists only on evaluation boards, using an installed system font; no UI text is baked into runtime images.
+- 2026-11-30 Phase 1 & Phase 2 unification assets (`ui/icons/*`, `ceremony/*`, `props/*`, `trees/*`, `grove/*`, `login/*`) are custom-authored for I-land in 16-bit indexed/hard-edge pixel style harmonized to the island's warm carved-oak & Stardew foliage palettes, with zero semi-transparent pixels and zero `#000000` outlines.

@@ -15,6 +15,7 @@ import {
   paintGrove,
   type GroveEffectsController,
 } from '../art/groveArt'
+import { groveSpriteTints } from '../art/groveBackdrop'
 import {
   clampGrovePoint,
   findNearbyGroveInteraction,
@@ -407,10 +408,11 @@ export class GroveScene extends Phaser.Scene {
       const compChanged = prevMembers.find((o) => o.account !== member.account)?.pose !== comp?.pose
       if (!actor) {
         const spawn = groveActorPosition(this.width, this.height, member.seat, member.pose, comp?.pose)
+        const tint = groveSpriteTints(readGroveClock().hour).props
         actor = {
           member, arriving: false, stepping: 'none', walkFacing: 'down',
           baseX: spawn.x, baseY: spawn.y, baseRot: 0, generation: 0,
-          image: this.add.image(spawn.x, spawn.y, CHARACTER_ATLAS, actorFrame(member.sprite, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(14 + member.seat),
+          image: this.add.image(spawn.x, spawn.y, CHARACTER_ATLAS, actorFrame(member.sprite, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(14 + member.seat).setTint(tint),
         }
         this.actors.set(member.account, actor)
       }
@@ -700,6 +702,8 @@ export class GroveScene extends Phaser.Scene {
   private paint(forceEffects = false): void {
     const { hour } = readGroveClock()
     paintGrove(this, this.width, this.height, hour)
+    const { props } = groveSpriteTints(hour)
+    for (const actor of this.actors.values()) actor.image.setTint(props)
     this.effects?.update(this.effectsPayload(hour, forceEffects))
   }
 

@@ -19,3 +19,18 @@ Editable sources and integration notes live in `docs/planning/designs/art-02/`. 
 `walkable`、`walls`、`furniture`、`interaction-bounds`、`anchors` 五个对象层分别保存地板范围、墙体、脚底占地、视觉点击区和门/坐席/起身/动态内容锚点。对象层默认隐藏只影响编辑预览，不关闭碰撞或交互。`src/interior/layout.ts` 在构建时直接读取此地图，禁止再维护第二套坐标常量；编辑后重新构建。
 
 本地图沿用联合验收后的坐标，并已用 Phaser 自带 Tiled 对象/图像解析器与运行时读取结果核对；没有在 Tiled 桌面应用中进行额外手工验收。主岛 Tiled 地图仍属后续工作。
+
+## 2026-11-30 美术资产统一化升级（阶段一 + 阶段二 · 134 PNGs 零冗余）
+
+全库已完成像素规格统一与零引用清理（共 **134 张** 静态 PNG，全部强制 `0` 半透明像素、`0` `#000000` 纯黑、`1:1` 整数像素网格，且树根与地面道具底部零焊死绿草以兼容后续节日雪地换肤）：
+
+- `art-v2/` (4 PNGs): `characters-atlas.png`、`home-atlas.png`、`ancient-oak-trunk.png`、`ancient-oak-canopy.png`
+- `art-v2/characters/` (2 PNGs): DOM 角色静帧 `bear-idle-down.png`、`her-idle-down.png`（已清理 54 张未引用散图与旧 JSON）
+- `art-v2/home/` (14 PNGs): `home-room.tmj` 引用的 14 层日间底图（已清理 28 张未引用散图）
+- `art-v2/ui/` (17 PNGs): 雕花橡木与羊皮纸 9-slice 框体、按钮、槽位、牌匾，100% 绑定 `tokens.css` `--theme-*` 令牌
+- `art-v2/ui/icons/` (60 PNGs): 全岛唯一统一的 `16×16` `PixelIcon` 像素图标库（覆盖 HUD、花圃、18 枚纪念日贴纸、6 枚天气章与 12 枚心情表情章，统一 `#59301b` 暖橡木描边）
+- `art-v2/ceremony/` (16 PNGs): 时间胶囊埋藏/掘出仪式 V2（双层树根壤土 + 4 龄期铜盒 + 信/相框/锁 + 3 地面标记）
+- `art-v2/props/` (8 PNGs): 主岛签名道具（`mailbox`、`mailbox-unread`、`bench`、`lantern`、`bottle`、`seaside-waymark`、`seaside-cushion`、`seaside-shell`）
+- `art-v2/trees/` (4 PNGs): 18 棵主岛普通橡树与橄榄树 `64×72` 同画布双层 PNG（`oak-trunk/canopy`、`olive-trunk/canopy`）
+- `art-v2/grove/` (5 PNGs): 《古树荫下》近景古树双层特写（`grove-oak-trunk/canopy`）+ 手工编织野餐地毯（`grove-mat`）+ 树桩清茶（`grove-tea-stump`）+ 玻璃罐灯（`grove-jar-lantern`）
+- `art-v2/login/` (4 PNGs): 登录页 `16-bit` 暖阳（`sun`）与 3 款 1:1 蓬松像素云（`cloud-big/med/small`）
