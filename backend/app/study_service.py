@@ -8,7 +8,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, select
 
 from .attachments import attachment_out
-from .models import Attachment, StudyMessage, StudySession, StudyTimerState, User
+from .models import Attachment, StudyMessage, StudySession, StudyTimerState, User, Visit
 
 ACCOUNTS = ("bear", "her")
 SHANGHAI_TZ = timezone(timedelta(hours=8))
@@ -102,6 +102,35 @@ def record_session_if_qualified(
     return session_row
 
 
+def sync_study_visit_note(
+    db: Session,
+    *,
+    account: str,
+    phase: str,
+    goal_text: str = "",
+    recorded_session: bool = False,
+    at_dt: Optional[datetime] = None,
+) -> None:
+    """同步更新 Visit.action_note：专注中写当前状态，结束/休息/超时后自动清理或转为完成态。"""
+    user = db.exec(select(User).where(User.name == account)).first()
+    if user is None or user.id is None:
+        return
+    now_dt = at_dt or datetime.utcnow()
+    visit = db.get(Visit, user.id)
+    if phase in ("focusing", "stopwatch"):
+        clean_goal = (goal_text or "").strip()
+        note = f"正在阁楼自习（{clean_goal}）" if clean_goal else "正在阁楼书房专注"
+        if visit is None:
+            visit = Visit(user_id=user.id, last_seen=now_dt, action_note=note)
+        else:
+            visit.last_seen = now_dt
+            visit.action_note = note
+        db.add(visit)
+    elif visit is not None and (visit.action_note or "").startswith("正在阁楼"):
+        visit.action_note = "在阁楼完成了一轮自习" if recorded_session else ""
+        db.add(visit)
+
+
 def settle_study_timers(
     db: Session,
     now_ms: int,
@@ -117,7 +146,7 @@ def settle_study_timers(
 
     for acc, row in rows.items():
         if row.phase == "focusing" and row.ends_at_ms > 0 and now_ms >= row.ends_at_ms:
-            record_session_if_qualified(
+            recorded = record_session_if_qualified(
                 db,
                 account=acc,
                 goal_text=row.goal_text,
@@ -139,6 +168,13 @@ def settle_study_timers(
             row.version += 1
             row.updated_at = now_dt
             db.add(row)
+            sync_study_visit_note(
+                db,
+                account=acc,
+                phase=row.phase,
+                recorded_session=recorded is not None,
+                at_dt=now_dt,
+            )
             changed = True
         elif row.phase == "resting" and row.ends_at_ms > 0 and now_ms >= row.ends_at_ms:
             row.phase = "idle"
@@ -148,10 +184,11 @@ def settle_study_timers(
             row.version += 1
             row.updated_at = now_dt
             db.add(row)
+            sync_study_visit_note(db, account=acc, phase="idle", recorded_session=False, at_dt=now_dt)
             changed = True
         elif row.phase == "stopwatch" and row.started_at_ms > 0 and now_ms - row.started_at_ms >= MAX_STOPWATCH_MS:
             end_ms = row.started_at_ms + MAX_STOPWATCH_MS
-            record_session_if_qualified(
+            recorded = record_session_if_qualified(
                 db,
                 account=acc,
                 goal_text=row.goal_text,
@@ -167,6 +204,13 @@ def settle_study_timers(
             row.version += 1
             row.updated_at = now_dt
             db.add(row)
+            sync_study_visit_note(
+                db,
+                account=acc,
+                phase="idle",
+                recorded_session=recorded is not None,
+                at_dt=now_dt,
+            )
             changed = True
 
     if changed:

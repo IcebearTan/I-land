@@ -94,9 +94,12 @@ export function StudyPomodoroBar({
       <div className="study-seats-grid">
         {([myAccount, partnerAcc] as const).map((acc) => {
           const t = timers[acc]
-          const isMe = acc === myAccount
           const inRoom = presentSet.has(acc)
           const active = t.phase === 'focusing' || t.phase === 'stopwatch'
+          const phaseText =
+            inRoom || t.phase !== 'idle'
+              ? `${PHASE_COPY[t.phase]}${t.phase !== 'idle' && t.synced_with ? ' · 已同频' : ''}`
+              : '暂未入座'
           return (
             <div
               key={acc}
@@ -111,13 +114,13 @@ export function StudyPomodoroBar({
                     <span className="study-seat-name">{names[acc]}</span>
                     <span className={`study-presence-dot${inRoom ? ' is-online' : ''}`} title={inRoom ? '在书房内' : '暂未进屋'} />
                   </div>
-                  <span className="study-seat-phase">{inRoom || t.phase !== 'idle' ? PHASE_COPY[t.phase] : '暂未入座'}</span>
+                  <span className="study-seat-phase">{phaseText}</span>
                 </div>
                 <StudyTimerReadout
                   timer={t}
                   serverOffsetMs={serverOffsetMs}
                   className="study-seat-clock"
-                  onExpire={isMe ? onTimerExpire : undefined}
+                  onExpire={onTimerExpire}
                 />
               </div>
               {t.goal_text && t.phase !== 'idle' && (

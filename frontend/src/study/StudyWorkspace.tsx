@@ -32,8 +32,18 @@ const DEFAULT_TIMER = (account: StudyAccount): StudyTimer => ({
   ends_at_ms: 0,
   goal_text: '',
   synced_with: '',
-  version: 1,
+  version: 0,
 })
+
+function mergeTimers(
+  prev: { bear: StudyTimer; her: StudyTimer },
+  incoming: { bear: StudyTimer; her: StudyTimer },
+): { bear: StudyTimer; her: StudyTimer } {
+  return {
+    bear: incoming.bear.version > 0 && incoming.bear.version >= prev.bear.version ? incoming.bear : prev.bear,
+    her: incoming.her.version > 0 && incoming.her.version >= prev.her.version ? incoming.her : prev.her,
+  }
+}
 
 export function StudyWorkspace({
   user,
@@ -86,14 +96,15 @@ export function StudyWorkspace({
         setRecentGoals(ov.recent_goals)
         setSceneState((prev) => ({
           ...prev,
-          timers: ov.timers,
+          timers: mergeTimers(prev.timers, ov.timers),
           latestMessageId: Math.max(prev.latestMessageId, ov.latest_message_id),
           serverOffsetMs: ov.server_now_ms - Date.now(),
         }))
         const pPhase = ov.timers[partnerAcc].phase
+        const pInRoom = ov.members.some((m) => m.account === partnerAcc)
         eventBus.emit('STUDY_ROOF_STATUS', {
           lit: ov.roof_lit,
-          companionFocusing: pPhase === 'focusing' || pPhase === 'stopwatch',
+          companionFocusing: pPhase === 'focusing' || pPhase === 'stopwatch' || pInRoom,
           companionName: partnerName,
         })
       })
@@ -102,7 +113,16 @@ export function StudyWorkspace({
 
   useEffect(() => {
     refreshOverview()
-    const onState = (next: StudySceneState) => setSceneState(next)
+    const onState = (next: StudySceneState) =>
+      setSceneState((prev) => {
+        const hasNextTimers = next.timers.bear.version > 0 || next.timers.her.version > 0
+        return {
+          ...next,
+          timers: mergeTimers(prev.timers, next.timers),
+          latestMessageId: Math.max(prev.latestMessageId, next.latestMessageId),
+          serverOffsetMs: hasNextTimers ? next.serverOffsetMs : prev.serverOffsetMs,
+        }
+      })
     const onPose = ({ pose }: { pose: 'walking' | 'seated' }) => setLocalPose(pose)
     const onInteraction = ({ label }: { label: string | null }) => setNearbyLabel(label)
     const onNotice = ({ text, focusTab }: { text: string; focusTab?: 'timer' | 'chat' }) => {

@@ -9,8 +9,9 @@ from sqlmodel import Session
 from app.attachments import list_orphan_attachments
 from app.db import engine
 from app.main import app
-from app.models import Attachment
+from app.models import Attachment, User, Visit
 from app.room_runtime import study_runtime
+from sqlmodel import select
 from .conftest import current_login, make_png
 
 
@@ -182,3 +183,86 @@ def test_study_chat_attachment_protection_ws_and_nudge_cooldown(monkeypatch):
                 assert bear_c.delete(f"/api/study/messages/{msg_id}").status_code == 200
         finally:
             her_c.post("/api/rooms/study/leave", json={"lease_id": her_lease})
+
+
+def test_study_presence_action_note_cleanup_and_independent_timers(monkeypatch):
+    fake_now = [1_764_350_000_000]
+    monkeypatch.setattr(study_runtime, "utc_ms", lambda: fake_now[0])
+
+    with TestClient(app) as bear_c, TestClient(app) as her_c, TestClient(app) as tester_c:
+        _login(bear_c, "bear")
+        _login(her_c, "her")
+        _login(tester_c, "tester")
+
+        try:
+            # 干扰项：tester 留过足迹，绝不能污染双人 /api/presence
+            tester_c.post("/api/heartbeat", json={"action_note": "路人测试"})
+
+            # 1. 两人分别独立启动番茄钟（相隔 3 分钟），刷新概览后绝不会自动同步
+            r_her = her_c.post(
+                "/api/study/timer",
+                json={"action": "start_focus", "focus_minutes": 25, "break_minutes": 5, "goal_text": "背单词"},
+            )
+            assert r_her.status_code == 200
+            her_end = r_her.json()["timer"]["ends_at_ms"]
+
+            fake_now[0] += 3 * 60_000
+            r_bear = bear_c.post(
+                "/api/study/timer",
+                json={"action": "start_focus", "focus_minutes": 25, "break_minutes": 5, "goal_text": "写论文"},
+            )
+            assert r_bear.status_code == 200
+            bear_end = r_bear.json()["timer"]["ends_at_ms"]
+            assert bear_end - her_end == 3 * 60_000
+
+            ov = bear_c.get("/api/study/overview").json()
+            assert ov["timers"]["her"]["ends_at_ms"] == her_end
+            assert ov["timers"]["bear"]["ends_at_ms"] == bear_end
+
+            # 专注期间：presence 显示对方正在自习，且指向真正的伴侣（不是 tester）
+            pres_live = bear_c.get("/api/presence").json()["visit"]
+            assert pres_live["study_active"] is True
+            assert pres_live["study_phase"] == "focusing"
+            assert pres_live["study_ends_at_ms"] == her_end
+            assert pres_live["action_note"] == "正在阁楼自习（背单词）"
+
+            # 2. 满 5 分钟后提前结束本轮：action_note 自动转为完成态，不再残留“正在阁楼”
+            fake_now[0] += 6 * 60_000
+            assert her_c.post("/api/study/timer", json={"action": "stop"}).status_code == 200
+            pres_done = bear_c.get("/api/presence").json()["visit"]
+            assert pres_done["study_active"] is False
+            assert pres_done["action_note"] == "在阁楼完成了一轮自习"
+
+            # 3. 不足 5 分钟停止：清除“正在阁楼”而不是误写完成
+            assert her_c.post("/api/study/timer", json={"action": "start_focus", "focus_minutes": 25}).status_code == 200
+            fake_now[0] += 2 * 60_000
+            assert her_c.post("/api/study/timer", json={"action": "stop"}).status_code == 200
+            pres_short = bear_c.get("/api/presence").json()["visit"]
+            assert pres_short["study_active"] is False
+            assert pres_short["action_note"] == ""
+
+            # 4. 即使无人在线，到期后 sweep() 也会自动结算并清理“正在阁楼”
+            fake_now[0] = bear_end + 10 * 60_000
+            study_runtime.sweep()
+            pres_after_sweep = her_c.get("/api/presence").json()["visit"]
+            assert pres_after_sweep["study_active"] is False
+            assert not pres_after_sweep["action_note"].startswith("正在阁楼")
+
+            # 5. 模拟历史数据库里已卡死的“正在阁楼书房专注”，/api/presence 读取时自动自愈清理
+            with Session(engine) as db:
+                her_user = db.exec(select(User).where(User.name == "her")).first()
+                assert her_user is not None and her_user.id is not None
+                visit = db.get(Visit, her_user.id)
+                assert visit is not None
+                visit.action_note = "正在阁楼书房专注"
+                db.add(visit)
+                db.commit()
+
+            healed = bear_c.get("/api/presence").json()["visit"]
+            assert healed["study_active"] is False
+            assert healed["action_note"] == ""
+        finally:
+            with Session(engine) as db:
+                for row in db.exec(select(Visit)).all():
+                    db.delete(row)
+                db.commit()

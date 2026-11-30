@@ -139,21 +139,33 @@ def get_agent_digest(
         )
     ).all()
 
+    study_room = room_runtimes["study"].read_summary(db)
+    comp_timer = study_room["timers"].get(companion_account) if companion_account else None
+    comp_in_study = bool(
+        companion_account and any(m["account"] == companion_account for m in study_room["members"])
+    )
+    comp_study_active = bool(comp_timer and comp_timer["phase"] in ("focusing", "stopwatch"))
+
     other_visit = (
         db.get(Visit, companion_user.id)
         if companion_user and companion_user.id is not None
         else db.exec(select(Visit).where(Visit.user_id != user.id)).first()
     )
+    visit_note = (other_visit.action_note or "") if other_visit else ""
+    if other_visit and visit_note.startswith("正在阁楼") and not comp_study_active and not comp_in_study:
+        other_visit.action_note = ""
+        db.add(other_visit)
+        db.commit()
+        visit_note = ""
     presence = (
         {
             "last_seen": other_visit.last_seen.isoformat(),
-            "action_note": other_visit.action_note,
+            "action_note": visit_note,
         }
         if other_visit
         else None
     )
 
-    study_room = room_runtimes["study"].read_summary(db)
     study_summary = {
         "roof_lit": study_room["roof_lit"],
         "online_count": study_room["online_count"],

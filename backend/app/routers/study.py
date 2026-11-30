@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 from ..attachments import mark_attachments_linked
 from ..db import get_db
 from ..deps import get_current_user
-from ..models import Attachment, StudyMessage, StudySession, User, Visit
+from ..models import Attachment, StudyMessage, StudySession, User
 from ..room_runtime import study_runtime
 from ..study_service import (
     ACCOUNTS,
@@ -22,6 +22,7 @@ from ..study_service import (
     settle_study_timers,
     shanghai_date_str,
     summarize_sessions_range,
+    sync_study_visit_note,
     user_display_map,
 )
 
@@ -125,9 +126,10 @@ def update_study_timer(
         if body.action == "sync_partner" and partner.phase not in ("focusing", "resting", "stopwatch"):
             raise HTTPException(status.HTTP_409_CONFLICT, "对方当前还没开启番茄钟哦")
 
+        recorded_session = None
         if own.phase in ("focusing", "stopwatch") and own.started_at_ms > 0:
             end_ms = min(now_ms, own.ends_at_ms) if own.ends_at_ms > 0 else now_ms
-            record_session_if_qualified(
+            recorded_session = record_session_if_qualified(
                 db,
                 account=account,
                 goal_text=own.goal_text,
@@ -176,15 +178,14 @@ def update_study_timer(
         own.updated_at = datetime.utcnow()
         db.add(own)
 
-        if own.phase in ("focusing", "stopwatch") and user.id is not None:
-            note = f"正在阁楼自习（{own.goal_text}）" if own.goal_text else "正在阁楼书房专注"
-            visit = db.get(Visit, user.id)
-            if visit is None:
-                visit = Visit(user_id=user.id, last_seen=own.updated_at, action_note=note)
-            else:
-                visit.last_seen = own.updated_at
-                visit.action_note = note
-            db.add(visit)
+        sync_study_visit_note(
+            db,
+            account=account,
+            phase=own.phase,
+            goal_text=own.goal_text,
+            recorded_session=recorded_session is not None,
+            at_dt=own.updated_at,
+        )
 
         db.commit()
         snapshot = study_runtime._publish(db)

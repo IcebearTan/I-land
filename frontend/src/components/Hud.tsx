@@ -5,6 +5,7 @@ import type { useIslandAudio } from '../audio/useIslandAudio'
 import { characterId } from '../characters'
 import { eventBus, type DayTick, type Phase } from '../game/EventBus'
 import { useIslanders } from '../islanders'
+import { formatStudyClock } from '../study/StudyTimerReadout'
 import type { Meta, User } from '../types'
 import { CharacterPortrait } from './CharacterPortrait'
 import { PixelIcon, type PixelIconName } from './PixelIcon'
@@ -20,6 +21,12 @@ const PHASE_LABEL: Record<Phase, string> = {
 interface Visit {
   last_seen: string
   action_note: string | null
+  online_room?: 'study' | 'seaside' | 'interior' | 'grove' | null
+  study_active?: boolean
+  study_phase?: 'idle' | 'focusing' | 'resting' | 'stopwatch'
+  study_ends_at_ms?: number
+  study_goal?: string
+  server_now_ms?: number
 }
 
 function visitCopy(visit: Visit | null): string {
@@ -31,6 +38,48 @@ function visitCopy(visit: Visit | null): string {
   if (mins < 60) return `${mins} 分钟前来过`
   if (mins < 1440) return `${Math.floor(mins / 60)} 小时前来过`
   return `${Math.floor(mins / 1440)} 天前来过`
+}
+
+function formatPresenceCopy(visit: Visit | null): { primary: string; note: string | null } {
+  if (!visit) return { primary: '还没留下足迹', note: null }
+  const remainSec =
+    visit.study_phase === 'focusing' &&
+    typeof visit.study_ends_at_ms === 'number' &&
+    visit.study_ends_at_ms > 0 &&
+    typeof visit.server_now_ms === 'number'
+      ? Math.max(0, Math.ceil((visit.study_ends_at_ms - visit.server_now_ms) / 1000))
+      : 0
+
+  if (visit.online_room === 'study') {
+    if (visit.study_active) {
+      const goal = (visit.study_goal || '').trim()
+      return {
+        primary: goal ? `此刻正在阁楼自习（${goal}）` : '此刻正在阁楼书房专注',
+        note: remainSec > 0 ? `本轮剩余 ${formatStudyClock(remainSec)}` : '自由计时进行中',
+      }
+    }
+    if (visit.study_phase === 'resting') {
+      return { primary: '此刻正在阁楼书房小憩', note: null }
+    }
+    return { primary: '此刻正在阁楼书房', note: null }
+  }
+  if (visit.online_room === 'seaside') return { primary: '此刻正在海边吹风', note: null }
+  if (visit.online_room === 'interior') return { primary: '此刻正在小屋客厅', note: null }
+  if (visit.online_room === 'grove') return { primary: '此刻正在古橡树林', note: null }
+
+  if (visit.study_active) {
+    return {
+      primary: visitCopy(visit),
+      note:
+        visit.study_phase === 'focusing' && remainSec > 0
+          ? `阁楼番茄钟进行中 · 剩余 ${formatStudyClock(remainSec)}`
+          : '阁楼自由计时进行中',
+    }
+  }
+
+  const rawNote = (visit.action_note || '').trim()
+  const safeNote = rawNote && !rawNote.startsWith('正在阁楼') ? rawNote : null
+  return { primary: visitCopy(visit), note: safeNote }
 }
 
 function daysTogether(startDate: string): number {
@@ -155,7 +204,16 @@ export function Hud({
             title="查看对方足迹"
             onClick={() => {
               setMenuOpen(false)
-              setPresenceOpen((v) => !v)
+              const next = !presenceOpen
+              setPresenceOpen(next)
+              if (next) {
+                api<{ visit: Visit | null }>('/api/presence')
+                  .then((r) => {
+                    setPresence(r.visit)
+                    setPresenceError(false)
+                  })
+                  .catch(() => setPresenceError(true))
+              }
             }}
           >
             <div className="hud-board-top">
@@ -267,32 +325,35 @@ export function Hud({
         </div>
       </div>
 
-      {!quiet && presenceOpen && (
-        <div className="hud-presence-pop px-panel-compact px-pop" role="status">
-          <div className="px-portrait-box hud-presence-avatar">
-            <CharacterPortrait character={companion} size={32} />
+      {!quiet && presenceOpen && (() => {
+        const formatted = presence ? formatPresenceCopy(presence) : { primary: '还没留下足迹', note: null }
+        return (
+          <div className="hud-presence-pop px-panel-compact px-pop" role="status">
+            <div className="px-portrait-box hud-presence-avatar">
+              <CharacterPortrait character={companion} size={32} />
+            </div>
+            <div className="hud-presence-copy">
+              <strong>{islanders[companion]}的足迹</strong>
+              <span>
+                {presenceError
+                  ? '暂时读不到足迹'
+                  : presence === undefined
+                    ? '查看足迹中…'
+                    : formatted.primary}
+              </span>
+              {!presenceError && formatted.note && <span className="presence-note">{formatted.note}</span>}
+            </div>
+            <button
+              type="button"
+              className="hud-pop-close"
+              aria-label="收起足迹"
+              onClick={() => setPresenceOpen(false)}
+            >
+              <PixelIcon name="close" size={14} />
+            </button>
           </div>
-          <div className="hud-presence-copy">
-            <strong>{islanders[companion]}的足迹</strong>
-            <span>
-              {presenceError
-                ? '暂时读不到足迹'
-                : presence === undefined
-                  ? '查看足迹中…'
-                  : visitCopy(presence)}
-            </span>
-            {presence?.action_note && <span className="presence-note">{presence.action_note}</span>}
-          </div>
-          <button
-            type="button"
-            className="hud-pop-close"
-            aria-label="收起足迹"
-            onClick={() => setPresenceOpen(false)}
-          >
-            <PixelIcon name="close" size={14} />
-          </button>
-        </div>
-      )}
+        )
+      })()}
 
       {!quiet && showTip && (
         <div className="hud-tip px-panel-dark px-pop" role="status">

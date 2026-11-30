@@ -193,6 +193,9 @@ def pose_grove(body: PoseIn, request: Request, iland_session: str | None = Cooki
     return grove_runtime.pose(iland_session, str(body.lease_id), body.pose)
 
 
+WS_KEEPALIVE_SECONDS = 25.0
+
+
 @router.websocket("/{room}/events")
 async def events_room(room: str, websocket: WebSocket, lease_id: str = ""):
     try:
@@ -211,7 +214,12 @@ async def events_room(room: str, websocket: WebSocket, lease_id: str = ""):
 
     async def send_snapshots():
         while True:
-            payload = await binding.queue.get()
+            try:
+                payload = await asyncio.wait_for(binding.queue.get(), timeout=WS_KEEPALIVE_SECONDS)
+            except asyncio.TimeoutError:
+                payload = runtime.keepalive_snapshot(token, lease_id, binding)
+                if payload is None:
+                    return
             if isinstance(payload, int):
                 await websocket.close(code=payload)
                 return

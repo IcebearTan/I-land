@@ -242,7 +242,7 @@ class RoomRuntime:
                 member.display, member.sprite = user.display, user.name
                 changed = True
         changed = self._end_leaning() or changed
-        if self.room == "study" and self.members:
+        if self.room == "study":
             _, timer_changed = settle_study_timers(
                 db, self.utc_ms(), {member.account for member in self.members.values()}
             )
@@ -526,6 +526,15 @@ class RoomRuntime:
             self._notify(previous, 4409)
             self._notify(binding, self._snapshot(db))
             return binding
+
+    def keepalive_snapshot(self, token: str | None, lease_id: str, binding: SocketBinding) -> dict | None:
+        """空闲 WS 保活快照：防止公网 Nginx 60s 空闲超时误踢，同时顺带刷新客户端时钟偏移。"""
+        with self.lock, Session(self.engine) as db:
+            self._clean(db)
+            member = next((item for item in self.members.values() if item.lease_id == lease_id), None)
+            if member and member.session_token == token and member.socket is binding:
+                return self._snapshot(db)
+            return None
 
     def disconnect(self, token: str | None, lease_id: str, binding: SocketBinding):
         with self.lock, Session(self.engine) as db:

@@ -1,12 +1,14 @@
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from ..db import get_db
 from ..deps import get_current_user, require_human_session
 from ..models import User, Visit, jdump, jload
+from ..room_runtime import room_runtimes, study_runtime
 
 router = APIRouter(prefix="/api", tags=["misc"])
 
@@ -57,20 +59,71 @@ def heartbeat(
     return {"ok": True}
 
 
+def _companion_account(account: str) -> Optional[str]:
+    if account == "bear":
+        return "her"
+    if account == "her":
+        return "bear"
+    return None
+
+
 @router.get("/presence")
 def presence(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """对方最近一次登岛信息（异步共岛的存在感）"""
-    other = db.query(Visit).filter(Visit.user_id != user.id).first()
-    if other is None:
+    """对方最近一次登岛与实时房间/自习状态（自动清理已结束的旧“正在阁楼”足迹）。"""
+    comp_acc = _companion_account(user.name)
+    comp_user = (
+        db.exec(select(User).where(User.name == comp_acc)).first()
+        if comp_acc
+        else None
+    )
+    other = (
+        db.get(Visit, comp_user.id)
+        if comp_user and comp_user.id is not None
+        else db.query(Visit).filter(Visit.user_id != user.id).first()
+    )
+
+    online_room: Optional[str] = None
+    study_summary = study_runtime.read_summary(db)
+    if comp_acc:
+        for room_name, runtime in room_runtimes.items():
+            summary = study_summary if room_name == "study" else runtime.read_summary(db)
+            if any(m["account"] == comp_acc for m in summary["members"]):
+                online_room = room_name
+                break
+
+    comp_timer = study_summary["timers"].get(comp_acc) if comp_acc else None
+    study_phase = comp_timer["phase"] if comp_timer else "idle"
+    study_active = study_phase in ("focusing", "stopwatch")
+    study_ends_at_ms = int(comp_timer["ends_at_ms"]) if comp_timer else 0
+    study_goal = str(comp_timer["goal_text"] or "") if comp_timer else ""
+    in_study = online_room == "study"
+
+    # 自愈历史或已过期遗留的“正在阁楼...”足迹文案，避免人不在时仍显示正在学习
+    action_note = (other.action_note or "") if other else ""
+    if other is not None and action_note.startswith("正在阁楼") and not study_active and not in_study:
+        other.action_note = ""
+        db.add(other)
+        db.commit()
+        action_note = ""
+
+    if other is None and online_room is None and not study_active:
         return {"visit": None}
+
+    now_iso = datetime.utcnow().isoformat()
     return {
         "visit": {
-            "user_id": other.user_id,
-            "last_seen": other.last_seen.isoformat(),
-            "last_pos": jload(other.last_pos_json, {}),
-            "action_note": other.action_note,
+            "user_id": other.user_id if other else (comp_user.id if comp_user else 0),
+            "last_seen": other.last_seen.isoformat() if other else now_iso,
+            "last_pos": jload(other.last_pos_json, {}) if other else {},
+            "action_note": action_note,
+            "online_room": online_room,
+            "study_active": study_active,
+            "study_phase": study_phase,
+            "study_ends_at_ms": study_ends_at_ms,
+            "study_goal": study_goal,
+            "server_now_ms": study_runtime.utc_ms(),
         }
     }

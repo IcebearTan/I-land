@@ -47,7 +47,7 @@ const IDLE_TIMER = (account: StudyAccount): StudyTimer => ({
   ends_at_ms: 0,
   goal_text: '',
   synced_with: '',
-  version: 1,
+  version: 0,
 })
 
 const WALK_SPEED = 74
@@ -83,6 +83,9 @@ export class StudyScene extends Phaser.Scene {
   private latestMessageId = 0
   private lastNudge: StudyNudgeEvent | null = null
   private serverOffsetMs = 0
+  private lastSnapshotEpoch = ''
+  private lastSnapshotRevision = -1
+  private lastTimerVersionSum = 0
   private audioMode: StudyAudioMode = 'whitenoise'
   private lighthouseHex = '#ffd98a'
   private propsLayer!: StudyPropsLayer
@@ -133,6 +136,9 @@ export class StudyScene extends Phaser.Scene {
     this.latestMessageId = 0
     this.lastNudge = null
     this.serverOffsetMs = 0
+    this.lastSnapshotEpoch = ''
+    this.lastSnapshotRevision = -1
+    this.lastTimerVersionSum = 0
     this.connection = { state: 'joining', pending: false }
     this.localPose = 'walking'
     this.actorPos = studySeatStand(this.account())
@@ -204,7 +210,7 @@ export class StudyScene extends Phaser.Scene {
         if (lifetime !== this.lifetime || this.disposed || this.travelling) return
         this.connection = view
         if (view.state === 'expired') eventBus.emit('SESSION_EXPIRED', {})
-        if (view.state !== 'connected') {
+        if (view.state === 'away' || view.state === 'taken-over' || view.state === 'expired' || view.state === 'error') {
           this.members = []
           this.dirty = true
         }
@@ -575,6 +581,17 @@ export class StudyScene extends Phaser.Scene {
 
   private applySnapshot(snapshot: StudySnapshot): void {
     if (this.disposed || this.travelling) return
+    const timerVersionSum = snapshot.timers.bear.version + snapshot.timers.her.version
+    if (
+      this.lastSnapshotEpoch === snapshot.epoch &&
+      (snapshot.revision < this.lastSnapshotRevision || timerVersionSum < this.lastTimerVersionSum)
+    ) {
+      return
+    }
+    this.lastSnapshotEpoch = snapshot.epoch
+    this.lastSnapshotRevision = snapshot.revision
+    this.lastTimerVersionSum = timerVersionSum
+
     this.serverOffsetMs = snapshot.server_now_ms - Date.now()
     this.members = snapshot.members.map((m) => ({ ...m }))
     this.timers = { bear: { ...snapshot.timers.bear }, her: { ...snapshot.timers.her } }

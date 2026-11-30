@@ -120,9 +120,10 @@ export function DockOverlay({
     companionTimer?.phase === 'focusing' && studyOv
       ? Math.max(0, Math.ceil((companionTimer.ends_at_ms - studyOv.server_now_ms) / 1000))
       : null
-  const studySubCopy =
-    companionFocusing || companionInStudy
-      ? `${islanders[companion]}正在阁楼自习${companionRemainSec ? ` · 剩余 ${formatStudyClock(companionRemainSec)}` : ''}`
+  const studySubCopy = companionFocusing
+    ? `${islanders[companion]}正在阁楼自习${companionRemainSec ? ` · 剩余 ${formatStudyClock(companionRemainSec)}` : ''}`
+    : companionInStudy
+      ? `${islanders[companion]}正在阁楼书房`
       : null
   const loadLabel =
     pct < 20
