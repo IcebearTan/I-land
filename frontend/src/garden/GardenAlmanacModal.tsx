@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { getFlowerIconDataUrl } from '../game/art/gardenFlowers'
+import { getFlowerIconUrl } from '../game/art/gardenFlowers'
 import { GardenGlyph } from './GardenGlyph'
 import type { FlowerId, GardenAlmanacItem, GardenStats, GardenVaseState } from './types'
 
@@ -53,7 +53,7 @@ export function GardenAlmanacModal({
 
           <div className="garden-almanac-grid">
             {almanac.map((item) => {
-              const icon = getFlowerIconDataUrl(item.id, item.starlight_discovered, !item.discovered)
+              const icon = getFlowerIconUrl(item.id, item.discovered && item.starlight_discovered)
               const hours = Math.round(item.grow_seconds / 3600)
               const isInVase = vase.flower_id === item.id
               return (
@@ -68,7 +68,7 @@ export function GardenAlmanacModal({
                         alt={item.discovered ? item.name : '未点亮花卉'}
                         width={36}
                         height={39}
-                        className="garden-pixel-icon"
+                        className={`garden-pixel-icon${item.discovered ? '' : ' is-silhouette'}`}
                       />
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>

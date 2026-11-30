@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getFlowerIconDataUrl } from '../game/art/gardenFlowers'
+import { getFlowerIconUrl } from '../game/art/gardenFlowers'
 import { GardenGlyph } from './GardenGlyph'
 import type { FlowerId, GardenAlmanacItem, GardenBouquetItem, GardenVaseState } from './types'
 
@@ -101,7 +101,7 @@ export function GardenBouquetModal({
             <div className="garden-list-card" style={{ marginBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <img
-                  src={getFlowerIconDataUrl(vase.flower_id, vase.co_nurtured)}
+                  src={getFlowerIconUrl(vase.flower_id, vase.co_nurtured)}
                   alt={vase.flower_name}
                   width={28}
                   height={30}
@@ -134,7 +134,7 @@ export function GardenBouquetModal({
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                         <img
-                          src={getFlowerIconDataUrl(b.flower_id, b.co_nurtured)}
+                          src={getFlowerIconUrl(b.flower_id, b.co_nurtured)}
                           alt={b.flower_name}
                           width={32}
                           height={35}
@@ -199,7 +199,7 @@ export function GardenBouquetModal({
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <img
-                          src={getFlowerIconDataUrl(item.id, item.starlight_discovered)}
+                          src={getFlowerIconUrl(item.id, item.starlight_discovered)}
                           alt={item.name}
                           width={32}
                           height={35}

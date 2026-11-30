@@ -20,9 +20,9 @@ Editable sources and integration notes live in `docs/planning/designs/art-02/`. 
 
 本地图沿用联合验收后的坐标，并已用 Phaser 自带 Tiled 对象/图像解析器与运行时读取结果核对；没有在 Tiled 桌面应用中进行额外手工验收。主岛 Tiled 地图仍属后续工作。
 
-## 2026-11-30 美术资产统一化升级（阶段一 + 阶段二 + 阶段 2.5B/2.5C · 151 PNGs 零冗余）
+## 2026-11-30 美术资产统一化升级（阶段一 + 阶段二 + 阶段 2.5B/2.5C/2.5D · 177 PNGs 零冗余）
 
-全库已完成像素规格统一与零引用清理（共 **151 张** 静态 PNG，全部强制 `0` 半透明像素、`0` `#000000` 纯黑、`0` `#4a3b55` 遗留紫灰、`1:1` 整数像素网格，且树根与地面道具底部零焊死绿草以兼容后续节日雪地换肤）：
+全库已完成像素规格统一与零引用清理（共 **177 张** 静态 PNG，全部强制 `0` 半透明像素、`0` `#000000` 纯黑、`0` `#4a3b55` 遗留紫灰、`1:1` 整数像素网格，且树根与地面道具底部零焊死绿草以兼容后续节日雪地换肤）：
 
 - `art-v2/` (4 PNGs): `characters-atlas.png`、`home-atlas.png`（2.5C 已瘦身为 `512×304` 21 帧纯日光中性图集并暖化橡木描边）、`ancient-oak-trunk.png`、`ancient-oak-canopy.png`
 - `art-v2/characters/` (2 PNGs): DOM 角色静帧 `bear-idle-down.png`、`her-idle-down.png`（已清理 54 张未引用散图与旧 JSON）
@@ -35,3 +35,4 @@ Editable sources and integration notes live in `docs/planning/designs/art-02/`. 
 - `art-v2/grove/` (5 PNGs): 《古树荫下》近景古树双层特写（`grove-oak-trunk/canopy`）+ 手工编织野餐地毯（`grove-mat`）+ 树桩清茶（`grove-tea-stump`）+ 玻璃罐灯（`grove-jar-lantern`）
 - `art-v2/login/` (4 PNGs): 登录页 `16-bit` 暖阳（`sun`）与 3 款 1:1 蓬松像素云（`cloud-big/med/small`）
 - `art-v2/seaside/` (12 PNGs): 看海场景 `16-bit` 雕花橡木露台+毯垫（`seaside-deck`）、漂流木柱（`seaside-post`）、黄铜马灯日/夜双态（`seaside-lantern-{day,lit}`）、热茶杯（`seaside-cups`）、藤编野餐篮（`seaside-basket`）、礁岸海星/扇贝/卵石、大小双款滨海芦苇簇与玉白满月（`seaside-moon`）
+- `art-v2/garden/` (26 PNGs + 1 JSON): 海风花圃 74 帧 16-bit 纤细花卉与 3 色原生 1:1 双帧蝴蝶图集（`garden-flowers-atlas.{png,json}`）、16 张 React 弹窗直用盛开/星光花 PNG（`garden/flowers/*.png`）、以及 9 件 1px 暖边园艺道具与海风绣球灌木（`garden-pergola`、`garden-workbench`、`garden-bouquet-table`、`garden-basket-ribbon`、`garden-pots`、`garden-barrel`、`garden-hydrangea-{blue,pink,cream}`）

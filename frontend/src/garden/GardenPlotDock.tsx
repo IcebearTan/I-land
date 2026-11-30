@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getFlowerIconDataUrl } from '../game/art/gardenFlowers'
+import { getFlowerIconUrl } from '../game/art/gardenFlowers'
 import { GardenGlyph } from './GardenGlyph'
 import { formatGardenDuration, type FlowerId, type GardenAlmanacItem, type GardenPlotState } from './types'
 
@@ -75,7 +75,7 @@ export function GardenPlotDock({
               onClick={() => void onPlant(plot.slot, seed.id, seedNote)}
             >
               <img
-                src={getFlowerIconDataUrl(seed.id, false)}
+                src={getFlowerIconUrl(seed.id, false)}
                 alt={seed.name}
                 width={26}
                 height={28}
@@ -109,7 +109,7 @@ export function GardenPlotDock({
       <div className="garden-plot-head">
         <div className="garden-plot-title">
           <img
-            src={getFlowerIconDataUrl(plot.flower_id, plot.co_nurtured)}
+            src={getFlowerIconUrl(plot.flower_id, plot.co_nurtured)}
             alt={spec?.name ?? plot.flower_id}
             width={28}
             height={30}

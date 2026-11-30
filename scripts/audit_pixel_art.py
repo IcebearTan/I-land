@@ -36,10 +36,8 @@ FORBIDDEN_RGB = {
     (74, 59, 85): "#4a3b55 (legacy purple-grey)",
 }
 
-# Known Phase 2.5D debt item; must be emptied when 2.5D finishes.
-KNOWN_NON_INT_SCALE_DEBT = {
-    "game/art/gardenAmbience.ts",
-}
+# Zero tracked non-integer scale debt (Phase 2.5D cleared gardenAmbience.ts butterflies).
+KNOWN_NON_INT_SCALE_DEBT: set[str] = set()
 
 
 def load_corpus() -> tuple[str, set[str], set[str], set[str]]:

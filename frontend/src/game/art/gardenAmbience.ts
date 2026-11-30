@@ -1,15 +1,23 @@
 import Phaser from 'phaser'
-import { GARDEN_BEDS, GARDEN_H, GARDEN_W } from './gardenArt'
+import { GARDEN_FLOWERS_ATLAS, LOGIN_ART_KEYS, SEASIDE_ART_KEYS } from '../../visual/artV2'
+import { GARDEN_BEDS, GARDEN_BLEED_X, GARDEN_H, GARDEN_W } from './gardenArt'
+import { butterflyFrameName, type ButterflyColor } from './gardenFlowers'
 import { seasideMoodAt } from './seasidePalette'
 
+interface DriftingCloud {
+  img: Phaser.GameObjects.Image
+  speed: number
+  baseX: number
+}
+
 interface Butterfly {
-  img: Phaser.GameObjects.Rectangle
-  wingL: Phaser.GameObjects.Rectangle
-  wingR: Phaser.GameObjects.Rectangle
+  img: Phaser.GameObjects.Image
+  color: ButterflyColor
   baseX: number
   baseY: number
   phase: number
   speed: number
+  lastOpen: boolean
 }
 
 interface Firefly {
@@ -41,8 +49,10 @@ interface BurstParticle {
   maxLife: number
 }
 
-/** 海风花圃 60FPS 纯 GPU 氛围动效（远海粼光、夜空星芒、彩蝶、萤火虫、风吹花瓣与照料粒子）。 */
+/** 海风花圃 60FPS 纯 GPU 氛围动效（16-bit 漂云与弯月、远海粼光、夜空星芒、1:1 双帧彩蝶、萤火虫、花瓣与照料粒子）。 */
 export class GardenAmbience {
+  private clouds: DriftingCloud[] = []
+  private moon: Phaser.GameObjects.Image
   private seaSparkles: SeaSparkle[] = []
   private skyStars: SeaSparkle[] = []
   private butterflies: Butterfly[] = []
@@ -53,6 +63,27 @@ export class GardenAmbience {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene
+
+    // 16-bit 共享像素漂云（1:1 整数网格，缓慢随海风东移）
+    const cloudDefs: ReadonlyArray<readonly [number, number, string, number]> = [
+      [-64, -14, LOGIN_ART_KEYS.cloudMed, 1.5],
+      [28, 12, LOGIN_ART_KEYS.cloudMed, 1.8],
+      [148, -28, LOGIN_ART_KEYS.cloudBig, 1.2],
+      [256, 12, LOGIN_ART_KEYS.cloudSmall, 2.2],
+      [346, -18, LOGIN_ART_KEYS.cloudMed, 1.6],
+    ]
+    for (const [cx, cy, key, speed] of cloudDefs) {
+      const img = scene.add.image(cx, cy, key).setOrigin(0.5, 0.5).setDepth(1.5)
+      this.clouds.push({ img, speed, baseX: cx })
+    }
+
+    // 16-bit 玉白弯月（与海面月光波纹中心 x=278 精准垂直对齐）
+    this.moon = scene.add
+      .image(278, 14, SEASIDE_ART_KEYS.moon)
+      .setOrigin(0.5, 0.5)
+      .setDepth(1.8)
+      .setAlpha(0)
+
     // 远海粼光带（y = 38..51，随昼夜自动变色与轻柔闪烁）
     for (let i = 0; i < 12; i++) {
       const sx = -40 + i * 36 + (i % 2) * 10
@@ -68,13 +99,26 @@ export class GardenAmbience {
       const dot = scene.add.rectangle(sx, sy, 2, 2, 0xfff7dc).setDepth(2).setAlpha(0)
       this.skyStars.push({ dot, phase: idx * 1.4, speed: 2.2 + (idx % 2) * 0.6 })
     }
-    const bColors = [0xffcf6e, 0x9bd6f7, 0xf7a1b8]
+
+    // 3 只 16-bit 原生 1:1 双帧彩蝶（展翅/收翅帧切换，零非整数缩放）
+    const bColors: readonly ButterflyColor[] = ['gold', 'sky', 'pink']
     for (let i = 0; i < 3; i++) {
       const bed = GARDEN_BEDS[i * 2]
-      const img = scene.add.rectangle(bed.x, bed.y - 16, 1, 2, 0x3b2117).setDepth(34)
-      const wingL = scene.add.rectangle(bed.x - 1, bed.y - 16, 2, 2, bColors[i]).setDepth(34)
-      const wingR = scene.add.rectangle(bed.x + 1, bed.y - 16, 2, 2, bColors[i]).setDepth(34)
-      this.butterflies.push({ img, wingL, wingR, baseX: bed.x, baseY: bed.y - 18, phase: i * 2.1, speed: 0.7 + i * 0.22 })
+      const color = bColors[i]
+      const img = scene.add
+        .image(bed.x, bed.y - 16, GARDEN_FLOWERS_ATLAS, butterflyFrameName(color, true))
+        .setOrigin(0.5, 0.5)
+        .setDepth(34)
+        .setVisible(false)
+      this.butterflies.push({
+        img,
+        color,
+        baseX: bed.x,
+        baseY: bed.y - 18,
+        phase: i * 2.1,
+        speed: 0.7 + i * 0.22,
+        lastOpen: true,
+      })
     }
 
     for (let i = 0; i < 9; i++) {
@@ -164,6 +208,26 @@ export class GardenAmbience {
     const dayVis = Math.max(0, 1 - mood.night * 1.4)
     const nightVis = Math.max(mood.night, mood.dusk * 0.6)
 
+    // 16-bit 漂云随昼夜柔和染色与渐隐
+    const cloudAlpha = Math.max(0, Math.min(0.92, (1 - mood.night * 1.55) * 0.92))
+    const cloudTint = mood.dusk > 0.25 ? 0xffd2b8 : 0xffffff
+    const minX = -GARDEN_BLEED_X - 40
+    const maxX = GARDEN_W + GARDEN_BLEED_X + 40
+    for (const c of this.clouds) {
+      c.img.setVisible(cloudAlpha > 0.04)
+      if (cloudAlpha <= 0.04) continue
+      if (!reducedMotion) {
+        c.img.x += c.speed * dtSec
+        if (c.img.x > maxX) c.img.x = minX
+      } else {
+        c.img.x = c.baseX
+      }
+      c.img.setTint(cloudTint).setAlpha(cloudAlpha)
+    }
+
+    // 16-bit 玉白弯月夜晚柔和显现
+    this.moon.setVisible(mood.night > 0.16).setAlpha(Math.min(0.95, Math.max(0, (mood.night - 0.16) * 1.25)))
+
     const seaTint = mood.night > 0.45 ? 0xd2e8ff : mood.dusk > 0.25 ? 0xffe0aa : 0xfffdf2
     for (const sp of this.seaSparkles) {
       const wave = reducedMotion ? 0.42 : 0.16 + 0.52 * Math.max(0, Math.sin(elapsedSec * sp.speed + sp.phase))
@@ -180,16 +244,16 @@ export class GardenAmbience {
     for (const b of this.butterflies) {
       const show = dayVis > 0.08 && hasBloom
       b.img.setVisible(show)
-      b.wingL.setVisible(show)
-      b.wingR.setVisible(show)
       if (!show) continue
       const t = reducedMotion ? b.phase : elapsedSec * b.speed + b.phase
-      const x = b.baseX + Math.sin(t) * 28 + Math.cos(t * 0.6) * 14
-      const y = b.baseY + Math.cos(t * 1.3) * 10
-      const flap = reducedMotion ? 1 : Math.sin(elapsedSec * 14 + b.phase) > 0 ? 1 : 0.4
-      b.img.setPosition(x, y).setAlpha(dayVis * 0.9)
-      b.wingL.setPosition(x - 1.5, y - (flap > 0.5 ? 1 : 0)).setScale(1, flap).setAlpha(dayVis * 0.95)
-      b.wingR.setPosition(x + 1.5, y - (flap > 0.5 ? 1 : 0)).setScale(1, flap).setAlpha(dayVis * 0.95)
+      const x = Math.round(b.baseX + Math.sin(t) * 28 + Math.cos(t * 0.6) * 14)
+      const y = Math.round(b.baseY + Math.cos(t * 1.3) * 10)
+      const open = reducedMotion ? true : Math.sin(elapsedSec * 14 + b.phase) > 0
+      if (open !== b.lastOpen) {
+        b.lastOpen = open
+        b.img.setFrame(butterflyFrameName(b.color, open))
+      }
+      b.img.setPosition(x, y - (open ? 1 : 0)).setAlpha(dayVis * 0.96)
     }
 
     for (const f of this.fireflies) {
@@ -228,9 +292,11 @@ export class GardenAmbience {
   }
 
   destroy(): void {
+    for (const c of this.clouds) c.img.destroy()
+    this.moon.destroy()
     for (const sp of this.seaSparkles) sp.dot.destroy()
     for (const st of this.skyStars) st.dot.destroy()
-    for (const b of this.butterflies) { b.img.destroy(); b.wingL.destroy(); b.wingR.destroy() }
+    for (const b of this.butterflies) b.img.destroy()
     for (const f of this.fireflies) f.dot.destroy()
     for (const p of this.petals) p.dot.destroy()
     for (const b of this.bursts) b.dot.destroy()

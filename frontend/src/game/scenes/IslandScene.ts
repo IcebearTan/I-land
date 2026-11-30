@@ -1,13 +1,13 @@
 import Phaser from 'phaser'
 import { worldZoom } from '../../visual/layout'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, CHARACTER_FOOT, PROP_KEYS, actorFrame, pickFacing, type Facing } from '../../visual/artV2'
+import { CHARACTER_ATLAS, CHARACTER_ORIGIN, CHARACTER_FOOT, GARDEN_FLOWERS_ATLAS, PROP_KEYS, actorFrame, pickFacing, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal } from '../EventBus'
 import { makeTexture } from '../pixels'
 import { hash2 } from '../art'
 import { createIslandArt, ISLAND_GROUND_KEY, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, GARDEN_ENTRY, GARDEN_RETURN, GARDEN_ARCH, ISLAND_GARDEN_PLOTS, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
 import { IslandTreesController, type LiveTree } from '../art/islandTrees'
-import { ensureMiniFlowerTextures, miniFlowerTextureKey } from '../art/gardenFlowersCompact'
+import { butterflyFrameName, miniFlowerFrameName, type ButterflyColor } from '../art/gardenFlowers'
 import type { GardenState } from '../../garden/types'
 import type { CapsuleFieldTrace } from '../../capsules/types'
 import { COTTAGE_KEY, COTTAGE_META } from '../art/cottage'
@@ -30,7 +30,7 @@ interface Interactable { x: number; y: number; label: string; event: 'mailbox' |
 interface WindLeaf { img: Phaser.GameObjects.Image; originX: number; originY: number; life: number; maxLife: number; drift: number }
 interface SmokePuff { img: Phaser.GameObjects.Rectangle; phase: number }
 interface WaveRipple { img: Phaser.GameObjects.Image; baseX: number; phase: number; drift: number }
-interface GardenButterfly { wingL: Phaser.GameObjects.Rectangle; wingR: Phaser.GameObjects.Rectangle; bx: number; by: number; phase: number; speed: number }
+interface GardenButterfly { img: Phaser.GameObjects.Image; color: ButterflyColor; bx: number; by: number; phase: number; speed: number; lastOpen: boolean }
 
 export class IslandScene extends Phaser.Scene {
   private identity: IslandIdentity = { character: 'bear', display: '小熊' }
@@ -113,24 +113,27 @@ export class IslandScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height)
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height)
     createIslandArt(this)
-    ensureMiniFlowerTextures(this)
     this.add.image(0, 0, ISLAND_GROUND_KEY).setOrigin(0).setDepth(0)
     this.shoreWave = this.add.image(0, 0, 'island-waves-0').setOrigin(0).setDepth(0.5)
     for (const [gx, gy] of ISLAND_GARDEN_PLOTS) {
       const sp = this.add
-        .image(gx, gy + 4, miniFlowerTextureKey('sunflower', 'seed'))
+        .image(gx, gy + 4, GARDEN_FLOWERS_ATLAS, miniFlowerFrameName('sunflower', 'seed'))
         .setOrigin(0.5, 1)
         .setDepth(gy + 1)
         .setVisible(false)
       this.gardenPlotsSprites.push(sp)
     }
+    const bfColors: readonly ButterflyColor[] = ['gold', 'pink', 'sky']
     for (let i = 0; i < 3; i++) {
-      const col = i === 0 ? 0xffdc7a : i === 1 ? 0xf6a6bd : 0xbde2ff
+      const color = bfColors[i]
       const bx = 148 + i * 20
       const by = 266 + (i % 2) * 16
-      const wingL = this.add.rectangle(bx - 1, by, 2, 2, col, 0).setDepth(320)
-      const wingR = this.add.rectangle(bx + 1, by, 2, 2, col, 0).setDepth(320)
-      this.gardenButterflies.push({ wingL, wingR, bx, by, phase: i * 2.1, speed: 0.0014 + i * 0.00025 })
+      const img = this.add
+        .image(bx, by, GARDEN_FLOWERS_ATLAS, butterflyFrameName(color, true))
+        .setOrigin(0.5, 0.5)
+        .setDepth(320)
+        .setAlpha(0)
+      this.gardenButterflies.push({ img, color, bx, by, phase: i * 2.1, speed: 0.0014 + i * 0.00025, lastOpen: true })
     }
     this.placeScenery()
     this.setupLights()
@@ -207,8 +210,8 @@ export class IslandScene extends Phaser.Scene {
           sp.setVisible(false)
           continue
         }
-        const key = miniFlowerTextureKey(plot.flower_id, plot.stage, plot.stage === 'bloom' && plot.co_nurtured)
-        if (this.textures.exists(key)) sp.setTexture(key).setVisible(true)
+        const frame = miniFlowerFrameName(plot.flower_id, plot.stage, plot.stage === 'bloom' && plot.co_nurtured)
+        sp.setFrame(frame).setVisible(true)
       }
       this.gardenHasBlooms = state.stats.blooming_count > 0 || state.plots.some(p => p.stage === 'bud' || p.stage === 'bloom')
       if (state.stats.unopened_bouquets > 0) this.gardenHint = `${state.stats.unopened_bouquets} 束新花待拆`
@@ -514,20 +517,23 @@ export class IslandScene extends Phaser.Scene {
       const butterflyVis = this.currentHour >= 7 && this.currentHour <= 18.8 ? (this.gardenHasBlooms ? 0.92 : 0.6) : 0
       for (const bf of this.gardenButterflies) {
         if (butterflyVis <= 0) {
-          bf.wingL.setAlpha(0); bf.wingR.setAlpha(0)
+          bf.img.setAlpha(0)
           continue
         }
         const t = time * bf.speed + bf.phase
         const x = bf.bx + Math.sin(t) * 14 + Math.cos(t * 0.6) * 6
         const y = bf.by + Math.cos(t * 1.35) * 9
-        const flap = Math.sin(time * 0.02 + bf.phase) > 0 ? 1 : 0
-        bf.wingL.setPosition(Math.round(x - 1), Math.round(y - flap)).setAlpha(butterflyVis)
-        bf.wingR.setPosition(Math.round(x + 1), Math.round(y - flap)).setAlpha(butterflyVis)
+        const open = Math.sin(time * 0.02 + bf.phase) > 0
+        if (open !== bf.lastOpen) {
+          bf.lastOpen = open
+          bf.img.setFrame(butterflyFrameName(bf.color, open))
+        }
+        bf.img.setPosition(Math.round(x), Math.round(y - (open ? 1 : 0))).setAlpha(butterflyVis)
       }
     } else {
       for (const puff of this.chimneySmoke) puff.img.setAlpha(0)
       for (const sp of this.gardenPlotsSprites) sp.setRotation(0)
-      for (const bf of this.gardenButterflies) { bf.wingL.setAlpha(0); bf.wingR.setAlpha(0) }
+      for (const bf of this.gardenButterflies) bf.img.setAlpha(0)
     }
     this.syncLighting(time)
     this.updatePrompt()

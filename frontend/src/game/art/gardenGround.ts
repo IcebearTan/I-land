@@ -215,51 +215,6 @@ function bakePixelWeaveTerrain(ctx: CanvasRenderingContext2D, hour: number): voi
   ctx.putImageData(img, 0, 0)
 }
 
-function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, top: string, mid: string, shade: string): void {
-  const h = Math.floor(w / 2)
-  px(ctx, x - Math.floor(w * 0.28), y - 7, Math.floor(w * 0.42), 2, top)
-  px(ctx, x - h + 6, y - 5, w - 12, 3, top)
-  px(ctx, x - h + 3, y - 3, w - 6, 4, mid)
-  px(ctx, x - h, y, w, 3, mid)
-  px(ctx, x - h + 2, y + 3, w - 4, 2, shade)
-  // 像素羽化云缘高光点
-  px(ctx, x - h + 4, y - 4, 2, 1, top)
-  px(ctx, x + h - 8, y - 4, 2, 1, top)
-}
-
-function drawCrescentMoon(ctx: CanvasRenderingContext2D, mx: number, my: number, night: number): void {
-  const glow = `rgba(255, 236, 178, ${(night * 0.20).toFixed(2)})`
-  const hi = `rgba(255, 248, 214, ${(night * 0.96).toFixed(2)})`
-  for (let dy = -9; dy <= 9; dy++) {
-    const hw = Math.floor(9 * Math.sqrt(Math.max(0, 1 - (dy * dy) / 81)))
-    if (hw > 0) px(ctx, mx - hw, my + dy, hw * 2, 1, glow)
-  }
-  for (const [dy, dx, w] of [
-    [-5, -1, 4], [-4, -3, 4], [-3, -4, 3], [-2, -5, 3], [-1, -5, 2],
-    [0, -5, 2], [1, -5, 3], [2, -4, 3], [3, -3, 4], [4, -1, 4],
-  ] as const) {
-    px(ctx, mx + dx, my + dy, w, 1, hi)
-  }
-}
-
-function drawHydrangeaBush(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, bloom: string): void {
-  // 紧凑草绿落影
-  px(ctx, x + 2, y + 8, w - 4, 2, 'rgba(42, 78, 44, 0.24)')
-  // 多层圆润灌木叶团（告别生硬矩形块）
-  px(ctx, x + 1, y + 3, w - 2, 6, '#396e3b')
-  px(ctx, x, y + 4, w, 4, '#396e3b')
-  px(ctx, x + 2, y + 1, w - 4, 6, '#56964b')
-  px(ctx, x + 4, y, w - 8, 4, '#79b85c')
-  px(ctx, x + 6, y, Math.max(4, w - 14), 2, '#9ed172')
-  // 圆润绣球花簇（深底 + 主瓣 + 亮顶）
-  for (let bx = x + 3; bx < x + w - 5; bx += 7) {
-    const by = y + ((bx & 1) === 0 ? 1 : 3)
-    px(ctx, bx, by + 1, 4, 2, '#4c6d56')
-    px(ctx, bx, by, 4, 3, bloom)
-    px(ctx, bx + 1, by, 2, 1, '#fffaf0')
-  }
-}
-
 function drawGardenTuft(ctx: CanvasRenderingContext2D, x: number, y: number, sunny: boolean): void {
   const deep = sunny ? '#6da856' : '#5e994e'
   const mid = sunny ? '#91c96c' : '#7cb85e'
@@ -289,25 +244,22 @@ function drawLavenderSprig(ctx: CanvasRenderingContext2D, x: number, y: number):
   px(ctx, x, y - 2, 1, 1, '#e4d8ff')
 }
 
-/** 绘制海风花圃完整像素编织地形层（天空云月 + 远海 + 像素编织草坡 + 碎石石缘庭院 + 磨旧花径 + 花境）。 */
+/** 根据昼夜与天体方位计算海面反光中心 X（夜晚对齐右上角弯月 x=278，昼间随日照柔和西移）。 */
+function seaGlintCenterX(hour: number, night: number): number {
+  if (night > 0.2) return 278
+  const dayT = Math.max(0, Math.min(1, (hour - 6) / 12.5))
+  // 黎明偏东(218) -> 正午呼应左上暖阳(100) -> 黄昏西沉海平线(62)
+  if (dayT < 0.45) return Math.round(218 - (dayT / 0.45) * 118)
+  return Math.round(100 - ((dayT - 0.45) / 0.55) * 38)
+}
+
+/** 绘制海风花圃完整像素编织地形层（天空星尘 + 远海光源波光 + 像素编织草坡 + 碎石石缘庭院 + 磨旧花径 + 花境）。 */
 export function paintGardenGround(ctx: CanvasRenderingContext2D, hour: number): void {
   bakePixelWeaveTerrain(ctx, hour)
   const mood = seasideMoodAt(hour)
 
-  // 1. 像素云朵 / 夜空弯月与星尘
-  if (mood.night < 0.65) {
-    const top = mood.dusk > 0.25 ? '#ffe7c4' : '#fffdf6'
-    const mid = mood.dusk > 0.25 ? '#f5b89e' : '#edf6ff'
-    const shade = mood.dusk > 0.25 ? '#be8494' : '#c4dcf2'
-    for (const [cx, cy, cw] of [
-      [-58, -14, 42], [28, -22, 48], [134, -30, 56], [244, -18, 46], [344, -24, 42],
-      [74, 8, 34], [286, 10, 32],
-    ] as const) {
-      drawCloud(ctx, cx, cy, cw, top, mid, shade)
-    }
-  }
+  // 1. 夜空静谧星尘（16-bit 漂云与弯月由 GardenAmbience 独立精灵承载）
   if (mood.night > 0.2) {
-    drawCrescentMoon(ctx, 278, 14, mood.night)
     for (let i = 0; i < 36; i++) {
       const sx = -96 + ((i * 59 + 17) % (GARDEN_CANVAS_W - 24))
       const sy = -130 + ((i * 23 + 11) % 152)
@@ -316,15 +268,16 @@ export function paintGardenGround(ctx: CanvasRenderingContext2D, hour: number): 
     }
   }
 
-  // 2. 远海小岛剪影与柔和海面微光
+  // 2. 远海小岛剪影与天体光源对齐的柔和海面粼波
   const isleCol = mixHex(toHex(mood.seaFar), toHex(mood.skyHorizon), 0.16)
   px(ctx, 24, 32, 26, 2, isleCol)
   px(ctx, 30, 30, 14, 2, isleCol)
   px(ctx, 272, 33, 20, 2, isleCol)
   const glint = mixHex(toHex(mood.foam), toHex(mood.seaNear), 0.24)
+  const glintX = seaGlintCenterX(hour, mood.night)
   for (let row = 0; row < 4; row++) {
-    const span = 18 + row * 8
-    px(ctx, 160 - span / 2, 38 + row * 4, span, 1, glint)
+    const span = 14 + row * 7
+    px(ctx, glintX - span / 2, 38 + row * 4, span, 1, glint)
   }
   for (let sx = -92; sx < GARDEN_W + GARDEN_BLEED_X - 10; sx += 30) {
     px(ctx, sx, 40 + (Math.abs(sx) % 3), 8, 1, glint)
@@ -334,16 +287,7 @@ export function paintGardenGround(ctx: CanvasRenderingContext2D, hour: number): 
   // 3. 庭院手砌暖石矮缘、温润嵌石与自然错落的南向入园步石小径
   paintGardenStonework(ctx)
 
-  // 5. 沿栅栏脚部的茂密海风绣球花灌木丛
-  for (const [bx, by, bw, col] of [
-    [-92, 61, 30, '#a8d5f7'], [-46, 60, 34, '#f4a8be'], [-4, 62, 26, '#fff3cf'],
-    [28, 61, 30, '#a8d5f7'], [264, 61, 30, '#f4a8be'], [304, 62, 28, '#a8d5f7'],
-    [344, 60, 34, '#fff3cf'], [388, 61, 30, '#f4a8be'],
-  ] as const) {
-    drawHydrangeaBush(ctx, bx, by, bw, col)
-  }
-
-  // 6. 薰衣草、野花群落与轻盈阳光草簇（延续主岛的疏密节奏与克制美学）
+  // 4. 薰衣草、野花群落与轻盈阳光草簇（海风绣球灌木由 16-bit PNG 精灵承载）
   for (const [lx, ly] of [
     [131, 204], [139, 211], [186, 205], [194, 212],
     [134, 236], [190, 238], [67, 177], [250, 177],

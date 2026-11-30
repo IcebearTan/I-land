@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { paintGardenSoilBeds } from './gardenBeds'
 import { paintGardenGround } from './gardenGround'
-import { paintGardenProps } from './gardenProps'
+import { paintGardenFence } from './gardenProps'
 
 /** 海风花圃 16-bit 核心箱庭尺寸（320×240）与无黑边无缝延展画布（560×760）。 */
 export const GARDEN_W = 320
@@ -58,7 +58,7 @@ export function paintGardenBackdrop(scene: Phaser.Scene, hour: number): void {
   ) as Phaser.Textures.CanvasTexture
   const ctx = tex.getContext()
   paintGardenGround(ctx, hour)
+  paintGardenFence(ctx)
   paintGardenSoilBeds(ctx)
-  paintGardenProps(ctx)
   tex.refresh()
 }

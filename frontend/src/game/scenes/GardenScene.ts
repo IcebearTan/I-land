@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, actorFrame, type Facing } from '../../visual/artV2'
+import { CHARACTER_ATLAS, CHARACTER_ORIGIN, GARDEN_FLOWERS_ATLAS, actorFrame, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual/screenText'
 import type { FlowerId, GardenPlotState, GardenState } from '../../garden/types'
 import { eventBus, type IslandIdentity, type Phase, type SceneState } from '../EventBus'
@@ -16,8 +16,8 @@ import {
   paintGardenBackdrop,
 } from '../art/gardenArt'
 import { GARDEN_WET_SOIL_KEY, ensureGardenSoilTextures } from '../art/gardenBeds'
-import { FLOWER_SWATCH, ensureGardenFlowerTextures, flowerTextureKey } from '../art/gardenFlowers'
-import { ensureVaseFlowerTextures, vaseFlowerTextureKey } from '../art/gardenFlowersCompact'
+import { FLOWER_SWATCH, flowerFrameName, vaseFlowerFrameName } from '../art/gardenFlowers'
+import { mountGardenProps } from '../art/gardenProps'
 import {
   GARDEN_GEOMETRY,
   bedStandCandidates,
@@ -79,7 +79,8 @@ export class GardenScene extends Phaser.Scene {
   private promptBg!: Phaser.GameObjects.Graphics
   private promptText!: Phaser.GameObjects.Text
   private vaseFlower!: Phaser.GameObjects.Image
-  private basketRibbon!: Phaser.GameObjects.Graphics
+  private basketRibbon!: Phaser.GameObjects.Image
+  private basketRibbonBaseY = GARDEN_PROPS.bouquetBasket.y - 13
   private actor!: Phaser.GameObjects.Image
   private actorShadow!: Phaser.GameObjects.Ellipse
   private actorPos: Point = { ...GARDEN_PROPS.playerIdle }
@@ -127,8 +128,6 @@ export class GardenScene extends Phaser.Scene {
   }
 
   create(): void {
-    ensureGardenFlowerTextures(this)
-    ensureVaseFlowerTextures(this)
     ensureGardenSoilTextures(this)
     const hour = gardenHourNow()
     paintGardenBackdrop(this, hour)
@@ -136,6 +135,9 @@ export class GardenScene extends Phaser.Scene {
     this.lastBgBucket = Math.floor(hour * 6)
 
     this.add.image(-GARDEN_BLEED_X, -GARDEN_BLEED_TOP, GARDEN_BG_KEY).setOrigin(0).setDepth(0)
+    const mountedProps = mountGardenProps(this)
+    this.basketRibbon = mountedProps.basketRibbon
+    this.basketRibbonBaseY = this.basketRibbon.y
 
     this.beds = GARDEN_BEDS.map((bed) => {
       const wetOverlay = this.add
@@ -144,7 +146,7 @@ export class GardenScene extends Phaser.Scene {
         .setDepth(4)
         .setVisible(false)
       const flower = this.add
-        .image(bed.x, bed.y + 7, flowerTextureKey('sunflower', 'seed'))
+        .image(bed.x, bed.y + 7, GARDEN_FLOWERS_ATLAS, flowerFrameName('sunflower', 'seed'))
         .setOrigin(0.5, 1)
         .setDepth(12 + (bed.y + 4) / 20)
         .setVisible(false)
@@ -163,16 +165,10 @@ export class GardenScene extends Phaser.Scene {
     this.destination.lineStyle(1, 0xfdf6e9, 0.92).strokeEllipse(0, 0, 12, 5)
 
     this.vaseFlower = this.add
-      .image(GARDEN_PROPS.vase.x, GARDEN_PROPS.vase.y - 2, vaseFlowerTextureKey('sunflower', false))
+      .image(GARDEN_PROPS.vase.x, GARDEN_PROPS.vase.y - 2, GARDEN_FLOWERS_ATLAS, vaseFlowerFrameName('sunflower', false))
       .setOrigin(0.5, 1)
-      .setDepth(18)
+      .setDepth(12 + 133 / 20)
       .setVisible(false)
-
-    this.basketRibbon = this.add.graphics().setDepth(24).setVisible(false)
-    const bx = GARDEN_PROPS.bouquetBasket.x
-    const by = GARDEN_PROPS.bouquetBasket.y - 7
-    this.basketRibbon.fillStyle(0xe85d75).fillRect(bx - 4, by - 2, 9, 4)
-    this.basketRibbon.fillStyle(0xffd27d).fillRect(bx - 1, by - 2, 3, 4)
 
     this.actorShadow = this.add
       .ellipse(GARDEN_PROPS.playerIdle.x, GARDEN_PROPS.playerIdle.y - 1, 12, 4, 0x264428, 0.30)
@@ -512,8 +508,8 @@ export class GardenScene extends Phaser.Scene {
         continue
       }
       bv.wetOverlay.setVisible(p.soil_wet)
-      const key = flowerTextureKey(p.flower_id, p.stage, p.stage === 'bloom' && p.co_nurtured)
-      if (this.textures.exists(key)) bv.flower.setTexture(key).setVisible(true)
+      const frame = flowerFrameName(p.flower_id, p.stage, p.stage === 'bloom' && p.co_nurtured)
+      bv.flower.setFrame(frame).setVisible(true)
       bv.notePin.setVisible(Boolean(p.note))
       bv.bloomTag.setVisible(p.stage === 'bloom')
       bv.coDot.setVisible(p.co_nurtured)
@@ -521,8 +517,8 @@ export class GardenScene extends Phaser.Scene {
 
     const vase = this.gardenState.vase
     if (vase.flower_id) {
-      const vKey = vaseFlowerTextureKey(vase.flower_id, vase.co_nurtured)
-      if (this.textures.exists(vKey)) this.vaseFlower.setTexture(vKey).setVisible(true)
+      const vFrame = vaseFlowerFrameName(vase.flower_id, vase.co_nurtured)
+      this.vaseFlower.setFrame(vFrame).setVisible(true)
     } else {
       this.vaseFlower.setVisible(false)
     }
@@ -650,8 +646,10 @@ export class GardenScene extends Phaser.Scene {
       }
     }
 
-    if (this.basketRibbon.visible && !reduced) {
-      this.basketRibbon.setY(Math.sin(this.elapsed * 4.2) * 1.2)
+    if (this.basketRibbon.visible) {
+      this.basketRibbon.setY(
+        this.basketRibbonBaseY + (reduced ? 0 : Math.sin(this.elapsed * 4.2) * 1.2),
+      )
     }
 
     this.lighting.update(hour, this.elapsed, glowSlots, reduced)

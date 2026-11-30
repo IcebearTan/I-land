@@ -73,6 +73,20 @@ export const HOME_PROP_KEYS = {
   fairyString: 'home-fairy-string-v2',
 } as const
 
+/** 阶段 2.5D · 海风花圃 16-bit 纤细花卉与 1:1 双帧蝴蝶图集（74 帧）+ 9 件独立园艺道具与绣球灌木。 */
+export const GARDEN_FLOWERS_ATLAS = 'art-v2-garden-flowers'
+export const GARDEN_ART_KEYS = {
+  pergola: 'garden-pergola-v2',
+  workbench: 'garden-workbench-v2',
+  bouquetTable: 'garden-bouquet-table-v2',
+  basketRibbon: 'garden-basket-ribbon-v2',
+  pots: 'garden-pots-v2',
+  barrel: 'garden-barrel-v2',
+  hydrangeaBlue: 'garden-hydrangea-blue-v2',
+  hydrangeaPink: 'garden-hydrangea-pink-v2',
+  hydrangeaCream: 'garden-hydrangea-cream-v2',
+} as const
+
 export const CHARACTER_ORIGIN = { x: .5, y: 29 / 32 } as const
 export const CHARACTER_FOOT = { width: 8, height: 4, offsetX: 12, offsetY: 25 } as const
 export type Facing = 'down' | 'up' | 'left' | 'right'
@@ -155,4 +169,20 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(HOME_PROP_KEYS.wallSconce, '/art-v2/home/wall-sconce.png')
   scene.load.image(HOME_PROP_KEYS.tableCandle, '/art-v2/home/table-candle.png')
   scene.load.image(HOME_PROP_KEYS.fairyString, '/art-v2/home/fairy-string.png')
+
+  // Phase 2.5D · GardenScene 16-bit flowers/butterflies atlas + 9 props & coastal hydrangeas
+  scene.load.atlas(
+    GARDEN_FLOWERS_ATLAS,
+    '/art-v2/garden/garden-flowers-atlas.png',
+    '/art-v2/garden/garden-flowers-atlas.json',
+  )
+  scene.load.image(GARDEN_ART_KEYS.pergola, '/art-v2/garden/garden-pergola.png')
+  scene.load.image(GARDEN_ART_KEYS.workbench, '/art-v2/garden/garden-workbench.png')
+  scene.load.image(GARDEN_ART_KEYS.bouquetTable, '/art-v2/garden/garden-bouquet-table.png')
+  scene.load.image(GARDEN_ART_KEYS.basketRibbon, '/art-v2/garden/garden-basket-ribbon.png')
+  scene.load.image(GARDEN_ART_KEYS.pots, '/art-v2/garden/garden-pots.png')
+  scene.load.image(GARDEN_ART_KEYS.barrel, '/art-v2/garden/garden-barrel.png')
+  scene.load.image(GARDEN_ART_KEYS.hydrangeaBlue, '/art-v2/garden/garden-hydrangea-blue.png')
+  scene.load.image(GARDEN_ART_KEYS.hydrangeaPink, '/art-v2/garden/garden-hydrangea-pink.png')
+  scene.load.image(GARDEN_ART_KEYS.hydrangeaCream, '/art-v2/garden/garden-hydrangea-cream.png')
 }

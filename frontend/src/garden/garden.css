@@ -185,6 +185,11 @@
   flex-shrink: 0;
 }
 
+.garden-pixel-icon.is-silhouette {
+  filter: brightness(0) saturate(100%) invert(47%) sepia(18%) saturate(540%) hue-rotate(344deg) brightness(92%) contrast(88%);
+  opacity: 0.78;
+}
+
 .garden-seed-strip {
   display: flex;
   gap: 8px;
