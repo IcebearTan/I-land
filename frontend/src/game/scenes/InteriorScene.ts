@@ -100,7 +100,7 @@ export class InteriorScene extends Phaser.Scene {
     this.fire = this.add.image(HOME_LAYOUT.fire.x, HOME_LAYOUT.fire.y, HOME_ATLAS, 'fire-0-day').setOrigin(0).setDepth(117.5)
     this.lighting = new InteriorLighting(this)
     this.player = this.add.sprite(HOME_LAYOUT.door.x, HOME_LAYOUT.door.y, CHARACTER_ATLAS, actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
-    this.shadow = this.add.ellipse(this.player.x, this.player.y - 1, 12, 4, 0x4a3b55, .23).setDepth(1)
+    this.shadow = this.add.ellipse(this.player.x, this.player.y - 1, 12, 4, 0x3b2117, .23).setDepth(1)
     this.destination = this.add.graphics().setDepth(2).setVisible(false)
     this.destination.lineStyle(1, 0xfdf6e9).strokeEllipse(0, 0, 12, 5)
     this.promptBg = this.add.graphics()

@@ -71,11 +71,6 @@ export class PixelArt {
     makeTexture(scene, key, this.rows.map(row => row.join('')), this.colors)
   }
 }
-const C = {
-  ink: '#4a3b55', wood: '#8a5a38', woodDark: '#6e4529', board: '#c79a65', cream: '#fdf6e9',
-  sand: '#f0d9a8', grass: '#7cb860', leaf: '#5a944a', leafDark: '#427445', leafShade: '#345b40',
-  light: '#b2ce78', sea: '#3f6f9e', shallow: '#7fb6d9', rose: '#e8637c', warm: '#ffd98a',
-}
 
 export function coastRadius(angle: number): number {
   return 1 + Math.sin(angle * 3 + .5) * .045 + Math.sin(angle * 7 - .8) * .025 + Math.cos(angle * 11) * .012
@@ -166,25 +161,6 @@ function shoreWaves(scene: Phaser.Scene): void {
   }
 }
 
-function props(scene: Phaser.Scene): void {
-  const p = new PixelArt(22, 30)
-  p.rect(9, 14, 4, 16, C.wood); p.rect(10, 15, 1, 13, C.board)
-  p.rect(2, 5, 18, 13, '#994d56'); p.rect(3, 3, 15, 14, C.rose); p.rect(5, 2, 10, 2, '#f1ad9b')
-  p.rect(4, 8, 12, 2, '#a24f59'); p.rect(17, 1, 2, 10, C.wood); p.rect(19, 1, 3, 4, C.warm)
-  p.rect(8, 12, 5, 3, C.cream); p.rect(7, 11, 2, 2, C.cream); p.rect(12, 11, 2, 2, C.cream)
-  p.texture(scene, 'mailbox-v3')
-  const b = new PixelArt(42, 25)
-  b.rect(3, 18, 3, 7, C.woodDark); b.rect(35, 18, 3, 7, C.woodDark)
-  for (const y of [3, 8, 14]) { b.rect(1, y, 39, 4, C.wood); b.rect(2, y, 37, 2, '#d4ae78') }
-  b.rect(3, 2, 2, 14, C.wood); b.rect(35, 2, 2, 14, C.wood)
-  b.texture(scene, 'bench-v3')
-  const lamp = new PixelArt(14, 40)
-  lamp.rect(6, 11, 3, 28, C.woodDark); lamp.rect(6, 13, 1, 24, C.board)
-  lamp.rect(3, 4, 9, 11, C.woodDark); lamp.rect(5, 6, 5, 7, C.warm); lamp.rect(7, 6, 1, 7, '#b28558')
-  lamp.rect(2, 2, 11, 3, '#66706a'); lamp.rect(5, 0, 5, 2, '#66706a'); lamp.rect(4, 38, 7, 2, C.woodDark)
-  lamp.texture(scene, 'lantern-v3')
-}
-
 export interface IslandTreeSpec {
   id: string
   x: number
@@ -228,32 +204,10 @@ export const OBSTACLES: Obstacle[] = [
   ...ISLAND_TREES.map(t => ({ x: t.x - 5, y: t.y - 5, w: 10, h: 7 })),
 ]
 export function createIslandArt(scene: Phaser.Scene): void {
-  terrain(scene); shoreWaves(scene); buildCottageArt(scene); buildIslandSceneryArt(scene); buildAncientTreeArt(scene); buildIslandGardenArch(scene); props(scene)
-  // 海边入口独立于漂流瓶：小木牌、青绿坐垫和奶油色贝壳。
-  makeTexture(scene, 'seaside-waymark', [
-    '..................',
-    '.ssssssssssssssss.',
-    '.sbbbbbbbbbbbbbbs.',
-    '.sbbbbbbbbbbbbbbs.',
-    '.sbbbbbbbbbbbbbbs.',
-    '.sbbbbbbbbbbbbbbs.',
-    '.sbbbbbbbbbbbbbbs.',
-    '.sbbbbbbbbbbbbbbs.',
-    '.sbbbbbbbbbbbbbbs.',
-    '.ssssssssssssssss.',
-    '.......wwww.......',
-    '.......wbbw.......',
-    '.......wbbw.......',
-    '.......wbbw.......',
-    '.......wbbw.......',
-    '.......ssss.......',
-  ], { s: '#6e4529', b: '#8a5a38', w: '#c79a65' })
-  makeTexture(scene, 'seaside-cushion', [
-    '..ssssssssssss..', '.stttttttttttts.', 'stTTTTTTTTTTTTts',
-    'stTTttTTTTttTTts', 'stTTTTTTTTTTTTts', '.stttttttttttts.', '..ssssssssssss..',
-  ], { s: '#467e79', t: '#62b2a2', T: '#a3d0b9' })
-  makeTexture(scene, 'seaside-shell', [
-    '..www..', '.wcwcw.', 'wcwcwcw', 'wwcccww', '.wwwww.', '..www..',
-  ], { w: '#f5eee2', c: '#d5ac90' })
-
+  terrain(scene)
+  shoreWaves(scene)
+  buildCottageArt(scene)
+  buildIslandSceneryArt(scene)
+  buildAncientTreeArt(scene)
+  buildIslandGardenArch(scene)
 }

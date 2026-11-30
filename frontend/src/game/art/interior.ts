@@ -5,7 +5,7 @@ import { PixelArt } from './island'
 import { HOME_LAYERS } from '../../interior/layout'
 export { HOME_LAYOUT } from '../../interior/layout'
 
-const C = { ink: '#4a3b55', cream: '#f5eee2', warm: '#ffd98a', sky: '#7fb6d9', sea: '#3f6f9e', sand: '#f0d9a8', leaf: '#5a944a' }
+const C = { ink: '#3b2117', cream: '#f5eee2', warm: '#ffd98a', sky: '#7fb6d9', sea: '#3f6f9e', sand: '#f0d9a8', leaf: '#5a944a' }
 export function interiorNight(hour: number): number {
   const h = ((hour % 24) + 24) % 24
   return h < 5 || h >= 20 ? 1 : h < 8 ? 1 - (h - 5) / 3 : h < 17 ? 0 : (h - 17) / 3

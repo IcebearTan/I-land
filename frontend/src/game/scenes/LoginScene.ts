@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN } from '../../visual/artV2'
+import { CHARACTER_ATLAS, CHARACTER_ORIGIN, LOGIN_ART_KEYS } from '../../visual/artV2'
 import { eventBus } from '../EventBus'
 import { bayer, colorAt, ditherMix, hash2, lerpRGB, type RGB } from '../art'
 import {
@@ -9,14 +9,8 @@ import {
   BUTTERFLY_A,
   BUTTERFLY_B,
   BUTTERFLY_PALETTE,
-  CLOUD_BIG,
-  CLOUD_MED,
-  CLOUD_PALETTE,
-  CLOUD_SMALL,
   HEART_PALETTE,
   HEART_ROWS,
-  SUN_PALETTE,
-  SUN_ROWS,
   makeTexture,
 } from '../pixels'
 
@@ -126,11 +120,10 @@ export class LoginScene extends Phaser.Scene {
     this.skyImg = this.add.image(0, 0, 'login-sky').setOrigin(0, 0)
     this.skyImg.setCrop(0, 0, VW, this.vh)
 
-    makeTexture(this, 'login-sun', SUN_ROWS, SUN_PALETTE)
-    this.sun = this.add.image(VW * 0.82, this.vh * 0.16, 'login-sun').setOrigin(0.5)
+    this.sun = this.add.image(VW * 0.82, this.vh * 0.16, LOGIN_ART_KEYS.sun).setOrigin(0.5)
     this.tweens.add({
       targets: this.sun,
-      scale: 1.05,
+      alpha: { from: 0.94, to: 1 },
       duration: 2400,
       yoyo: true,
       repeat: -1,
@@ -241,16 +234,12 @@ export class LoginScene extends Phaser.Scene {
     this.skyImg?.setCrop(0, 0, VW, vh)
   }
 
-  // ─── 云层 ─────────────────────────────────────────────────
+  // ─── 云层（1:1 原生 16-bit 像素云）──────────────────────────
   private addCloudLayer(depth: 'far' | 'near', factor: number, store: Cloud[], count: number): void {
-    makeTexture(this, 'cloud-s', CLOUD_SMALL, CLOUD_PALETTE, 3)
-    makeTexture(this, 'cloud-m', CLOUD_MED, CLOUD_PALETTE, 3)
-    makeTexture(this, 'cloud-b', CLOUD_BIG, CLOUD_PALETTE, 3)
-
     const container = this.add.container(240 - LAYER_W / 2, 0)
     this.layers.push({ container, factor })
     const yRange = depth === 'far' ? [0.05, 0.22] : [0.14, 0.34]
-    const variants = ['cloud-s', 'cloud-m', 'cloud-b']
+    const variants = [LOGIN_ART_KEYS.cloudSmall, LOGIN_ART_KEYS.cloudMed, LOGIN_ART_KEYS.cloudBig]
     for (let i = 0; i < count; i++) {
       const key = variants[Phaser.Math.Between(0, 2)]
       const sprite = this.add.image(Phaser.Math.Between(-30, LAYER_W - 40), 0, key).setOrigin(0, 0)

@@ -5,6 +5,7 @@ import {
   ANCIENT_OAK_META,
   ANCIENT_TRUNK_KEY,
 } from './ancientTreeArt'
+import { ISLAND_TREE_KEYS, ISLAND_TREE_META } from '../../visual/artV2'
 import { eventBus } from '../EventBus'
 import type { CapsuleFieldTrace } from '../../capsules/types'
 
@@ -153,14 +154,18 @@ export class IslandTreesController {
     this.trees.push(this.ancient)
     this.attachTapZone(this.ancient, 92, 92, -46, onTreeTap)
 
-    // 2. 全岛 18 棵普通橡树 / 橄榄树
+    // 2. 全岛 18 棵普通橡树 / 橄榄树（64x72 同画布双层 16-bit PNG，树根纯净零绿草）
+    const regTrunkOriginY = ISLAND_TREE_META.trunkAnchorY / ISLAND_TREE_META.height
+    const regCanopyOriginY = ISLAND_TREE_META.canopyPivotY / ISLAND_TREE_META.height
+    const regCanopyOffset = ISLAND_TREE_META.trunkAnchorY - ISLAND_TREE_META.canopyPivotY
     ISLAND_TREES.forEach((spec: IslandTreeSpec, i: number) => {
-      scene.add.ellipse(spec.x + 5, spec.y + 1, 38, 9, 0x345b40, 0.2).setDepth(1)
-      scene.add.image(spec.x, spec.y, `${spec.kind}-trunk-v4`).setOrigin(0.5, 1).setDepth(spec.y)
-      const canopyBaseY = spec.y - 22
+      const keys = ISLAND_TREE_KEYS[spec.kind]
+      scene.add.ellipse(spec.x + 4, spec.y + 1, 38, 9, 0x345b40, 0.2).setDepth(1)
+      scene.add.image(spec.x, spec.y, keys.trunk).setOrigin(0.5, regTrunkOriginY).setDepth(spec.y)
+      const canopyBaseY = spec.y - regCanopyOffset
       const canopy = scene.add
-        .image(spec.x, canopyBaseY, `${spec.kind}-canopy-v4`)
-        .setOrigin(0.5, 0.86)
+        .image(spec.x, canopyBaseY, keys.canopy)
+        .setOrigin(0.5, regCanopyOriginY)
         .setDepth(spec.y + 14)
       const live: LiveTree = {
         id: spec.id,

@@ -6,6 +6,48 @@ export const CHARACTER_ATLAS = 'art-v2-characters'
 export const HOME_ATLAS = 'art-v2-home'
 export const ANCIENT_OAK_TRUNK_KEY = 'ancient-oak-trunk-v2'
 export const ANCIENT_OAK_CANOPY_KEY = 'ancient-oak-canopy-v2'
+
+/** 阶段二 · 主岛 18 棵普通橡树 / 橄榄树 64x72 同画布双层 16-bit PNG（树根落土 y=67，树冠枢轴 y=44）。 */
+export const ISLAND_TREE_KEYS = {
+  oak: { trunk: 'oak-trunk-v5', canopy: 'oak-canopy-v5' },
+  olive: { trunk: 'olive-trunk-v5', canopy: 'olive-canopy-v5' },
+} as const
+export const ISLAND_TREE_META = {
+  width: 64,
+  height: 72,
+  trunkAnchorY: 67,
+  canopyPivotY: 44,
+} as const
+
+/** 阶段二 · 主岛 8 件签名道具 16-bit PNG。 */
+export const PROP_KEYS = {
+  mailbox: 'prop-mailbox-v4',
+  mailboxUnread: 'prop-mailbox-unread-v4',
+  bench: 'prop-bench-v4',
+  lantern: 'prop-lantern-v4',
+  bottle: 'prop-bottle-v4',
+  seasideWaymark: 'prop-seaside-waymark-v4',
+  seasideCushion: 'prop-seaside-cushion-v4',
+  seasideShell: 'prop-seaside-shell-v4',
+} as const
+
+/** 阶段二 · 《古树荫下》双层古树特写 + 编织野餐地毯 + 树桩茶座 + 玻璃罐灯。 */
+export const GROVE_ART_KEYS = {
+  trunk: 'grove-oak-trunk-v2',
+  canopy: 'grove-oak-canopy-v2',
+  mat: 'grove-mat-v2',
+  teaStump: 'grove-tea-stump-v2',
+  jarLantern: 'grove-jar-lantern-v2',
+} as const
+
+/** 阶段二 · 登录页 16-bit 暖阳与三款 1:1 像素云。 */
+export const LOGIN_ART_KEYS = {
+  sun: 'login-sun-v2',
+  cloudBig: 'login-cloud-big-v2',
+  cloudMed: 'login-cloud-med-v2',
+  cloudSmall: 'login-cloud-small-v2',
+} as const
+
 export const CHARACTER_ORIGIN = { x: .5, y: 29 / 32 } as const
 export const CHARACTER_FOOT = { width: 8, height: 4, offsetX: 12, offsetY: 25 } as const
 export type Facing = 'down' | 'up' | 'left' | 'right'
@@ -38,4 +80,33 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.atlas(HOME_ATLAS, '/art-v2/home-atlas.png', '/art-v2/home-atlas.json')
   scene.load.image(ANCIENT_OAK_TRUNK_KEY, '/art-v2/ancient-oak-trunk.png')
   scene.load.image(ANCIENT_OAK_CANOPY_KEY, '/art-v2/ancient-oak-canopy.png')
+
+  // Phase 2 · Main island regular oak & olive trees (64x72 paired layers, zero baked ground grass)
+  scene.load.image(ISLAND_TREE_KEYS.oak.trunk, '/art-v2/trees/oak-trunk.png')
+  scene.load.image(ISLAND_TREE_KEYS.oak.canopy, '/art-v2/trees/oak-canopy.png')
+  scene.load.image(ISLAND_TREE_KEYS.olive.trunk, '/art-v2/trees/olive-trunk.png')
+  scene.load.image(ISLAND_TREE_KEYS.olive.canopy, '/art-v2/trees/olive-canopy.png')
+
+  // Phase 2 · Main island signature props (8 crisp 16-bit PNGs)
+  scene.load.image(PROP_KEYS.mailbox, '/art-v2/props/mailbox.png')
+  scene.load.image(PROP_KEYS.mailboxUnread, '/art-v2/props/mailbox-unread.png')
+  scene.load.image(PROP_KEYS.bench, '/art-v2/props/bench.png')
+  scene.load.image(PROP_KEYS.lantern, '/art-v2/props/lantern.png')
+  scene.load.image(PROP_KEYS.bottle, '/art-v2/props/bottle.png')
+  scene.load.image(PROP_KEYS.seasideWaymark, '/art-v2/props/seaside-waymark.png')
+  scene.load.image(PROP_KEYS.seasideCushion, '/art-v2/props/seaside-cushion.png')
+  scene.load.image(PROP_KEYS.seasideShell, '/art-v2/props/seaside-shell.png')
+
+  // Phase 2 · GroveScene close-up ancient oak, woven picnic mat, tea stump & jar lantern
+  scene.load.image(GROVE_ART_KEYS.trunk, '/art-v2/grove/grove-oak-trunk.png')
+  scene.load.image(GROVE_ART_KEYS.canopy, '/art-v2/grove/grove-oak-canopy.png')
+  scene.load.image(GROVE_ART_KEYS.mat, '/art-v2/grove/grove-mat.png')
+  scene.load.image(GROVE_ART_KEYS.teaStump, '/art-v2/grove/grove-tea-stump.png')
+  scene.load.image(GROVE_ART_KEYS.jarLantern, '/art-v2/grove/grove-jar-lantern.png')
+
+  // Phase 2 · LoginScene warm pixel sun & 3 fluffy 1:1 clouds
+  scene.load.image(LOGIN_ART_KEYS.sun, '/art-v2/login/sun.png')
+  scene.load.image(LOGIN_ART_KEYS.cloudBig, '/art-v2/login/cloud-big.png')
+  scene.load.image(LOGIN_ART_KEYS.cloudMed, '/art-v2/login/cloud-med.png')
+  scene.load.image(LOGIN_ART_KEYS.cloudSmall, '/art-v2/login/cloud-small.png')
 }

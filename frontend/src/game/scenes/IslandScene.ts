@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { worldZoom } from '../../visual/layout'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, CHARACTER_FOOT, actorFrame, pickFacing, type Facing } from '../../visual/artV2'
+import { CHARACTER_ATLAS, CHARACTER_ORIGIN, CHARACTER_FOOT, PROP_KEYS, actorFrame, pickFacing, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal } from '../EventBus'
 import { makeTexture } from '../pixels'
@@ -333,32 +333,18 @@ export class IslandScene extends Phaser.Scene {
       const leaf = this.add.image(tx, ty - 34, 'wind-leaf-v4').setDepth(4200).setAlpha(0)
       this.windLeaves.push({ img: leaf, originX: tx, originY: ty - 34, life: i * 1600, maxLife: 7200 + (i % 3) * 1400, drift: 0.7 + (i % 3) * 0.25 })
     }
-    object(MAIL.x, MAIL.y, 'mailbox-v3', 17)
-    makeTexture(this, 'mailbox-unread-v1', [
-      '.ooooooooooo.',
-      'opppppppppppo',
-      'opbpppppppbpo',
-      'oppbpppppbppo',
-      'opppbrrrbpppo',
-      'opppprrrppppo',
-      'opppppppppppo',
-      'opppppppppppo',
-      '.ooooooooooo.',
-    ], { o: '#4a3b55', p: '#fdf6e9', b: '#c79a65', r: '#e8637c' })
-    this.mailboxBadge = this.add.image(MAIL.x, MAIL.y - 33, 'mailbox-unread-v1')
+    object(MAIL.x, MAIL.y, PROP_KEYS.mailbox, 19)
+    this.mailboxBadge = this.add.image(MAIL.x, MAIL.y - 35, PROP_KEYS.mailboxUnread)
       .setOrigin(0.5, 1)
       .setDepth(MAIL.y + 8)
       .setVisible(this.unreadLetters > 0)
-    object(398, 241, 'bench-v3', 38)
-    LAMPS.forEach(([x, y]) => object(x, y, 'lantern-v3', 10))
-    makeTexture(this, 'bottle-v3', ['..cc..', '..cc..', '.swws.', '.swgs.', '.sggs.', '.sggs.', '.swws.', '..ss..'], {
-      c: '#c79a65', s: '#547e7d', w: '#f5eee2', g: '#9fcdb8',
-    })
-    object(BOTTLE.x, BOTTLE.y, 'bottle-v3', 8)
-    object(SEASIDE_ENTRY.x, SEASIDE_ENTRY.y, 'seaside-waymark', 18)
-    this.add.image(SEASIDE_ENTRY.x + 17, SEASIDE_ENTRY.y + 2, 'seaside-cushion').setOrigin(.5, 1).setDepth(2)
-    this.add.image(SEASIDE_ENTRY.x + 28, SEASIDE_ENTRY.y - 7, 'seaside-shell').setDepth(2)
-    this.sceneLabels.push(this.add.text(SEASIDE_ENTRY.x, SEASIDE_ENTRY.y - 11, '看海', {
+    object(398, 241, PROP_KEYS.bench, 42)
+    LAMPS.forEach(([x, y]) => object(x, y, PROP_KEYS.lantern, 12))
+    object(BOTTLE.x, BOTTLE.y, PROP_KEYS.bottle, 11)
+    object(SEASIDE_ENTRY.x, SEASIDE_ENTRY.y, PROP_KEYS.seasideWaymark, 20)
+    this.add.image(SEASIDE_ENTRY.x + 19, SEASIDE_ENTRY.y + 2, PROP_KEYS.seasideCushion).setOrigin(.5, 1).setDepth(2)
+    this.add.image(SEASIDE_ENTRY.x + 31, SEASIDE_ENTRY.y - 7, PROP_KEYS.seasideShell).setDepth(2)
+    this.sceneLabels.push(this.add.text(SEASIDE_ENTRY.x, SEASIDE_ENTRY.y - 13, '看海', {
       fontFamily: PIXEL_FONT_FAMILY, fontSize: SCREEN_LABEL_PX, color: '#fffaf0', resolution: 3,
     }).setOrigin(.5).setDepth(SEASIDE_ENTRY.y + 1))
     // 位置标识统一使用 ArkPixel 像素字 + 精致雕花橡木像素底框，并在字体加载完成后重绘一次确保无回退。
