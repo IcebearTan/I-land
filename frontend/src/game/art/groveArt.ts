@@ -90,10 +90,9 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
   const jarShadow = scene.add.ellipse(0, 0, 14, 5, 0x223d25, 0.45).setDepth(4)
   const jarLantern = scene.add.image(0, 0, GROVE_ART_KEYS.jarLantern).setOrigin(0.5, 16 / 18).setDepth(16)
 
-  // 顶部俯垂古橡树叶幕（宽屏时左右自动无缝延展镜像叶幕，全程保持 1:1 整数像素）
+  // 顶部俯垂古橡树叶幕（单张 640×238 无缝全宽 Indexed PNG，零拼接缝、直接锚定树干顶端）
+  const canopyTopCap = scene.add.rectangle(0, 0, GROVE_MAX, 16, 0x254632, 1).setOrigin(0, 0).setDepth(41).setVisible(false)
   const canopyCenter = scene.add.image(0, 0, GROVE_ART_KEYS.canopy).setOrigin(0.5, 0).setDepth(42)
-  const canopyLeft = scene.add.image(0, 0, GROVE_ART_KEYS.canopy).setOrigin(0.5, 0).setFlipX(true).setDepth(41).setVisible(false)
-  const canopyRight = scene.add.image(0, 0, GROVE_ART_KEYS.canopy).setOrigin(0.5, 0).setFlipX(true).setDepth(41).setVisible(false)
 
   // 2. 树荫斑驳光斑
   const spots: Array<{ el: Phaser.GameObjects.Ellipse; fx: number; fy: number; phase: number }> = []
@@ -183,16 +182,15 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
       jarShadow.setPosition(layout.lanternX, layout.lanternY + 2)
       jarLantern.setPosition(layout.lanternX, layout.lanternY + 2).setDepth(14 + Math.round(layout.lanternY / 12)).setTint(tints.lantern)
 
-      // 顶部俯垂古树叶冠：轻柔海风呼吸（仅极微 1px 水平位移，保持 1:1 整数网格）
+      // 顶部俯垂古树叶冠：直接锚定在树干顶端（trunkTopY = rootY - 114），使树干顶切口与主枝 100% 藏入浓荫
       const canopySway = reducedMotion ? 0 : Math.round(Math.sin(elapsed * 0.0011) * 1)
-      const canopyY = Math.min(0, Math.round(layout.rootY - 128))
+      const trunkTopY = layout.rootY - 114
+      const canopyY = Math.round(trunkTopY + 22 - 150)
       canopyCenter.setPosition(layout.center + canopySway, canopyY).setTint(tints.foliage)
-      const needWide = width > 356
-      canopyLeft.setVisible(needWide)
-      canopyRight.setVisible(needWide)
-      if (needWide) {
-        canopyLeft.setPosition(layout.center - 332 + canopySway, canopyY).setTint(tints.foliage)
-        canopyRight.setPosition(layout.center + 332 + canopySway, canopyY).setTint(tints.foliage)
+      if (canopyY > 0) {
+        canopyTopCap.setSize(width, canopyY + 2).setFillStyle(tints.foliage === 0xffffff ? 0x254632 : 0x162926, 1).setVisible(true)
+      } else {
+        canopyTopCap.setVisible(false)
       }
 
       for (const s of spots) {
@@ -287,7 +285,7 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
     destroy() {
       lastPaintByScene.delete(scene)
       oakTrunk.destroy(); picnicMat.destroy(); stumpShadow.destroy(); teaStump.destroy()
-      jarShadow.destroy(); jarLantern.destroy(); canopyCenter.destroy(); canopyLeft.destroy(); canopyRight.destroy()
+      jarShadow.destroy(); jarLantern.destroy(); canopyTopCap.destroy(); canopyCenter.destroy()
       spots.forEach((s) => s.el.destroy())
       lanternRings.forEach((r) => r.el.destroy())
       fireflies.forEach((f) => f.rect.destroy())
