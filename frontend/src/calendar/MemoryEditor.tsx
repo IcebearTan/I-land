@@ -1,8 +1,10 @@
 import { useRef } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
+import { PixelIcon } from '../components/PixelIcon'
 import { HolidayDateField } from './HolidayDateField'
-import { MAX_DESCRIPTION, MAX_PHOTOS, MOODS, WEATHERS } from './memories'
+import { MAX_DESCRIPTION, MAX_PHOTOS, MOODS, moodLabel, WEATHERS } from './memories'
 import type { MemoryDraft, MemoryRecord, WeatherId } from './memories'
+import { MemoryMoodIcon, MemoryWeatherIcon } from './MemoryBadge'
 
 interface EditorProps {
   draft: MemoryDraft
@@ -56,14 +58,14 @@ export function MemoryEditor(props: EditorProps) {
           <img src={photo.previewUrl} alt={photo.name} />
           {photo.status === 'uploading' && <span className="memory-photo-progress" role="status"><i style={{ width: `${Math.round(photo.progress * 100)}%` }} /><small>{Math.round(photo.progress * 100)}%</small></span>}
           {photo.status === 'error' && <span className="memory-photo-error" role="alert">{photo.error || '没传上去'}</span>}
-          {photo.status === 'done' && <span className="memory-photo-ready" aria-label="已上传">✓</span>}
+          {photo.status === 'done' && <span className="memory-photo-ready" aria-label="已上传"><PixelIcon name="check" size={14} /></span>}
           <div className="memory-photo-actions">
             <button type="button" aria-label="前移一张" disabled={index === 0} onClick={() => props.onMovePhoto(photo.key, -1)}>‹</button>
             <button type="button" aria-label="后移一张" disabled={index === draft.photos.length - 1} onClick={() => props.onMovePhoto(photo.key, 1)}>›</button>
             {photo.status === 'error'
               ? <button type="button" className="memory-photo-retry" onClick={() => props.onRetryPhoto(photo.key)}>重试</button>
               : <span aria-hidden="true" />}
-            <button type="button" aria-label={`移除 ${photo.name}`} className="memory-photo-remove" onClick={() => props.onRemovePhoto(photo.key)}>✕</button>
+            <button type="button" aria-label={`移除 ${photo.name}`} className="memory-photo-remove" onClick={() => props.onRemovePhoto(photo.key)}><PixelIcon name="close" size={14} /></button>
           </div>
         </li>)}
         <li className="memory-photo memory-photo--add">
@@ -73,18 +75,18 @@ export function MemoryEditor(props: EditorProps) {
           <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic" multiple hidden onChange={pickFiles} />
         </li>
       </ul>
-      {uploading && <p className="cal-field-hint" role="status">照片还在上传，等它们打上 ✓ 再保存。</p>}
+      {uploading && <p className="cal-field-hint" role="status">照片还在上传，等它们全部就绪后再保存。</p>}
       {failed && !uploading && <p className="form-error" role="alert">有照片没传成功：重试或移除它，再保存这条记忆。</p>}
 
       <div className="editor-section-title"><span>03</span><h3>那天的心情与天气</h3></div>
-      <div className="picker-label">心情 <span>{draft.mood || '不填也可以'}</span></div>
+      <div className="picker-label">心情 <span>{draft.mood ? moodLabel(draft.mood) : '不填也可以'}</span></div>
       <div className="mood-picker" aria-label="选择心情">
-        {MOODS.map(mood => <button type="button" key={mood} aria-pressed={draft.mood === mood} aria-label={`心情 ${mood}`} onClick={() => props.onField({ mood: draft.mood === mood ? '' : mood })}>{mood}</button>)}
+        {MOODS.map(mood => <button type="button" key={mood} aria-pressed={draft.mood === mood} aria-label={`心情 ${moodLabel(mood)}`} title={moodLabel(mood)} onClick={() => props.onField({ mood: draft.mood === mood ? '' : mood })}><MemoryMoodIcon mood={mood} size={24} /></button>)}
       </div>
       <div className="picker-label">天气 <span>{draft.weatherType ? WEATHERS[draft.weatherType].label : '不填也可以'}</span></div>
       <div className="weather-picker" aria-label="选择天气">
         {(Object.keys(WEATHERS) as WeatherId[]).map(id => <button type="button" key={id} aria-pressed={draft.weatherType === id} onClick={() => props.onField({ weatherType: draft.weatherType === id ? '' : id })}>
-          <span aria-hidden="true">{WEATHERS[id].icon}</span><small>{WEATHERS[id].label}</small>
+          <MemoryWeatherIcon type={id} size={24} /><small>{WEATHERS[id].label}</small>
         </button>)}
       </div>
       <div className="cal-field-row">

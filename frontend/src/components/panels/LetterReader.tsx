@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import { islanderName, useIslanders } from '../../islanders'
 import type { Letter } from '../../types'
 import { CharacterPortrait } from '../CharacterPortrait'
+import { PixelIcon } from '../PixelIcon'
 import { LETTER_THEMES } from './LetterComposer'
 
 function resolveImageUrl(source?: string): string | null {
@@ -127,7 +128,11 @@ export function LetterReader({
               <CharacterPortrait character={letter.author === 'her' ? 'her' : 'bear'} size={40} />
             </div>
           </div>
-          {themeMeta?.badge && <span className="letter-theme-label">{themeMeta.badge}</span>}
+          {themeMeta?.badge && (
+            <span className="letter-theme-label">
+              <PixelIcon name="sparkles" size={14} /> {themeMeta.badge}
+            </span>
+          )}
           <p>
             寄给{recipient} · 来自{author}
           </p>
@@ -139,7 +144,7 @@ export function LetterReader({
             onClick={handleBreakSeal}
             aria-label={`拆开信件：${letter.title}`}
           >
-            ♥
+            <PixelIcon name="heart" size={20} />
           </button>
           <span className="seal-instruction">轻轻拆开，慢慢读</span>
         </div>

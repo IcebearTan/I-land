@@ -221,7 +221,7 @@ export function MailboxPanel({ user }: { user: User }) {
             {letters?.length === 0 && (
               <div className="letter-empty">
                 <div className="paper-envelope" aria-hidden="true">
-                  ♥
+                  <PixelIcon name="heart" size={18} />
                 </div>
                 <p>把想念，留在一封信里。</p>
                 <span>点右上角「提笔写信」，投出你们在岛上的第一封信吧。</span>

@@ -1,4 +1,5 @@
 /** 每日记忆卡的领域类型与纯函数（不触碰 React / Phaser）。 */
+import type { PixelIconName } from '../components/PixelIcon'
 
 export type PhotoVariant = 'original' | 'display' | 'thumb'
 export type WeatherId = 'sunny' | 'cloudy' | 'rain' | 'snow' | 'wind' | 'fog'
@@ -38,16 +39,35 @@ export interface AttachmentInfo {
 export const MAX_PHOTOS = 9
 export const MAX_DESCRIPTION = 5000
 
-export const WEATHERS: Record<WeatherId, { label: string; icon: string }> = {
-  sunny: { label: '晴', icon: '☀️' },
-  cloudy: { label: '多云', icon: '⛅' },
-  rain: { label: '雨', icon: '🌧️' },
-  snow: { label: '雪', icon: '❄️' },
-  wind: { label: '风', icon: '🍃' },
-  fog: { label: '雾', icon: '🌫️' },
+export const WEATHERS: Record<WeatherId, { label: string; icon: string; pixelIcon: PixelIconName }> = {
+  sunny: { label: '晴', icon: '☀️', pixelIcon: 'weather-sunny' },
+  cloudy: { label: '多云', icon: '⛅', pixelIcon: 'weather-cloudy' },
+  rain: { label: '雨', icon: '🌧️', pixelIcon: 'weather-rain' },
+  snow: { label: '雪', icon: '❄️', pixelIcon: 'weather-snow' },
+  wind: { label: '风', icon: '🍃', pixelIcon: 'weather-wind' },
+  fog: { label: '雾', icon: '🌫️', pixelIcon: 'weather-fog' },
 }
 
 export const MOODS = ['🥰', '😊', '😆', '🥹', '🥲', '😮', '😴', '🎉', '🌊', '🍦', '🌸', '💛'] as const
+
+export const MOOD_META: Record<string, { label: string; pixelIcon: PixelIconName }> = {
+  '🥰': { label: '甜甜心动', pixelIcon: 'mood-love' },
+  '😊': { label: '开心暖暖', pixelIcon: 'mood-happy' },
+  '😆': { label: '哈哈大笑', pixelIcon: 'mood-laugh' },
+  '🥹': { label: '感动闪闪', pixelIcon: 'mood-touched' },
+  '🥲': { label: '笑中带泪', pixelIcon: 'mood-bittersweet' },
+  '😮': { label: '小小惊喜', pixelIcon: 'mood-wow' },
+  '😴': { label: '困困犯懒', pixelIcon: 'mood-sleepy' },
+  '🎉': { label: '值得庆祝', pixelIcon: 'mood-party' },
+  '🌊': { label: '想去吹海风', pixelIcon: 'mood-wave' },
+  '🍦': { label: '来口甜筒', pixelIcon: 'mood-icecream' },
+  '🌸': { label: '花开正好', pixelIcon: 'mood-blossom' },
+  '💛': { label: '满心喜欢', pixelIcon: 'mood-heart' },
+}
+
+export function moodLabel(mood: string): string {
+  return MOOD_META[mood]?.label ?? mood
+}
 
 export function fileUrl(attachmentId: string, variant: PhotoVariant): string {
   return `/api/files/${attachmentId}/${variant}`

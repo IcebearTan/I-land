@@ -444,7 +444,7 @@ export function CalendarFeature() {
             <label className="cal-field">留一句话 <span className="field-optional">选填</span><textarea rows={3} value={draft.note} maxLength={1000} placeholder="想怎么度过这一天，或记住当时的心情…" onChange={e => setDraft(value => ({ ...value, note: e.target.value }))} /></label>
             <div className="editor-section-title"><span>02</span><h3>给它挑一身喜欢的样子</h3></div>
             <div className="picker-label">配色 <span>{THEMES[draft.color].name}</span></div>
-            <div className="theme-picker" aria-label="节日配色">{Object.entries(THEMES).map(([key, theme]) => <button type="button" key={key} aria-pressed={draft.color === key} aria-label={theme.name} title={theme.name} style={themeVars(key)} onClick={() => setDraft(value => ({ ...value, color: key as ThemeId }))}><span>{draft.color === key ? '✓' : ''}</span><small>{theme.name}</small></button>)}</div>
+            <div className="theme-picker" aria-label="节日配色">{Object.entries(THEMES).map(([key, theme]) => <button type="button" key={key} aria-pressed={draft.color === key} aria-label={theme.name} title={theme.name} style={themeVars(key)} onClick={() => setDraft(value => ({ ...value, color: key as ThemeId }))}><span>{draft.color === key ? <PixelIcon name="check" size={14} /> : ''}</span><small>{theme.name}</small></button>)}</div>
             <div className="picker-label">图标 <span>{ICONS[draft.icon]}</span></div>
             <div className="icon-picker" aria-label="节日图标">{Object.entries(ICONS).map(([key, label]) => <button type="button" key={key} aria-label={label} title={label} aria-pressed={draft.icon === key} onClick={() => setDraft(value => ({ ...value, icon: key as IconId }))}><HolidayIcon icon={key} size={23} /><small>{label}</small></button>)}</div>
             <div className="picker-label">倒数卡样式</div>
@@ -528,7 +528,7 @@ export function CalendarFeature() {
             </aside>
           </div>
         </>}
-        <div className="calendar-colophon"><span>只属于我们的日历</span><span aria-hidden="true">✦</span><span>把日子慢慢过成喜欢的样子</span></div>
+        <div className="calendar-colophon"><span>只属于我们的日历</span><PixelIcon name="sparkles" size={14} /><span>把日子慢慢过成喜欢的样子</span></div>
       </div>
     </div>}
     {open && discard && <div className="modal-mask calendar-confirm-mask" onClick={() => setDiscard(null)}>

@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
 import { CharacterPortrait } from '../components/CharacterPortrait'
+import { PixelIcon } from '../components/PixelIcon'
 import { islanderName, useIslanders } from '../islanders'
-import { fileUrl, formatMoment, memoryTitle } from './memories'
+import { fileUrl, formatMoment, memoryTitle, moodLabel, WEATHERS } from './memories'
 import type { MemoryRecord, WeatherId } from './memories'
-import { WEATHERS } from './memories'
+import { MemoryMoodIcon, MemoryWeatherIcon } from './MemoryBadge'
 
 interface CardsProps {
   memories: MemoryRecord[]
@@ -31,9 +32,9 @@ export function MemoryCards({ memories, busy, onDelete, onEdit, onOpenPhoto }: C
           {memory.description && <p>{memory.description}</p>}
           <div className="memory-card-meta">
             <span className="memory-card-author"><CharacterPortrait character={memory.created_by === 'her' ? 'her' : 'bear'} size={22} /><span>{islanderName(memory.created_by)}记下</span></span>
-            {memory.mood && <span aria-label={`心情 ${memory.mood}`}>{memory.mood}</span>}
-            {weather && <span aria-label={`天气 ${weather.label}`}>{weather.icon}{memory.weather.note ? ` ${memory.weather.note}` : ''}</span>}
-            {memory.location && <span>📍 {memory.location}</span>}
+            {memory.mood && <span className="memory-meta-chip" aria-label={`心情 ${moodLabel(memory.mood)}`} title={moodLabel(memory.mood)}><MemoryMoodIcon mood={memory.mood} size={18} /><span>{moodLabel(memory.mood)}</span></span>}
+            {weather && <span className="memory-meta-chip" aria-label={`天气 ${weather.label}`}><MemoryWeatherIcon type={memory.weather.type as WeatherId} size={18} /><span>{weather.label}{memory.weather.note ? ` · ${memory.weather.note}` : ''}</span></span>}
+            {memory.location && <span className="memory-meta-chip"><PixelIcon name="pin" size={16} /><span>{memory.location}</span></span>}
           </div>
           <div className="memory-card-time">
             <time>{formatMoment(memory.created_at)}</time>
@@ -73,7 +74,7 @@ export function PhotoViewer({ memory, index, onIndex, onClose }: ViewerProps) {
     <div className="memory-viewer-stage" onClick={event => event.stopPropagation()}>
       <img key={memory.attachments[index]} src={fileUrl(memory.attachments[index], 'original')} alt={`${memoryTitle(memory)}，第 ${index + 1} 张照片`} />
       <div className="memory-viewer-bar">
-        <button className="cal-secondary" onClick={onClose} aria-label="关闭大图">✕ 关闭</button>
+        <button className="cal-secondary" onClick={onClose} aria-label="关闭大图"><PixelIcon name="close" size={14} /> 关闭</button>
         <span className="num" aria-live="polite">{index + 1} / {total}</span>
         <span>
           <button className="cal-secondary" disabled={index === 0} onClick={() => onIndex(index - 1)} aria-label="上一张">‹</button>

@@ -41,27 +41,6 @@ function daysTogether(startDate: string): number {
   return Math.floor((today.getTime() - start.getTime()) / 86400000) + 1
 }
 
-/** Crisp 16x16 pixel menu glyph matching the carved-oak icon set (no rounded strokes). */
-function PixelMenuGlyph() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      className="px-icon"
-      shapeRendering="crispEdges"
-    >
-      <rect x="2" y="3" width="12" height="2" fill="#3b2117" />
-      <rect x="2" y="7" width="12" height="2" fill="#3b2117" />
-      <rect x="2" y="11" width="12" height="2" fill="#3b2117" />
-      <rect x="3" y="3" width="10" height="1" fill="#6e4529" />
-      <rect x="3" y="7" width="10" height="1" fill="#6e4529" />
-      <rect x="3" y="11" width="10" height="1" fill="#6e4529" />
-    </svg>
-  )
-}
-
 /**
  * Stardew-inspired unified HUD:
  * - Uncrushed carved wooden clock/day board + compact 2-slot quick bar (audio + vertical right drawer).
@@ -220,7 +199,7 @@ export function Hud({
               setMenuOpen((v) => !v)
             }}
           >
-            {menuOpen ? <PixelIcon name="close" size={18} /> : <PixelMenuGlyph />}
+            {menuOpen ? <PixelIcon name="close" size={18} /> : <PixelIcon name="menu" size={18} />}
             {!quiet && studyLit && !menuOpen && <span className="hud-study-dot" aria-hidden="true" />}
           </button>
 

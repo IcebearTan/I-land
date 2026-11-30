@@ -21,9 +21,9 @@ interface LetterDraft {
 
 export const LETTER_THEMES = [
   { id: 'classic', label: '暖牛皮纸', swatch: '#f0d49b', badge: '' },
-  { id: 'seaside', label: '海风蓝笺', swatch: '#c5dfee', badge: '✦ 海风来信' },
-  { id: 'blossom', label: '樱粉花笺', swatch: '#f2cfd7', badge: '✦ 花笺寄语' },
-  { id: 'qixi', label: '星夜七夕', swatch: '#dcd2eb', badge: '✦ 七夕来信' },
+  { id: 'seaside', label: '海风蓝笺', swatch: '#c5dfee', badge: '海风来信' },
+  { id: 'blossom', label: '樱粉花笺', swatch: '#f2cfd7', badge: '花笺寄语' },
+  { id: 'qixi', label: '星夜七夕', swatch: '#dcd2eb', badge: '七夕来信' },
 ] as const
 
 const MAX_PAGES = 12
