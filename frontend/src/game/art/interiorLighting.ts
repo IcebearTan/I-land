@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { PixelArt } from './island'
+import { HOME_PROP_KEYS } from '../../visual/artV2'
 
 export interface InteriorLightState {
   night: number
@@ -15,12 +15,9 @@ const H = 240
 const LIGHTMAP_KEY = 'home-lightmap-v1'
 const BLOOM_KEY = 'home-bloom-v1'
 const FIRE_PULSE_KEY = 'home-fire-pulse-v1'
-const SCONCE_KEY = 'home-sconce-v1'
-const CANDLE_KEY = 'home-candle-v1'
-const FAIRY_KEY = 'home-fairy-v1'
 
 const FAIRY_BULBS: ReadonlyArray<readonly [number, number]> = [
-  [36, 17], [78, 19], [118, 17], [160, 19], [202, 17], [244, 19], [284, 17],
+  [36, 17], [74, 19], [105, 17], [160, 19], [202, 17], [244, 19], [284, 17],
 ]
 
 const TV_LIGHT_RGB: ReadonlyArray<readonly [number, number, number]> = [
@@ -36,49 +33,6 @@ interface Ember {
   phase: number
   speed: number
   drift: number
-}
-
-function buildWarmFixtures(scene: Phaser.Scene): void {
-  // Compact brass wall sconce (9x14)
-  if (!scene.textures.exists(SCONCE_KEY)) {
-    const p = new PixelArt(9, 14)
-    p.rect(3, 8, 3, 5, '#523221')
-    p.rect(4, 9, 1, 3, '#c28b58')
-    p.rect(2, 2, 5, 7, '#6e4529')
-    p.rect(3, 3, 3, 5, '#ffd98a')
-    p.rect(4, 4, 1, 3, '#fff9e6')
-    p.rect(1, 1, 7, 2, '#523221')
-    p.rect(2, 1, 5, 1, '#dfb47c')
-    p.texture(scene, SCONCE_KEY)
-  }
-  // Tiny beeswax candle & brass holder for the sofa side table (7x10)
-  if (!scene.textures.exists(CANDLE_KEY)) {
-    const p = new PixelArt(7, 10)
-    p.rect(1, 8, 5, 2, '#8a5a38')
-    p.rect(2, 8, 3, 1, '#dfb47c')
-    p.rect(2, 4, 3, 4, '#fdf6e9')
-    p.rect(4, 4, 1, 4, '#d8c29d')
-    p.rect(3, 1, 1, 3, '#ffd98a')
-    p.rect(3, 2, 1, 1, '#fffaf0')
-    p.texture(scene, CANDLE_KEY)
-  }
-  // Draped warm fairy string wire + glass bulbs along upper oak beam (284x14)
-  if (!scene.textures.exists(FAIRY_KEY)) {
-    const p = new PixelArt(284, 14)
-    for (let x = 0; x < 284; x++) {
-      const seg = (x % 42) / 42
-      const sag = Math.round(Math.sin(seg * Math.PI) * 3)
-      p.rect(x, 2 + sag, 1, 1, '#523221')
-    }
-    for (const [bx, by] of FAIRY_BULBS) {
-      const lx = bx - 18
-      const ly = by - 12
-      p.rect(lx - 1, ly - 1, 3, 1, '#6e4529')
-      p.rect(lx - 1, ly, 3, 3, '#ffd98a')
-      p.rect(lx, ly + 1, 1, 1, '#fffaf0')
-    }
-    p.texture(scene, FAIRY_KEY)
-  }
 }
 
 function addRadial(
@@ -115,18 +69,17 @@ export class InteriorLighting {
   private lastKey = ''
 
   constructor(private readonly scene: Phaser.Scene) {
-    buildWarmFixtures(scene)
     if (!scene.textures.exists(FIRE_PULSE_KEY)) {
       const tex = scene.textures.createCanvas(FIRE_PULSE_KEY, 140, 110)!
       tex.setFilter(Phaser.Textures.FilterMode.LINEAR)
       addRadial(tex.getContext(), 70, 55, 64, 'rgba(255, 178, 82, 0.72)', 'rgba(255, 126, 46, 0.28)')
       tex.refresh()
     }
-    // Physical warm light fixtures (depth behind characters, zero collision changes)
-    scene.add.image(18, 12, FAIRY_KEY).setOrigin(0).setDepth(3.6)
-    scene.add.image(20, 52, SCONCE_KEY).setOrigin(0).setDepth(3.6)
-    scene.add.image(291, 52, SCONCE_KEY).setOrigin(0).setDepth(3.6)
-    scene.add.image(114, 159, CANDLE_KEY).setOrigin(0).setDepth(187.2)
+    // Physical warm light fixtures (16-bit PNGs, depth behind characters, zero collision changes)
+    scene.add.image(18, 12, HOME_PROP_KEYS.fairyString).setOrigin(0).setDepth(3.6)
+    scene.add.image(20, 51, HOME_PROP_KEYS.wallSconce).setOrigin(0).setDepth(3.6)
+    scene.add.image(290, 51, HOME_PROP_KEYS.wallSconce).setOrigin(0).setDepth(3.6)
+    scene.add.image(114, 158, HOME_PROP_KEYS.tableCandle).setOrigin(0).setDepth(187.2)
 
     this.lightTex = this.ensureCanvas(LIGHTMAP_KEY)
     this.bloomTex = this.ensureCanvas(BLOOM_KEY)

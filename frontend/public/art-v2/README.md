@@ -20,13 +20,13 @@ Editable sources and integration notes live in `docs/planning/designs/art-02/`. 
 
 本地图沿用联合验收后的坐标，并已用 Phaser 自带 Tiled 对象/图像解析器与运行时读取结果核对；没有在 Tiled 桌面应用中进行额外手工验收。主岛 Tiled 地图仍属后续工作。
 
-## 2026-11-30 美术资产统一化升级（阶段一 + 阶段二 · 134 PNGs 零冗余）
+## 2026-11-30 美术资产统一化升级（阶段一 + 阶段二 + 阶段 2.5B/2.5C · 151 PNGs 零冗余）
 
-全库已完成像素规格统一与零引用清理（共 **134 张** 静态 PNG，全部强制 `0` 半透明像素、`0` `#000000` 纯黑、`1:1` 整数像素网格，且树根与地面道具底部零焊死绿草以兼容后续节日雪地换肤）：
+全库已完成像素规格统一与零引用清理（共 **151 张** 静态 PNG，全部强制 `0` 半透明像素、`0` `#000000` 纯黑、`0` `#4a3b55` 遗留紫灰、`1:1` 整数像素网格，且树根与地面道具底部零焊死绿草以兼容后续节日雪地换肤）：
 
-- `art-v2/` (4 PNGs): `characters-atlas.png`、`home-atlas.png`、`ancient-oak-trunk.png`、`ancient-oak-canopy.png`
+- `art-v2/` (4 PNGs): `characters-atlas.png`、`home-atlas.png`（2.5C 已瘦身为 `512×304` 21 帧纯日光中性图集并暖化橡木描边）、`ancient-oak-trunk.png`、`ancient-oak-canopy.png`
 - `art-v2/characters/` (2 PNGs): DOM 角色静帧 `bear-idle-down.png`、`her-idle-down.png`（已清理 54 张未引用散图与旧 JSON）
-- `art-v2/home/` (14 PNGs): `home-room.tmj` 引用的 14 层日间底图（已清理 28 张未引用散图）
+- `art-v2/home/` (19 PNGs): `home-room.tmj` 引用的 14 层暖化日间底图（含 4×4 Bayer 海景窗 `window-view-day.png`）+ 阶段 2.5C 新增 5 件 16-bit 独立灯饰与家具 PNG（`wall-calendar`、`attic-ladder`、`wall-sconce`、`table-candle`、`fairy-string`）
 - `art-v2/ui/` (17 PNGs): 雕花橡木与羊皮纸 9-slice 框体、按钮、槽位、牌匾，100% 绑定 `tokens.css` `--theme-*` 令牌
 - `art-v2/ui/icons/` (60 PNGs): 全岛唯一统一的 `16×16` `PixelIcon` 像素图标库（覆盖 HUD、花圃、18 枚纪念日贴纸、6 枚天气章与 12 枚心情表情章，统一 `#59301b` 暖橡木描边）
 - `art-v2/ceremony/` (16 PNGs): 时间胶囊埋藏/掘出仪式 V2（双层树根壤土 + 4 龄期铜盒 + 信/相框/锁 + 3 地面标记）

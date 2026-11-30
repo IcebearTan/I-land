@@ -1,27 +1,21 @@
 import type Phaser from 'phaser'
-import { HOME_ATLAS } from '../../visual/artV2'
+import { HOME_ATLAS, HOME_PROP_KEYS } from '../../visual/artV2'
 import { PixelArt } from './island'
+import { HOME_WINDOW_KEY, paintInteriorWindow } from './interiorWindow'
 
 import { HOME_LAYERS } from '../../interior/layout'
 export { HOME_LAYOUT } from '../../interior/layout'
 
 const C = { ink: '#3b2117', cream: '#f5eee2', warm: '#ffd98a', sky: '#7fb6d9', sea: '#3f6f9e', sand: '#f0d9a8', leaf: '#5a944a' }
+
 export function interiorNight(hour: number): number {
   const h = ((hour % 24) + 24) % 24
   return h < 5 || h >= 20 ? 1 : h < 8 ? 1 - (h - 5) / 3 : h < 17 ? 0 : (h - 17) / 3
 }
 
-/** 室外窗景按昼夜渐变到星空夜景；室内主体保留暖木原色，由 InteriorLighting 双通道光影统一渲染暖光与阴影。 */
+/** 室外窗景按昼夜平滑重绘 4×4 Bayer 海景；室内主体保留暖木原色，由 InteriorLighting 双通道光影统一渲染。 */
 export function paintInteriorBackdrop(scene: Phaser.Scene, hour: number): void {
-  const night = interiorNight(hour)
-  for (const child of scene.children.list) {
-    const image = child as Phaser.GameObjects.Image
-    const mode = image.getData?.('home-night-layer') as string | boolean | undefined
-    if (!mode) continue
-    if (mode === 'window-view') image.setAlpha(night)
-    else if (mode === 'window-frame') image.setAlpha(night * 0.35)
-    else image.setAlpha(0)
-  }
+  paintInteriorWindow(scene, hour)
 }
 
 /** 27×20 原生节目，逐像素重新构图；不缩放旧 48×28 纹理。 */
@@ -67,87 +61,29 @@ export function paintInteriorTV(scene: Phaser.Scene, channel: number, timeMs: nu
 }
 
 export const WALL_CALENDAR = {
-  x: 203,
-  y: 44,
+  x: 202,
+  y: 43,
   visual: { x: 200, y: 41, w: 26, h: 30 },
   stand: { x: 213, y: 122 },
 } as const
 
 export const ATTIC_LADDER = {
-  x: 114,
-  y: 15,
+  x: 113,
+  y: 17,
   visual: { x: 111, y: 14, w: 22, h: 90 },
   stand: { x: 122, y: 122 },
 } as const
 
-function buildAtticLadder(scene: Phaser.Scene, key: string, night: boolean): void {
-  const p = new PixelArt(18, 88)
-  const railDark = night ? '#3c3142' : '#6e4529'
-  const railMid = night ? '#5d4b5e' : '#9c6940'
-  const railHi = night ? '#7b687d' : '#cfa06e'
-  // 顶部二楼阁楼木质天窗盖板与透出的一线暖光
-  p.rect(0, 0, 18, 9, railDark)
-  p.rect(1, 1, 16, 7, night ? '#272238' : '#4f311e')
-  p.rect(2, 2, 14, 2, '#ffd98a')
-  // 墙面投影与双侧橡木立柱
-  p.rect(4, 9, 2, 79, night ? '#1b1d30' : '#b7a181')
-  p.rect(14, 9, 2, 79, night ? '#1b1d30' : '#b7a181')
-  for (const lx of [2, 12]) {
-    p.rect(lx, 7, 4, 81, railDark)
-    p.rect(lx + 1, 7, 2, 80, railMid)
-    p.rect(lx + 1, 7, 1, 79, railHi)
-  }
-  // 7 级踏步横档
-  for (let y = 16; y <= 76; y += 10) {
-    p.rect(5, y, 8, 3, railDark)
-    p.rect(5, y, 8, 2, railMid)
-    p.rect(5, y, 8, 1, railHi)
-  }
-  p.texture(scene, key)
-}
-
-function buildWallCalendar(scene: Phaser.Scene, key: string, night: boolean): void {
-  const p = new PixelArt(20, 24)
-  // Soft wall drop shadow
-  p.rect(3, 5, 16, 19, night ? '#1b1d30' : '#b7a181')
-  // Hanging brass pin & cord
-  p.rect(9, 0, 2, 2, night ? '#a88c5d' : '#e0b35e')
-  p.rect(7, 2, 2, 1, night ? '#594a57' : '#8a5a38')
-  p.rect(11, 2, 2, 1, night ? '#594a57' : '#8a5a38')
-  // Carved oak hanging bar
-  p.rect(1, 3, 18, 3, night ? '#3c3142' : '#6e4529')
-  p.rect(2, 3, 16, 2, night ? '#5b4b5d' : '#a87246')
-  p.rect(3, 3, 12, 1, night ? '#756477' : '#d2a26c')
-  // Paper body + warm terracotta month header
-  p.rect(2, 6, 16, 17, night ? '#33364f' : '#8a6c56')
-  p.rect(3, 6, 14, 4, night ? '#704556' : '#c66559')
-  p.rect(4, 7, 10, 2, night ? '#8a586a' : '#df8872')
-  p.rect(3, 10, 14, 12, night ? '#8f93aa' : '#f8e9cb')
-  p.rect(3, 21, 14, 1, night ? '#6b7089' : '#dec69b')
-  // Curled bottom-right page corner
-  p.rect(15, 20, 2, 2, night ? '#565c75' : '#ccb083')
-  // Crisp miniature date grid + rose-circled anniversary date
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 4; col++) {
-      const cx = 4 + col * 3
-      const cy = 12 + row * 3
-      const mark = row === 1 && col === 2
-      p.rect(cx, cy, 2, 2, mark ? (night ? '#c25b74' : '#e8637c') : (night ? '#5e657d' : '#bfa785'))
-    }
-  }
-  p.texture(scene, key)
-}
-
 export function createInteriorArt(scene: Phaser.Scene): void {
   paintInteriorTV(scene, 0, 0, true, false)
-  buildWallCalendar(scene, 'home-calendar-day', false)
+  paintInteriorWindow(scene, 12)
   for (const [key, x, y, depth] of HOME_LAYERS) {
-    scene.add.image(x, y, HOME_ATLAS, `${key}-day`).setOrigin(0).setDepth(depth)
-    if (key === 'window-view' || key === 'window-frame') {
-      scene.add.image(x, y, HOME_ATLAS, `${key}-night`).setOrigin(0).setDepth(depth + .01).setData('home-night-layer', key)
+    if (key === 'window-view') {
+      scene.add.image(x, y, HOME_WINDOW_KEY).setOrigin(0).setDepth(depth)
+    } else {
+      scene.add.image(x, y, HOME_ATLAS, `${key}-day`).setOrigin(0).setDepth(depth)
     }
   }
-  scene.add.image(WALL_CALENDAR.x, WALL_CALENDAR.y, 'home-calendar-day').setOrigin(0).setDepth(3.5)
-  buildAtticLadder(scene, 'home-ladder-day', false)
-  scene.add.image(ATTIC_LADDER.x, ATTIC_LADDER.y, 'home-ladder-day').setOrigin(0).setDepth(3.5)
+  scene.add.image(WALL_CALENDAR.x, WALL_CALENDAR.y, HOME_PROP_KEYS.wallCalendar).setOrigin(0).setDepth(3.5)
+  scene.add.image(ATTIC_LADDER.x, ATTIC_LADDER.y, HOME_PROP_KEYS.atticLadder).setOrigin(0).setDepth(3.5)
 }

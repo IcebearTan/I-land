@@ -64,6 +64,15 @@ export const SEASIDE_ART_KEYS = {
   moon: 'seaside-moon-v2',
 } as const
 
+/** 阶段 2.5C · 客厅 5 件 16-bit PNG 独立灯饰与家具补丁替换资产。 */
+export const HOME_PROP_KEYS = {
+  wallCalendar: 'home-wall-calendar-v2',
+  atticLadder: 'home-attic-ladder-v2',
+  wallSconce: 'home-wall-sconce-v2',
+  tableCandle: 'home-table-candle-v2',
+  fairyString: 'home-fairy-string-v2',
+} as const
+
 export const CHARACTER_ORIGIN = { x: .5, y: 29 / 32 } as const
 export const CHARACTER_FOOT = { width: 8, height: 4, offsetX: 12, offsetY: 25 } as const
 export type Facing = 'down' | 'up' | 'left' | 'right'
@@ -139,4 +148,11 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(SEASIDE_ART_KEYS.reed, '/art-v2/seaside/seaside-reed.png')
   scene.load.image(SEASIDE_ART_KEYS.reedSmall, '/art-v2/seaside/seaside-reed-small.png')
   scene.load.image(SEASIDE_ART_KEYS.moon, '/art-v2/seaside/seaside-moon.png')
+
+  // Phase 2.5C · InteriorScene 5 carved-oak & forged-brass 16-bit PNG fixtures
+  scene.load.image(HOME_PROP_KEYS.wallCalendar, '/art-v2/home/wall-calendar.png')
+  scene.load.image(HOME_PROP_KEYS.atticLadder, '/art-v2/home/attic-ladder.png')
+  scene.load.image(HOME_PROP_KEYS.wallSconce, '/art-v2/home/wall-sconce.png')
+  scene.load.image(HOME_PROP_KEYS.tableCandle, '/art-v2/home/table-candle.png')
+  scene.load.image(HOME_PROP_KEYS.fairyString, '/art-v2/home/fairy-string.png')
 }
