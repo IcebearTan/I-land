@@ -16,7 +16,11 @@
 1. **三层分界**：Phaser（游戏 canvas）↔ React（DOM UI）只通过 `frontend/src/game/EventBus.ts` 的 mitt 事件总线通信；React 不碰 canvas 内部，Phaser 不 import 任何 React。
 2. **持久化一律走 API**：游戏/UI 状态要落盘就调后端 REST，不写 localStorage。
 3. **后端**：FastAPI + SQLModel + SQLite（WAL）。新表加在 `backend/app/models.py`，新路由加在 `backend/app/routers/`，`main.py` 挂载。
-4. **美术**：16px tile、像素帧动画、调色板以 DESIGN.md 锁定值为准；白嫖资产必须重着色入库。占位美术用 `makeTexture()` 字符画生成，正式资产走 Tiled + 图集（M1 起）。
+4. **像素美术与场景工艺铁律（必读 `docs/PIXEL_ART_BIBLE.md` 与 `.agents/skills/iland-pixel-art/SKILL.md`）**：
+   - **双轨轮廓与禁止色**：建筑/树木/家具/道具/花卉/UI 统一深焙橡木墨描边（`#2b1710`~`#3b2117`），角色与小动物保留 `#20222e`；**永久严禁 `#000000` 纯黑与 `#4a3b55` 紫灰**。
+   - **纯净 16-bit PNG 管线**：所有静态精灵 PNG 必须纯二值 Alpha（0 半透明毛边）、左上 45° 受光、4–6 阶索引色，集中存入 `frontend/public/art-v2/` 并在 `frontend/src/visual/artV2.ts` 注册（严禁用 `PixelArt.rect` 临时拼补丁家具/道具，严禁在 `art-v2/` 留存零引用死图）。
+   - **底图编织与整数缩放**：天空/海面/草地/沙滩/大窗景一律使用 4×4 Bayer 像素编织；**严禁像素精灵非整数倍 `.setScale()`**；户外建筑/树根/道具底部严禁焊死季节草皮。
+   - **先审后接与自动门禁**：新增或重绘资产必须先出预览板经确认再入库；提交前必跑 `python scripts/audit_pixel_art.py --strict` 确保 0 违规。
 5. **UI 视觉与像素样式铁律（必读 `.agents/skills/iland-ui-style/SKILL.md`）**：
    - **唯一令牌源**：全岛 DOM 面板一律复用 `frontend/src/styles/tokens.css` 与 `pixel-ui.css` 的暖羊皮纸与雕花橡木变量（`--px-ink`、`--px-cream*`、`--px-border`、`--px-wood-dark`、`--px-accent`），严禁私自发明散装色板、现代圆角卡片或大模糊阴影。
    - **零圆角纪律**：全岛任何 CSS/TSX **严禁非零 `border-radius`**（包括 `4px`、`6px`、`50%`、`999px`）；弹窗统一使用 `.wood-panel` + `.px-ribbon` 卷轴标题 + `.px-slot` 关闭槽，表单控件统一用 `.px-input`，次级芯片按钮用 `.text-button`。
