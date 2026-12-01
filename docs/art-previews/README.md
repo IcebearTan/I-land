@@ -33,4 +33,5 @@
   - [3c-winter-island-overhaul.png](phase3-winter-christmas/3c-winter-island-overhaul.png)：10 件主岛覆雪 16-bit 精灵（古橡树积雪干/冠、橡树/橄榄树雪冠、覆雪星光小屋、覆雪灯语灯塔、冬日松枝花棚、积雪信箱/长椅/路灯）与凛冬白昼暖阳 / 星夜灯火全岛实景预览
 - **3D 建筑小矮人圣诞装修队与圣诞盛装主岛**：
   - [3d-christmas-crew-and-decor.png](phase3-winter-christmas/3d-christmas-crew-and-decor.png)：3 位建筑小矮人 24 帧 `24×24` 精灵图集 + 5 件独立 16-bit 建筑彩灯松枝 PNG + 13 件户外与围岛一圈圣诞/施工布景 PNG（雕花原木弯臂提灯、北欧雪球暖烛灯、微灯覆雪冬青丛、庭院圣诞松树、雪人、礼盒红橇与码头原木花柱），以及 `winter_prep` 施工白昼 / `christmas` 盛装星夜全岛实景对比
-- *(后续 3E 子场景冬日联动预览板将持续自动归档于此)*
+- **3E 六大子场景凛冬与圣诞协同**：
+  - [3e-subscenes-winter-cohesion.png](phase3-winter-christmas/3e-subscenes-winter-cohesion.png)：11 件子场景冬日与圣诞 16-bit PNG（古树近景覆雪干/冠、冬日苏格兰格纹茶席、圣诞古树星光吊饰、海边暖红绒毯露台、霜雪芦苇双款、覆雪常青玫瑰花棚、圣诞花棚松枝彩灯、霜雪冬青红果灌木、阁楼窗檐松枝灯饰）及 6 大子场景完整实景预览（古树荫下 / 海边共处 / 海风花圃 / 星光阁楼 / 一楼客厅冬雪窗 / 登录页雪山小熊）

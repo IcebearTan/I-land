@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
-import { LOGIN_ART_KEYS, SEASIDE_ART_KEYS } from '../../visual/artV2'
+import { LOGIN_ART_KEYS, SEASIDE_ART_KEYS, WINTER_SUBSCENE_KEYS } from '../../visual/artV2'
+import { isWinterSeason } from '../../visual/season'
 import { celestialAt, mixHex, seasideMoodAt, toHex, type SeasideMood } from './seasidePalette'
 
 export interface SeasideCampLayout {
@@ -80,9 +81,11 @@ export class SeasideCampLayer {
   private readonly pebble?: Phaser.GameObjects.Image
   private readonly reeds: Phaser.GameObjects.Image[] = []
   private readonly stringGfx?: Phaser.GameObjects.Graphics
+  private readonly sceneRef: Phaser.Scene
   private lastCordKey = ''
 
   constructor(scene: Phaser.Scene) {
+    this.sceneRef = scene
     this.enabled = Boolean(
       scene.textures &&
         typeof scene.textures.exists === 'function' &&
@@ -136,7 +139,18 @@ export class SeasideCampLayer {
     }
 
     // 2. Viewing deck, driftwood lamp posts, brass lantern, twin cups & picnic basket
-    this.deck?.setPosition(center, seatY + 4).setTint(tint)
+    const winter = isWinterSeason()
+    const deckKey = winter && this.sceneRef.textures.exists(WINTER_SUBSCENE_KEYS.seasideDeck)
+      ? WINTER_SUBSCENE_KEYS.seasideDeck
+      : SEASIDE_ART_KEYS.deck
+    const reedKey = winter && this.sceneRef.textures.exists(WINTER_SUBSCENE_KEYS.seasideReed)
+      ? WINTER_SUBSCENE_KEYS.seasideReed
+      : SEASIDE_ART_KEYS.reed
+    const reedSmallKey = winter && this.sceneRef.textures.exists(WINTER_SUBSCENE_KEYS.seasideReedSmall)
+      ? WINTER_SUBSCENE_KEYS.seasideReedSmall
+      : SEASIDE_ART_KEYS.reedSmall
+
+    this.deck?.setTexture(deckKey).setPosition(center, seatY + 4).setTint(tint)
     this.postLeft?.setPosition(anchors.leftPostX, anchors.lanternY + 6).setTint(tint)
     this.postRight?.setPosition(anchors.rightPostX, anchors.lanternY + 6).setTint(tint)
     this.lantern
@@ -153,10 +167,10 @@ export class SeasideCampLayer {
     this.pebble?.setPosition(center + 76, seatY + 24).setTint(tint)
 
     // 4. Asymmetric foreground dune reeds framing bottom-left & bottom-right
-    this.reeds[0]?.setPosition(4, height - 4).setTint(tint)
-    this.reeds[1]?.setPosition(36, height - 2).setTint(tint)
-    this.reeds[2]?.setPosition(width - 4, height - 4).setTint(tint)
-    this.reeds[3]?.setPosition(width - 36, height - 2).setTint(tint)
+    this.reeds[0]?.setTexture(reedKey).setPosition(4, height - 4).setTint(tint)
+    this.reeds[1]?.setTexture(reedSmallKey).setPosition(36, height - 2).setTint(tint)
+    this.reeds[2]?.setTexture(reedKey).setPosition(width - 4, height - 4).setTint(tint)
+    this.reeds[3]?.setTexture(reedSmallKey).setPosition(width - 36, height - 2).setTint(tint)
 
     // 5. Overhead fairy-light cord & 7 glass bulbs (redraw only on resize or lit toggle)
     const cordKey = `${anchors.leftPostX}:${anchors.rightPostX}:${anchors.postTopY}:${lit ? 1 : 0}:${Math.round(m.night * 8)}`

@@ -11,6 +11,8 @@ import { eventBus, type GameEvents, type InteriorState, type IslandIdentity, typ
 import { ATTIC_LADDER, DOOR_PARCEL, WARDROBE_RACK, WAREHOUSE_CHEST, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV } from '../art/interior'
 import { InteriorDecorRenderer } from '../art/interiorDecor'
 import { InteriorLighting } from '../art/interiorLighting'
+import { SubsceneSnowLayer } from '../art/subsceneSnow'
+import { isWinterSeason, onSeasonChange } from '../../visual/season'
 
 const WALL_CALENDAR = { visual: { x: 200, y: 41, w: 26, h: 30 }, stand: { x: 213, y: 122 } } as const
 type Interaction = { point: Point; label: string; kind: 'fireplace' | 'tv' | 'sofa' | 'door' | 'calendar' | 'study' | 'wardrobe' | 'warehouse' | 'parcel'; seat?: 0 | 1; parcelId?: number }
@@ -36,6 +38,7 @@ export class InteriorScene extends Phaser.Scene {
   private screen!: Phaser.GameObjects.Image
   private lighting!: InteriorLighting
   private decor!: InteriorDecorRenderer
+  private windowSnow?: SubsceneSnowLayer
   private destination!: Phaser.GameObjects.Graphics
   private prompt!: Phaser.GameObjects.Container
   private promptText!: Phaser.GameObjects.Text
@@ -102,6 +105,8 @@ export class InteriorScene extends Phaser.Scene {
     this.fire = this.add.image(HOME_LAYOUT.fire.x, HOME_LAYOUT.fire.y, HOME_ATLAS, 'fire-0-day').setOrigin(0).setDepth(117.5)
     this.lighting = new InteriorLighting(this)
     this.decor = new InteriorDecorRenderer(this)
+    this.windowSnow = new SubsceneSnowLayer(this, { x: 242, y: 36, w: 39, h: 49 }, 14, 2.5, false)
+    this.windowSnow.setVisible(isWinterSeason())
     this.player = this.add.sprite(HOME_LAYOUT.door.x, HOME_LAYOUT.door.y, characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
     this.shadow = this.add.ellipse(this.player.x, this.player.y - 1, 12, 4, 0x3b2117, .23).setDepth(1)
     this.destination = this.add.graphics().setDepth(2).setVisible(false)
@@ -207,10 +212,17 @@ export class InteriorScene extends Phaser.Scene {
     eventBus.on('INTERIOR_DECORATE_START', onDecorateStart); eventBus.on('INTERIOR_DECORATE_CMD', onDecorateCmd)
     eventBus.on('PANEL_OPENED', onOpen); eventBus.on('PANEL_CLOSED', onClose)
     eventBus.on('IDENTITY_CHANGED', onIdentity); eventBus.on('SCENE_CHANGED', onScene)
+    const offSeason = onSeasonChange(() => {
+      if (this.disposed) return
+      this.backdropKey = -1
+      paintInteriorBackdrop(this, this.hour)
+      this.windowSnow?.setVisible(isWinterSeason())
+    })
     const cleanup = () => {
       if (this.disposed) return
       this.disposed = true; this.leaving = true; this.clearInput(); this.stopActivities(); this.room?.dispose()
-      this.clearRemotes(); this.decor?.destroy()
+      this.clearRemotes(); this.decor?.destroy(); this.windowSnow?.destroy(); this.windowSnow = undefined
+      offSeason()
       this.noticeEpoch++
       this.noticeTimer?.remove(false); this.noticeTimer = undefined
       this.input.off('pointerdown', onPointer); this.input.off('pointermove', onPointerMove); promptZone.off('pointerdown', onPrompt)
@@ -573,6 +585,9 @@ export class InteriorScene extends Phaser.Scene {
       reducedMotion: this.reducedMotion.matches,
     })
     this.decor.updateLighting(interiorNight(this.hour), this.elapsed, this.reducedMotion.matches)
+    if (this.windowSnow && isWinterSeason()) {
+      this.windowSnow.update(this.elapsed, delta, this.reducedMotion.matches)
+    }
     this.clockTimer += delta; this.tvTimer += delta
     if (this.clockTimer >= 1000) { this.clockTimer = 0; this.readClock(); this.publish() }
     if (this.tvTimer >= 160 && !this.tvTween) { this.tvTimer = 0; if (this.television) this.drawTV() }

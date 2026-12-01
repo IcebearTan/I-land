@@ -1,4 +1,5 @@
 import type Phaser from 'phaser'
+import { isWinterSeason } from '../../visual/season'
 import { STUDY_LAYOUT } from './studyLayout'
 
 export const STUDY_WINDOW_KEY = 'study-window-bayer-v1'
@@ -38,6 +39,42 @@ const DAY_MOOD: StudyWindowMood = {
   capeHi: [0x62, 0x96, 0x64],
   glint: [0xee, 0xf8, 0xfc],
   night: 0,
+  dusk: 0,
+}
+
+const WINTER_DAY_MOOD: StudyWindowMood = {
+  sky: [[0x58, 0x84, 0xb4], [0x7e, 0xa8, 0xd0], [0xb0, 0xd0, 0xe6], [0xde, 0xec, 0xf4]],
+  sea: [[0x24, 0x48, 0x6e], [0x34, 0x5e, 0x88], [0x4c, 0x7e, 0xa8], [0x72, 0xa4, 0xc8]],
+  cloudHi: [0xfc, 0xfa, 0xf5],
+  cloudSh: [0xc2, 0xd8, 0xea],
+  capeDark: [0xa4, 0xbf, 0xda],
+  capeHi: [0xf4, 0xf8, 0xfc],
+  glint: [0xe6, 0xf4, 0xfc],
+  night: 0,
+  dusk: 0,
+}
+
+const WINTER_DUSK_MOOD: StudyWindowMood = {
+  sky: [[0x48, 0x4b, 0x80], [0x92, 0x66, 0x88], [0xd4, 0x98, 0x88], [0xf4, 0xd2, 0xa4]],
+  sea: [[0x32, 0x40, 0x6c], [0x50, 0x58, 0x82], [0x82, 0x76, 0x92], [0xb8, 0x9c, 0x9c]],
+  cloudHi: [0xfc, 0xe2, 0xc2],
+  cloudSh: [0xb4, 0x82, 0x92],
+  capeDark: [0x8c, 0x92, 0xb0],
+  capeHi: [0xf0, 0xe4, 0xde],
+  glint: [0xff, 0xe6, 0xc4],
+  night: 0.25,
+  dusk: 1,
+}
+
+const WINTER_NIGHT_MOOD: StudyWindowMood = {
+  sky: [[0x14, 0x1c, 0x38], [0x1e, 0x2c, 0x52], [0x2c, 0x40, 0x6c], [0x3d, 0x56, 0x84]],
+  sea: [[0x16, 0x26, 0x44], [0x20, 0x36, 0x5e], [0x2e, 0x4c, 0x7a], [0x40, 0x64, 0x92]],
+  cloudHi: [0x56, 0x6c, 0x9a],
+  cloudSh: [0x34, 0x48, 0x70],
+  capeDark: [0x6e, 0x84, 0xa8],
+  capeHi: [0xc6, 0xd8, 0xec],
+  glint: [0xd6, 0xe8, 0xfc],
+  night: 1,
   dusk: 0,
 }
 
@@ -94,14 +131,17 @@ function blendMood(a: StudyWindowMood, b: StudyWindowMood, t: number): StudyWind
   }
 }
 
-function windowMoodAt(hour: number): StudyWindowMood {
+function windowMoodAt(hour: number, winter: boolean): StudyWindowMood {
+  const day = winter ? WINTER_DAY_MOOD : DAY_MOOD
+  const dusk = winter ? WINTER_DUSK_MOOD : DUSK_MOOD
+  const night = winter ? WINTER_NIGHT_MOOD : NIGHT_MOOD
   const h = ((hour % 24) + 24) % 24
-  if (h < 5 || h >= 20.5) return NIGHT_MOOD
-  if (h < 6.75) return blendMood(NIGHT_MOOD, DUSK_MOOD, (h - 5) / 1.75)
-  if (h < 8.5) return blendMood(DUSK_MOOD, DAY_MOOD, (h - 6.75) / 1.75)
-  if (h < 16.5) return DAY_MOOD
-  if (h < 18.5) return blendMood(DAY_MOOD, DUSK_MOOD, (h - 16.5) / 2)
-  return blendMood(DUSK_MOOD, NIGHT_MOOD, (h - 18.5) / 2)
+  if (h < 5 || h >= 20.5) return night
+  if (h < 6.75) return blendMood(night, dusk, (h - 5) / 1.75)
+  if (h < 8.5) return blendMood(dusk, day, (h - 6.75) / 1.75)
+  if (h < 16.5) return day
+  if (h < 18.5) return blendMood(day, dusk, (h - 16.5) / 2)
+  return blendMood(dusk, night, (h - 18.5) / 2)
 }
 
 function css(c: RGB): string {
@@ -132,7 +172,8 @@ export function paintStudyWindow(scene: Phaser.Scene, hour: number, beat: number
     ? (scene.textures.get(STUDY_WINDOW_KEY) as Phaser.Textures.CanvasTexture)
     : scene.textures.createCanvas(STUDY_WINDOW_KEY, W, H)!
   const ctx = tex.getContext()
-  const m = windowMoodAt(hour)
+  const winter = isWinterSeason()
+  const m = windowMoodAt(hour, winter)
 
   const px = (x: number, y: number, w: number, h: number, col: string) => {
     ctx.fillStyle = col
@@ -259,6 +300,17 @@ export function paintStudyWindow(scene: Phaser.Scene, hour: number, beat: number
     px(tx - 1 - shimmer, HORIZON + 7, 8, 1, bcMid)
     px(tx + 1 + shimmer, HORIZON + 12, 4, 1, bcFar)
     px(tx + 2, HORIZON + 17, 3, 1, bcFar)
+  }
+
+  // 凛冬三联窗底角霜雪边
+  if (winter) {
+    const frostHi = m.night > 0.55 ? '#c6d8ec' : '#f4f8fc'
+    const frostMid = m.night > 0.55 ? '#8ca6c6' : '#cfe2f0'
+    for (let x = 0; x < W; x++) {
+      if ((x % 4) !== 1) px(x, H - 1, 1, 1, frostHi)
+      if ((x % 3) === 0 || x < 8 || x >= W - 8) px(x, H - 2, 1, 1, frostMid)
+      if (x < 4 || x >= W - 4) px(x, H - 3, 1, 1, frostHi)
+    }
   }
 
   tex.refresh()

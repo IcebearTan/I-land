@@ -1,10 +1,12 @@
 import Phaser from 'phaser'
 import { LOGIN_ART_KEYS } from '../../visual/artV2'
+import { isWinterSeason } from '../../visual/season'
 import { hash2 } from '../art'
 import { makeTexture } from '../pixels'
 import { seasideShoreEdge } from './seasideBackdrop'
 import { seasideCampAnchors, type SeasideCampLayout } from './seasideCamp'
 import { celestialAt, seasideMoodAt } from './seasidePalette'
+import { SubsceneSnowLayer } from './subsceneSnow'
 
 export interface SeasideAmbienceInput {
   width: number
@@ -134,6 +136,8 @@ export class SeasideAmbience {
   private readonly meteorHead?: Phaser.GameObjects.Rectangle
   private readonly meteorTail?: Phaser.GameObjects.Rectangle
   private readonly meteorGlow?: Phaser.GameObjects.Rectangle
+  private readonly winterSnow?: SubsceneSnowLayer
+  private lastElapsed = 0
 
   constructor(scene: Phaser.Scene) {
     // 兼容 Node 无完整 Phaser 对象的单测环境
@@ -298,6 +302,10 @@ export class SeasideAmbience {
       const sprite = scene.add.image(0, 0, HEART_KEY).setOrigin(0.5).setDepth(25).setAlpha(0)
       this.hearts.push({ sprite, phase: i * 0.5, offsetX: i === 0 ? -5 : 5 })
     }
+
+    // 10. 凛冬海风轻雪（仅冬季显示，入马灯与暖串灯圈自动泛暖金）
+    this.winterSnow = new SubsceneSnowLayer(scene, { x: 0, y: 0, w: 320, h: 240 }, 42, 26, true)
+    this.winterSnow.setVisible(isWinterSeason())
   }
 
   update(input: SeasideAmbienceInput): void {
@@ -458,8 +466,9 @@ export class SeasideAmbience {
       }
     }
 
-    // 6. 夜晚沙丘草丛暖金萤火虫
-    const fireflyVis = Math.max(0, (Math.max(m.night, m.dusk * 0.65) - 0.22) / 0.78)
+    // 6. 夜晚沙丘草丛暖金萤火虫（冬季自动收起，改为海风轻雪）
+    const winter = isWinterSeason()
+    const fireflyVis = winter ? 0 : Math.max(0, (Math.max(m.night, m.dusk * 0.65) - 0.22) / 0.78)
     for (const f of this.fireflies) {
       if (fireflyVis <= 0.02 || reducedMotion) {
         f.sprite.setAlpha(0)
@@ -520,9 +529,23 @@ export class SeasideAmbience {
       const a = Math.sin(u * Math.PI) * 0.76
       h.sprite.setPosition(Math.round(hx), Math.round(hy)).setAlpha(a)
     }
+
+    // 10. 凛冬海风微雪
+    const deltaMs = elapsed >= this.lastElapsed ? Math.min(80, elapsed - this.lastElapsed) : 16
+    this.lastElapsed = elapsed
+    this.winterSnow?.setVisible(winter)
+    if (winter && this.winterSnow) {
+      const lampStrength = Math.max(m.night, m.dusk * 0.7)
+      this.winterSnow.setBounds({ x: 0, y: 0, w: width, h: height })
+      this.winterSnow.update(elapsed, deltaMs, reducedMotion, lampStrength, [
+        { x: anchors.lanternX, y: anchors.lanternY - 4, r: 46 },
+        { x: layout.center, y: layout.seatY - 12, r: 58 },
+      ])
+    }
   }
 
   destroy(): void {
+    this.winterSnow?.destroy()
     for (const c of this.clouds) c.sprite.destroy()
     for (const w of this.waves) {
       w.swash.destroy()

@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
 import { CHARACTER_ORIGIN, GARDEN_FLOWERS_ATLAS, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
+import { isWinterSeason, onSeasonChange } from '../../visual/season'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual/screenText'
 import type { FlowerId, GardenPlotState, GardenState } from '../../garden/types'
 import { eventBus, type IslandIdentity, type Phase, type SceneState } from '../EventBus'
@@ -171,7 +172,7 @@ export class GardenScene extends Phaser.Scene {
       .setVisible(false)
 
     this.actorShadow = this.add
-      .ellipse(GARDEN_PROPS.playerIdle.x, GARDEN_PROPS.playerIdle.y - 1, 12, 4, 0x264428, 0.30)
+      .ellipse(GARDEN_PROPS.playerIdle.x, GARDEN_PROPS.playerIdle.y - 1, 12, 4, isWinterSeason() ? 0x6486ac : 0x264428, 0.30)
       .setDepth(11)
     this.actor = this.add
       .image(GARDEN_PROPS.playerIdle.x, GARDEN_PROPS.playerIdle.y, characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, 'up'))
@@ -326,11 +327,20 @@ export class GardenScene extends Phaser.Scene {
     eventBus.on('PANEL_OPENED', onPanelOpen)
     eventBus.on('PANEL_CLOSED', onPanelClose)
     eventBus.on('SCENE_CHANGED', onSceneChanged)
+    const offSeason = onSeasonChange(() => {
+      if (this.disposed) return
+      const curHour = gardenHourNow()
+      paintGardenBackdrop(this, curHour)
+      this.cameras.main.setBackgroundColor(toHex(seasideMoodAt(curHour).skyTop))
+      mountedProps.refreshSeason()
+      this.actorShadow.setFillStyle(isWinterSeason() ? 0x6486ac : 0x264428, 0.30)
+    })
 
     const cleanup = () => {
       if (this.disposed) return
       this.disposed = true
       this.leaving = true
+      offSeason()
       this.clearInput()
       this.scale.off('resize', onResize)
       this.input.off('pointerdown', onPointerDown)

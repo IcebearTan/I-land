@@ -1,7 +1,9 @@
 import type Phaser from 'phaser'
-import { HOME_PROP_KEYS, STUDY_ART_KEYS, STUDY_PROPS_ATLAS } from '../../visual/artV2'
+import { HOME_PROP_KEYS, STUDY_ART_KEYS, STUDY_PROPS_ATLAS, WINTER_SUBSCENE_KEYS } from '../../visual/artV2'
+import { getActiveSeason, isWinterSeason } from '../../visual/season'
 import { STUDY_LAYOUT, studyNightFactor, type StudyDynamicParams } from './studyLayout'
 import { paintStudyWindow, STUDY_WINDOW_KEY } from './studyWindow'
+import { SubsceneSnowLayer } from './subsceneSnow'
 
 interface SeatPropSprites {
   lamp: Phaser.GameObjects.Image
@@ -22,6 +24,8 @@ export class StudyPropsLayer {
   private readonly catImg: Phaser.GameObjects.Image
   private readonly vaseImg: Phaser.GameObjects.Image
   private readonly seatProps: [SeatPropSprites, SeatPropSprites]
+  private readonly windowSnow: SubsceneSnowLayer
+  private readonly xmasGarland?: Phaser.GameObjects.Image
   private readonly allObjects: Phaser.GameObjects.GameObject[] = []
   private lastWindowKey = ''
 
@@ -38,10 +42,21 @@ export class StudyPropsLayer {
     add(scene.add.image(256, 84, STUDY_ART_KEYS.clock).setOrigin(0).setDepth(2))
     add(scene.add.image(263, 124, HOME_PROP_KEYS.wallSconce).setOrigin(0).setDepth(2))
 
-    // 2. Live 4x4 Bayer panoramic sea window + carved-oak 3-bay frame & pleated curtains
+    // 2. Live 4x4 Bayer panoramic sea window + clipped winter snowfall + carved-oak 3-bay frame & Christmas garland
     const { window: win, seats, lamps } = STUDY_LAYOUT
     add(scene.add.image(win.x, win.y, STUDY_WINDOW_KEY).setOrigin(0).setDepth(3))
+    this.windowSnow = new SubsceneSnowLayer(scene, win, 22, 3.5, false)
+    this.windowSnow.setVisible(isWinterSeason())
     add(scene.add.image(84, 46, STUDY_ART_KEYS.windowFrame).setOrigin(0).setDepth(4))
+    if (scene.textures.exists(WINTER_SUBSCENE_KEYS.studyWindowGarland)) {
+      this.xmasGarland = add(
+        scene.add
+          .image(90, 45, WINTER_SUBSCENE_KEYS.studyWindowGarland)
+          .setOrigin(0)
+          .setDepth(4.5)
+          .setVisible(getActiveSeason() === 'christmas'),
+      )
+    }
 
     // 3. Curled sleeping ginger tabby cat on windowsill (visible when studying together)
     this.catImg = add(
@@ -98,12 +113,15 @@ export class StudyPropsLayer {
   }
 
   update(params: StudyDynamicParams): void {
-    // Refresh 128x82 4x4 Bayer sea window only when quantized hour/beat/beacon changes
-    const winKey = `${Math.round(params.hour * 12)}:${params.beat}:${params.lighthouseHex}`
+    // Refresh 128x82 4x4 Bayer sea window only when quantized hour/beat/beacon/season changes
+    const season = getActiveSeason()
+    const winKey = `${season}:${Math.round(params.hour * 12)}:${params.beat}:${params.lighthouseHex}`
     if (winKey !== this.lastWindowKey) {
       this.lastWindowKey = winKey
       paintStudyWindow(this.scene, params.hour, params.beat, params.lighthouseHex)
     }
+    this.windowSnow.setVisible(isWinterSeason(season))
+    this.xmasGarland?.setVisible(season === 'christmas')
 
     // Sleeping ginger tabby cat (4 native 1:1 frames: breathing + gentle tail flick)
     if (params.together) {
@@ -146,7 +164,14 @@ export class StudyPropsLayer {
     })
   }
 
+  updateSeasonal(timeMs: number, deltaMs: number, reducedMotion: boolean): void {
+    if (isWinterSeason()) {
+      this.windowSnow.update(timeMs, deltaMs, reducedMotion)
+    }
+  }
+
   destroy(): void {
+    this.windowSnow.destroy()
     for (const obj of this.allObjects) obj.destroy()
     this.allObjects.length = 0
   }

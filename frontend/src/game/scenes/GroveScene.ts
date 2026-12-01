@@ -3,6 +3,7 @@ import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
 import { nightWeight } from '../../audio/types'
 import { worldZoom } from '../../visual/layout'
 import { CHARACTER_ORIGIN, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
+import { isWinterSeason, onSeasonChange } from '../../visual/season'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type GameEvents, type IslandIdentity, type Phase } from '../EventBus'
 import { GroveClient } from '../rooms/GroveClient'
@@ -243,10 +244,16 @@ export class GroveScene extends Phaser.Scene {
     this.input.on('pointerdown', onPointerDown)
     this.game.events.on('blur', onBlur)
     this.scale.on('resize', this.resize, this)
+    const offSeason = onSeasonChange(() => {
+      if (this.disposed) return
+      this.roamShadow?.setFillStyle(isWinterSeason() ? 0x6486ac : 0x223822, 0.28)
+      this.paint(true)
+    })
 
     const cleanup = () => {
       if (this.disposed) return
       this.disposed = true; this.lifetime++; this.room?.dispose(); this.room = undefined
+      offSeason()
       this.clearActors(); this.clearMoveInputs(); this.cancelPath(); this.resetRoamState()
       this.effects?.destroy(); this.effects = undefined
       eventBus.off('GROVE_ACTION', onAction); eventBus.off('GROVE_RECONNECT', retry)
@@ -272,7 +279,7 @@ export class GroveScene extends Phaser.Scene {
   private initRoamOverlays(): void {
     this.destination = this.add.graphics().setDepth(5).setVisible(false)
     this.destination.lineStyle(1, 0xfdf6e9, 0.92).strokeEllipse(0, 0, 12, 5)
-    this.roamShadow = this.add.ellipse(0, 0, 12, 4, 0x223822, 0.28).setDepth(9).setVisible(false)
+    this.roamShadow = this.add.ellipse(0, 0, 12, 4, isWinterSeason() ? 0x6486ac : 0x223822, 0.28).setDepth(9).setVisible(false)
     this.promptBg = this.add.graphics()
     this.promptText = this.add
       .text(0, 0, '', { fontFamily: PIXEL_FONT_FAMILY, fontSize: SCREEN_BODY_PX, color: '#3b2117', resolution: 3 })

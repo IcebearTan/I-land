@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
 import { CHARACTER_ORIGIN, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
+import { onSeasonChange } from '../../visual/season'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type IslandIdentity, type LighthouseSignal, type Phase } from '../EventBus'
 import {
@@ -346,10 +347,14 @@ export class StudyScene extends Phaser.Scene {
     eventBus.on('INTERACT', onInteract)
     eventBus.on('INTERACTION_REQUEST_STATE', onInteractionReq)
     this.scale.on('resize', this.onResize, this)
+    const offSeason = onSeasonChange(() => {
+      if (!this.disposed) this.dirty = true
+    })
 
     const cleanup = () => {
       if (this.disposed) return
       this.disposed = true; this.lifetime++
+      offSeason()
       abort.abort()
       this.clearMoveInputs(); this.cancelPath()
       this.room?.dispose(); this.room = undefined
@@ -914,6 +919,7 @@ export class StudyScene extends Phaser.Scene {
 
     this.stepActor(dt)
     this.updateNearbyPrompt()
+    this.propsLayer.updateSeasonal(this.elapsed, clampedMs, this.reducedMotion.matches)
 
     if (this.compactView) {
       const targetY = this.localPose === 'walking' ? Math.max(134, Math.min(182, this.actorPos.y - 42)) : 126

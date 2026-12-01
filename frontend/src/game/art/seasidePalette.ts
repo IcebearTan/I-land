@@ -1,4 +1,5 @@
 import { colorAt, lerpRGB, type RGB } from '../art'
+import { isWinterSeason } from '../../visual/season'
 
 export interface SeasideMood {
   skyTop: RGB
@@ -181,12 +182,118 @@ const MOOD_STOPS: ReadonlyArray<readonly [number, SeasideMood]> = [
   [24, NIGHT],
 ]
 
-export function seasideMoodAt(hour: number): SeasideMood {
+const WINTER_NIGHT = makeMood({
+  skyTop: '#141a34',
+  skyMid: '#213158',
+  skyHorizon: '#475c86',
+  cloudLit: '#667ca6',
+  cloudShade: '#32446c',
+  seaFar: '#182b4c',
+  seaMid: '#25426b',
+  seaNear: '#3e668c',
+  foam: '#d4e6f5',
+  sand: '#9eb2c8',
+  wetSand: '#687b96',
+  shade: '#5a6e8a',
+  foliage: '#284548',
+  night: 1,
+  warmth: 0.12,
+  dusk: 0,
+})
+
+const WINTER_DAWN = makeMood({
+  skyTop: '#53689c',
+  skyMid: '#ba9cb8',
+  skyHorizon: '#f8e2be',
+  cloudLit: '#fdf4e4',
+  cloudShade: '#b6a0ba',
+  seaFar: '#3d618c',
+  seaMid: '#648ab2',
+  seaNear: '#9ec2d4',
+  foam: '#fafcfe',
+  sand: '#e6e2e4',
+  wetSand: '#aeb2c0',
+  shade: '#929eb4',
+  foliage: '#3d6a62',
+  night: 0.22,
+  warmth: 0.72,
+  dusk: 0.65,
+})
+
+const WINTER_DAY = makeMood({
+  skyTop: '#5686b8',
+  skyMid: '#92bcdc',
+  skyHorizon: '#e4eff6',
+  cloudLit: '#fcfbf7',
+  cloudShade: '#c2d8ea',
+  seaFar: '#26507d',
+  seaMid: '#3f76a6',
+  seaNear: '#74aecb',
+  foam: '#fafdff',
+  sand: '#dde6f0',
+  wetSand: '#a6b8ca',
+  shade: '#8fa6be',
+  foliage: '#3c6b5e',
+  night: 0,
+  warmth: 0.16,
+  dusk: 0,
+})
+
+const WINTER_DUSK = makeMood({
+  skyTop: '#423c72',
+  skyMid: '#b07492',
+  skyHorizon: '#f4c694',
+  cloudLit: '#fce4c4',
+  cloudShade: '#946888',
+  seaFar: '#444b7c',
+  seaMid: '#7c6a8e',
+  seaNear: '#c69aa0',
+  foam: '#f8ece2',
+  sand: '#e2d0d0',
+  wetSand: '#9e8ea0',
+  shade: '#847a94',
+  foliage: '#3a5856',
+  night: 0.16,
+  warmth: 0.92,
+  dusk: 1,
+})
+
+const WINTER_MOOD_STOPS: ReadonlyArray<readonly [number, SeasideMood]> = [
+  [0, WINTER_NIGHT],
+  [4.8, WINTER_NIGHT],
+  [6.3, WINTER_DAWN],
+  [8.4, WINTER_DAY],
+  [15.8, WINTER_DAY],
+  [17.8, WINTER_DUSK],
+  [19.1, makeMood({
+    skyTop: '#242552',
+    skyMid: '#64527e',
+    skyHorizon: '#c88c90',
+    cloudLit: '#deb0a8',
+    cloudShade: '#524874',
+    seaFar: '#2b3864',
+    seaMid: '#48527e',
+    seaNear: '#766f8e',
+    foam: '#dce0ea',
+    sand: '#bcc0ce',
+    wetSand: '#7c8296',
+    shade: '#687088',
+    foliage: '#2f4d4f',
+    night: 0.65,
+    warmth: 0.48,
+    dusk: 0.65,
+  })],
+  [20.4, WINTER_NIGHT],
+  [24, WINTER_NIGHT],
+]
+
+export function seasideMoodAt(hour: number, winter: boolean = isWinterSeason()): SeasideMood {
+  const stops = winter ? WINTER_MOOD_STOPS : MOOD_STOPS
   const h = ((hour % 24) + 24) % 24
-  let idx = MOOD_STOPS.findIndex(([at]) => at > h)
-  if (idx <= 0) idx = MOOD_STOPS.length - 1
-  const [aHour, a] = MOOD_STOPS[idx - 1]
-  const [bHour, b] = MOOD_STOPS[idx]
+  let idx = stops.findIndex(([at]) => at > h)
+  if (idx <= 0) idx = stops.length - 1
+  const [aHour, a] = stops[idx - 1]
+  const [bHour, b] = stops[idx]
   const raw = bHour === aHour ? 0 : (h - aHour) / (bHour - aHour)
   const t = raw * raw * (3 - 2 * raw) // smoothstep transition
   const lerpNum = (x: number, y: number) => x + (y - x) * t

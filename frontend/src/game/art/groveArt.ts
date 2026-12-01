@@ -1,9 +1,11 @@
 import type Phaser from 'phaser'
-import { GROVE_ART_KEYS } from '../../visual/artV2'
+import { GROVE_ART_KEYS, WINTER_SUBSCENE_KEYS } from '../../visual/artV2'
+import { getActiveSeason, isWinterSeason } from '../../visual/season'
 import { hash2 } from '../art'
 import { groveSpriteTints, paintGroveBackdrop } from './groveBackdrop'
 import { groveLayout } from './groveNavigation'
 import { seasideMoodAt } from './seasidePalette'
+import { SubsceneSnowLayer } from './subsceneSnow'
 
 export const GROVE_MAX = 640
 export const GROVE_BACKDROP = 'grove-panorama-v1'
@@ -37,7 +39,7 @@ export function createGroveArt(scene: Phaser.Scene): void {
 
 /** 16-bit 精修《古树荫下》环境基底：Bayer 抖动天空、三层远林、有机树荫草甸与苔藓步石。 */
 export function paintGrove(scene: Phaser.Scene, width: number, height: number, hour: number): void {
-  const paintKey = `${width}x${height}:${Math.round(hour * 60)}`
+  const paintKey = `${getActiveSeason()}:${width}x${height}:${Math.round(hour * 60)}`
   if (lastPaintByScene.get(scene) === paintKey && scene.textures.exists(GROVE_BACKDROP)) return
   lastPaintByScene.set(scene, paintKey)
 
@@ -83,16 +85,43 @@ function drawPixelHeart(g: Phaser.GameObjects.Graphics, fill: number, highlight:
  */
 export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController {
   // 1. 阶段二 16-bit 分层 PNG 场景主角与前景小景（全部原生 1:1 像素，零缩放畸变）
-  const oakTrunk = scene.add.image(0, 0, GROVE_ART_KEYS.trunk).setOrigin(0.5, 114 / 130).setDepth(2)
-  const picnicMat = scene.add.image(0, 0, GROVE_ART_KEYS.mat).setOrigin(0.5, 20 / 36).setDepth(3)
-  const stumpShadow = scene.add.ellipse(0, 0, 22, 7, 0x223d25, 0.45).setDepth(4)
+  const winterInit = isWinterSeason()
+  const oakTrunk = scene.add
+    .image(0, 0, winterInit && scene.textures.exists(WINTER_SUBSCENE_KEYS.groveOakTrunk) ? WINTER_SUBSCENE_KEYS.groveOakTrunk : GROVE_ART_KEYS.trunk)
+    .setOrigin(0.5, 114 / 130)
+    .setDepth(2)
+  const picnicMat = scene.add
+    .image(0, 0, winterInit && scene.textures.exists(WINTER_SUBSCENE_KEYS.groveMat) ? WINTER_SUBSCENE_KEYS.groveMat : GROVE_ART_KEYS.mat)
+    .setOrigin(0.5, 20 / 36)
+    .setDepth(3)
+  const stumpShadow = scene.add.ellipse(0, 0, 22, 7, winterInit ? 0x6486ac : 0x223d25, 0.42).setDepth(4)
   const teaStump = scene.add.image(0, 0, GROVE_ART_KEYS.teaStump).setOrigin(0.5, 20 / 24).setDepth(16)
-  const jarShadow = scene.add.ellipse(0, 0, 14, 5, 0x223d25, 0.45).setDepth(4)
+  const jarShadow = scene.add.ellipse(0, 0, 14, 5, winterInit ? 0x6486ac : 0x223d25, 0.42).setDepth(4)
   const jarLantern = scene.add.image(0, 0, GROVE_ART_KEYS.jarLantern).setOrigin(0.5, 16 / 18).setDepth(16)
 
   // 顶部俯垂古橡树叶幕（单张 640×238 无缝全宽 Indexed PNG，零拼接缝、直接锚定树干顶端）
-  const canopyTopCap = scene.add.rectangle(0, 0, GROVE_MAX, 16, 0x254632, 1).setOrigin(0, 0).setDepth(41).setVisible(false)
-  const canopyCenter = scene.add.image(0, 0, GROVE_ART_KEYS.canopy).setOrigin(0.5, 0).setDepth(42)
+  const canopyTopCap = scene.add.rectangle(0, 0, GROVE_MAX, 16, winterInit ? 0x1c3632 : 0x254632, 1).setOrigin(0, 0).setDepth(41).setVisible(false)
+  const canopyCenter = scene.add
+    .image(0, 0, winterInit && scene.textures.exists(WINTER_SUBSCENE_KEYS.groveOakCanopy) ? WINTER_SUBSCENE_KEYS.groveOakCanopy : GROVE_ART_KEYS.canopy)
+    .setOrigin(0.5, 0)
+    .setDepth(42)
+
+  // 圣诞期古树俯垂叶幕 6 枚锻造黄铜星光吊饰（1:1 原生像素）+ 凛冬微雪层
+  const starOffsets: ReadonlyArray<readonly [number, number]> = [
+    [-116, 152], [-68, 144], [-22, 138], [26, 140], [74, 146], [118, 152],
+  ]
+  const starOrnaments = scene.textures.exists(WINTER_SUBSCENE_KEYS.groveStarOrnament)
+    ? starOffsets.map(([dx, dy], i) => ({
+        img: scene.add.image(0, 0, WINTER_SUBSCENE_KEYS.groveStarOrnament).setOrigin(0.5, 0).setDepth(43).setVisible(false),
+        dx,
+        dy,
+        phase: i * 1.15,
+      }))
+    : []
+  const winterSnow = new SubsceneSnowLayer(scene, { x: 0, y: 0, w: 320, h: 240 }, 44, 46, true)
+  winterSnow.setVisible(winterInit)
+  let lastSeason = getActiveSeason()
+  let lastElapsed = 0
 
   // 2. 树荫斑驳光斑
   const spots: Array<{ el: Phaser.GameObjects.Ellipse; fx: number; fy: number; phase: number }> = []
@@ -151,9 +180,11 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
 
   return {
     burstLeaves(originX: number, originY: number) {
+      const w = isWinterSeason()
       for (let i = 0; i < 6; i++) {
+        const col = w ? (i % 2 === 0 ? 0xfcfbf6 : 0xcce2f4) : (i % 2 === 0 ? 0x8bc262 : 0xdfb162)
         const rect = scene.add
-          .rectangle(originX + (i - 2.5) * 9, originY - 16 - (i % 3) * 6, 3, 2, i % 2 === 0 ? 0x8bc262 : 0xdfb162, 0.9)
+          .rectangle(originX + (i - 2.5) * 9, originY - 16 - (i % 3) * 6, w ? 2 : 3, 2, col, 0.9)
           .setDepth(45)
         burst.push({ rect, vx: (i - 2.5) * 7, vy: 14 + (i % 3) * 4, age: 0, max: 1400 })
       }
@@ -168,6 +199,20 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
       }
     },
     update({ width, height, hour, elapsed, seatedCount, leaningCount, leaning, reducedMotion }: GroveEffectsUpdate) {
+      const season = getActiveSeason()
+      const winter = isWinterSeason(season)
+      const deltaMs = elapsed >= lastElapsed ? Math.min(80, elapsed - lastElapsed) : 16
+      lastElapsed = elapsed
+      if (season !== lastSeason) {
+        lastSeason = season
+        oakTrunk.setTexture(winter && scene.textures.exists(WINTER_SUBSCENE_KEYS.groveOakTrunk) ? WINTER_SUBSCENE_KEYS.groveOakTrunk : GROVE_ART_KEYS.trunk)
+        picnicMat.setTexture(winter && scene.textures.exists(WINTER_SUBSCENE_KEYS.groveMat) ? WINTER_SUBSCENE_KEYS.groveMat : GROVE_ART_KEYS.mat)
+        canopyCenter.setTexture(winter && scene.textures.exists(WINTER_SUBSCENE_KEYS.groveOakCanopy) ? WINTER_SUBSCENE_KEYS.groveOakCanopy : GROVE_ART_KEYS.canopy)
+        stumpShadow.setFillStyle(winter ? 0x6486ac : 0x223d25, 0.42)
+        jarShadow.setFillStyle(winter ? 0x6486ac : 0x223d25, 0.42)
+        winterSnow.setVisible(winter)
+      }
+
       const m = seasideMoodAt(hour)
       const layout = groveLayout(width, height)
       const tints = groveSpriteTints(hour)
@@ -188,9 +233,29 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
       const canopyY = Math.round(trunkTopY + 22 - 150)
       canopyCenter.setPosition(layout.center + canopySway, canopyY).setTint(tints.foliage)
       if (canopyY > 0) {
-        canopyTopCap.setSize(width, canopyY + 2).setFillStyle(tints.foliage === 0xffffff ? 0x254632 : 0x162926, 1).setVisible(true)
+        const capCol = winter ? (tints.foliage === 0xffffff ? 0x1c3632 : 0x12222c) : (tints.foliage === 0xffffff ? 0x254632 : 0x162926)
+        canopyTopCap.setSize(width, canopyY + 2).setFillStyle(capCol, 1).setVisible(true)
       } else {
         canopyTopCap.setVisible(false)
+      }
+
+      // 圣诞期古树星光吊饰（锚定在叶幕下缘，随风微摆，夜晚亮暖金）
+      const showStars = season === 'christmas'
+      for (const st of starOrnaments) {
+        st.img.setVisible(showStars)
+        if (!showStars) continue
+        const swing = reducedMotion ? 0 : Math.round(Math.sin(elapsed * 0.0014 + st.phase) * 1)
+        st.img
+          .setPosition(Math.round(layout.center + st.dx + canopySway + swing), canopyY + st.dy)
+          .setTint(nightGlow > 0.25 ? 0xfff6d8 : tints.props)
+      }
+
+      if (winter) {
+        winterSnow.setBounds({ x: 0, y: 0, w: width, h: height })
+        winterSnow.update(elapsed, deltaMs, reducedMotion, nightGlow, [
+          { x: layout.lanternX, y: layout.lanternY - 4, r: 46 },
+          { x: layout.center, y: layout.seatY - 10, r: 44 },
+        ])
       }
 
       for (const s of spots) {
@@ -238,7 +303,7 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
       }
 
       for (const lf of leaves) {
-        if (reducedMotion) { lf.rect.setAlpha(0); continue }
+        if (reducedMotion || winter) { lf.rect.setAlpha(0); continue }
         const p = ((elapsed + lf.life) % lf.maxLife) / lf.maxLife
         if (p < 0.55) {
           const t = p / 0.55
@@ -286,6 +351,8 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
       lastPaintByScene.delete(scene)
       oakTrunk.destroy(); picnicMat.destroy(); stumpShadow.destroy(); teaStump.destroy()
       jarShadow.destroy(); jarLantern.destroy(); canopyTopCap.destroy(); canopyCenter.destroy()
+      starOrnaments.forEach((s) => s.img.destroy())
+      winterSnow.destroy()
       spots.forEach((s) => s.el.destroy())
       lanternRings.forEach((r) => r.el.destroy())
       fireflies.forEach((f) => f.rect.destroy())

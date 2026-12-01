@@ -1,4 +1,5 @@
 import { bayer, hash2, type RGB } from '../art'
+import { isWinterSeason } from '../../visual/season'
 import { seasideMoodAt } from './seasidePalette'
 import { groveLayout } from './groveNavigation'
 
@@ -57,6 +58,7 @@ export function paintGroveBackdrop(
   hour: number,
 ): void {
   const m = seasideMoodAt(hour)
+  const winter = isWinterSeason()
   const layout = groveLayout(width, height)
   const { center: cx, rootY, seatY } = layout
   const dusk = m.dusk
@@ -77,13 +79,21 @@ export function paintGroveBackdrop(
   }
 
   // 1. 4×4 Bayer 有序抖动像素天空
-  const skyStops: RGB[] = [
-    tone('#6ea7cf', '#6b5c8a', '#172238'),
-    tone('#8ec0de', '#b5727b', '#20304d'),
-    tone('#b4dbe5', '#e89f74', '#2c4063'),
-    tone('#daf0e8', '#fad28e', '#374f73'),
-    tone('#f5f5e0', '#ffebb5', '#435c7d'),
-  ]
+  const skyStops: RGB[] = winter
+    ? [
+        tone('#5884b4', '#585182', '#131d34'),
+        tone('#7aa4ce', '#986a86', '#1c2c4c'),
+        tone('#a4c6e0', '#d89886', '#283d64'),
+        tone('#cde0ee', '#f2cba0', '#354f78'),
+        tone('#e8f1f7', '#fae2be', '#435f88'),
+      ]
+    : [
+        tone('#6ea7cf', '#6b5c8a', '#172238'),
+        tone('#8ec0de', '#b5727b', '#20304d'),
+        tone('#b4dbe5', '#e89f74', '#2c4063'),
+        tone('#daf0e8', '#fad28e', '#374f73'),
+        tone('#f5f5e0', '#ffebb5', '#435c7d'),
+      ]
   const skyH = Math.min(height, rootY + 4)
   for (let y = 0; y < skyH; y++) {
     const t = (y / Math.max(1, skyH - 1)) * (skyStops.length - 1)
@@ -139,15 +149,15 @@ export function paintGroveBackdrop(
   }
 
   // 2. 三层空气透视远景森林与丘陵剪影
-  const farRidge = tone('#7daea3', '#8a7076', '#1d2e42')
-  const farRidgeHi = tone('#96c2b4', '#a8837e', '#263a52')
-  const midDark = tone('#4c8056', '#5e5c4a', '#172936')
-  const midMid = tone('#629a62', '#786e51', '#1e3440')
-  const midHi = tone('#7cb46e', '#948056', '#27414d')
-  const bushOut = tone('#2f593b', '#3a4332', '#101e29')
-  const bushDark = tone('#3e7045', '#4c5439', '#152833')
-  const bushMid = tone('#568e4f', '#666b41', '#1d353e')
-  const bushHi = tone('#79b05c', '#8c844c', '#28464c')
+  const farRidge = winter ? tone('#8aa8c4', '#867890', '#1d2d44') : tone('#7daea3', '#8a7076', '#1d2e42')
+  const farRidgeHi = winter ? tone('#dce9f5', '#e4d4cc', '#465d7c') : tone('#96c2b4', '#a8837e', '#263a52')
+  const midDark = winter ? tone('#3a5c62', '#4a4e58', '#152536') : tone('#4c8056', '#5e5c4a', '#172936')
+  const midMid = winter ? tone('#547b7e', '#68686d', '#1f3446') : tone('#629a62', '#786e51', '#1e3440')
+  const midHi = winter ? tone('#dbe8f4', '#e8d4c8', '#526b88') : tone('#7cb46e', '#948056', '#27414d')
+  const bushOut = winter ? tone('#243e3c', '#2e383b', '#101d28') : tone('#2f593b', '#3a4332', '#101e29')
+  const bushDark = winter ? tone('#30544e', '#3d4c4b', '#162834') : tone('#3e7045', '#4c5439', '#152833')
+  const bushMid = winter ? tone('#467366', '#55655f', '#203744') : tone('#568e4f', '#666b41', '#1d353e')
+  const bushHi = winter ? tone('#e6f0f8', '#f0dcd0', '#607a98') : tone('#79b05c', '#8c844c', '#28464c')
 
   for (let x = 0; x < width; x++) {
     const baseH = rootY - 24 + Math.round(Math.sin(x * 0.018 + 0.4) * 7 + Math.cos(x * 0.009) * 5)
@@ -197,13 +207,13 @@ export function paintGroveBackdrop(
     }
   }
 
-  // 3. 星露谷草甸与有机 Bayer 抖动古树斑驳树荫
-  const gSun = tone('#9fd071', '#ad9f5a', '#304f4a')
-  const gLit = tone('#82ba60', '#8e8c50', '#264241')
-  const gMid = tone('#679f51', '#707746', '#1d3538')
-  const gSh1 = tone('#4d8244', '#55613c', '#162a30')
-  const gSh2 = tone('#396838', '#3f4c32', '#102028')
-  const gDeep = tone('#2a502d', '#2f3b28', '#0c1820')
+  // 3. 星露谷草甸（冬日自动切换 4×4 Bayer 积雪林地）与有机古树斑驳树荫
+  const gSun = winter ? tone('#fcfaf5', '#fce6d4', '#7089a8') : tone('#9fd071', '#ad9f5a', '#304f4a')
+  const gLit = winter ? tone('#ebf2f8', '#f0d8c8', '#5c7696') : tone('#82ba60', '#8e8c50', '#264241')
+  const gMid = winter ? tone('#d4e4f2', '#d8c2bc', '#4a6484') : tone('#679f51', '#707746', '#1d3538')
+  const gSh1 = winter ? tone('#b4cde4', '#b4a4ae', '#385170') : tone('#4d8244', '#55613c', '#162a30')
+  const gSh2 = winter ? tone('#93b2d0', '#92889c', '#293f5c') : tone('#396838', '#3f4c32', '#102028')
+  const gDeep = winter ? tone('#7393b6', '#726e88', '#1d3048') : tone('#2a502d', '#2f3b28', '#0c1820')
   const meadowRamp: RGB[] = [gSun, gLit, gMid, gSh1, gSh2, gDeep]
 
   const shadeRx = Math.min(width * 0.44, 138)
@@ -234,43 +244,56 @@ export function paintGroveBackdrop(
     }
   }
 
-  // 3b. 手工像素草簇、野花与树荫落叶
-  const tuftCount = Math.max(48, Math.round(width * 0.24))
-  for (let i = 0; i < tuftCount; i++) {
-    const gx = 8 + Math.floor(hash2(i, 101) * Math.max(16, width - 16))
-    const gy = rootY + 4 + Math.floor(hash2(i, 211) * Math.max(16, height - rootY - 10))
-    if (Math.abs(gx - cx) < 40 && Math.abs(gy - seatY) < 18) continue
-    if (Math.abs(gx - cx) < 19 && gy > seatY + 18) continue
-    const inShade = Math.hypot((gx - cx) / shadeRx, (gy - shadeCy) / shadeRy) < 0.95
-    const cDk = inShade ? gDeep : gSh1
-    const cHi = inShade ? gMid : gSun
-    setPx(gx, gy, cDk); setPx(gx + 1, gy, cDk); setPx(gx + 2, gy, cDk)
-    setPx(gx, gy - 1, cHi); setPx(gx + 2, gy - 1, cHi)
-    if (i % 3 === 0) setPx(gx + 1, gy - 2, cHi)
-  }
+  // 3b. 手工像素草簇、野花与树荫落叶（凛冬改为雪丘细纹与少量冬青小红果枝）
+  if (!winter) {
+    const tuftCount = Math.max(48, Math.round(width * 0.24))
+    for (let i = 0; i < tuftCount; i++) {
+      const gx = 8 + Math.floor(hash2(i, 101) * Math.max(16, width - 16))
+      const gy = rootY + 4 + Math.floor(hash2(i, 211) * Math.max(16, height - rootY - 10))
+      if (Math.abs(gx - cx) < 40 && Math.abs(gy - seatY) < 18) continue
+      if (Math.abs(gx - cx) < 19 && gy > seatY + 18) continue
+      const inShade = Math.hypot((gx - cx) / shadeRx, (gy - shadeCy) / shadeRy) < 0.95
+      const cDk = inShade ? gDeep : gSh1
+      const cHi = inShade ? gMid : gSun
+      setPx(gx, gy, cDk); setPx(gx + 1, gy, cDk); setPx(gx + 2, gy, cDk)
+      setPx(gx, gy - 1, cHi); setPx(gx + 2, gy - 1, cHi)
+      if (i % 3 === 0) setPx(gx + 1, gy - 2, cHi)
+    }
 
-  const flowers: ReadonlyArray<readonly [RGB, RGB]> = [
-    [tone('#fff9e6', '#fae0b8', '#7d8fa3'), tone('#f2c85b', '#e3a64b', '#5c6d82')],
-    [tone('#ffe07d', '#f0b458', '#6f8096'), tone('#fff7d1', '#fae2a8', '#8fa2b8')],
-    [tone('#ebd4f5', '#d9adc2', '#687094'), tone('#fff5ff', '#f2d6e0', '#848eb0')],
-  ]
-  for (let i = 0; i < 20; i++) {
-    const fx = 12 + Math.floor(hash2(i, 307) * Math.max(24, width - 24))
-    const fy = rootY + 10 + Math.floor(hash2(i, 409) * Math.max(16, height - rootY - 18))
-    if (Math.abs(fx - cx) < 42 && Math.abs(fy - seatY) < 20) continue
-    if (Math.abs(fx - cx) < 20 && fy > seatY + 16) continue
-    const [petal, centerC] = flowers[i % flowers.length]
-    setPx(fx, fy + 1, gSh2); setPx(fx - 1, fy + 1, gSh1); setPx(fx + 1, fy + 1, gSh1)
-    setPx(fx, fy, centerC)
-    setPx(fx - 1, fy, petal); setPx(fx + 1, fy, petal); setPx(fx, fy - 1, petal)
-  }
+    const flowers: ReadonlyArray<readonly [RGB, RGB]> = [
+      [tone('#fff9e6', '#fae0b8', '#7d8fa3'), tone('#f2c85b', '#e3a64b', '#5c6d82')],
+      [tone('#ffe07d', '#f0b458', '#6f8096'), tone('#fff7d1', '#fae2a8', '#8fa2b8')],
+      [tone('#ebd4f5', '#d9adc2', '#687094'), tone('#fff5ff', '#f2d6e0', '#848eb0')],
+    ]
+    for (let i = 0; i < 20; i++) {
+      const fx = 12 + Math.floor(hash2(i, 307) * Math.max(24, width - 24))
+      const fy = rootY + 10 + Math.floor(hash2(i, 409) * Math.max(16, height - rootY - 18))
+      if (Math.abs(fx - cx) < 42 && Math.abs(fy - seatY) < 20) continue
+      if (Math.abs(fx - cx) < 20 && fy > seatY + 16) continue
+      const [petal, centerC] = flowers[i % flowers.length]
+      setPx(fx, fy + 1, gSh2); setPx(fx - 1, fy + 1, gSh1); setPx(fx + 1, fy + 1, gSh1)
+      setPx(fx, fy, centerC)
+      setPx(fx - 1, fy, petal); setPx(fx + 1, fy, petal); setPx(fx, fy - 1, petal)
+    }
 
-  const leafA = tone('#c99448', '#be7c3e', '#3d4644')
-  const leafB = tone('#a16c34', '#965b2e', '#2d383b')
-  for (const [dx, dy] of [[-56, 20], [-36, 32], [-18, 42], [34, 28], [58, 16], [44, 44], [-64, 46]] as const) {
-    const lx = cx + dx
-    const ly = rootY + dy
-    setPx(lx, ly, leafA); setPx(lx + 1, ly, leafA); setPx(lx + 1, ly + 1, leafB)
+    const leafA = tone('#c99448', '#be7c3e', '#3d4644')
+    const leafB = tone('#a16c34', '#965b2e', '#2d383b')
+    for (const [dx, dy] of [[-56, 20], [-36, 32], [-18, 42], [34, 28], [58, 16], [44, 44], [-64, 46]] as const) {
+      const lx = cx + dx
+      const ly = rootY + dy
+      setPx(lx, ly, leafA); setPx(lx + 1, ly, leafA); setPx(lx + 1, ly + 1, leafB)
+    }
+  } else {
+    // 凛冬雪地柔和微霜晶光点与零星冬青小枝
+    const hollyLeaf = tone('#325b4e', '#40504d', '#1c323e')
+    const hollyBerry = tone('#c84e46', '#c4524a', '#7c3c48')
+    for (let i = 0; i < 12; i++) {
+      const fx = 14 + Math.floor(hash2(i, 307) * Math.max(24, width - 24))
+      const fy = rootY + 10 + Math.floor(hash2(i, 409) * Math.max(16, height - rootY - 18))
+      if (Math.abs(fx - cx) < 48 && Math.abs(fy - seatY) < 22) continue
+      if (Math.abs(fx - cx) < 22 && fy > seatY + 16) continue
+      setPx(fx - 1, fy + 1, hollyLeaf); setPx(fx + 1, fy + 1, hollyLeaf); setPx(fx, fy, hollyBerry)
+    }
   }
 
   // 4. 质感暖色苔藓石板步石小径

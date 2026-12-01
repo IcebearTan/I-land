@@ -1,5 +1,6 @@
 import type Phaser from 'phaser'
 import type { CharacterId } from '../../characters'
+import { getActiveSeason } from '../../visual/season'
 import { SeasideAmbience } from './seasideAmbience'
 import { paintSeasideBackdrop, type SeasideBackdropOccupant } from './seasideBackdrop'
 import { SeasideCampLayer } from './seasideCamp'
@@ -55,7 +56,7 @@ export function paintSeaside(
     ? [{ character: participants, seat: participants === 'bear' ? 0 : 1, pose: 'seated' }]
     : participants
   const occKey = occupants.map((o) => `${o.character}:${o.seat}`).join(',')
-  const paintKey = `${width}x${height}:${Math.round(hour * 120)}:${occKey}:${lighthouseHex}`
+  const paintKey = `${getActiveSeason()}:${width}x${height}:${Math.round(hour * 120)}:${occKey}:${lighthouseHex}`
   if (lastPaintByScene.get(scene) === paintKey && scene.textures.exists(BACKDROP)) return
   lastPaintByScene.set(scene, paintKey)
 

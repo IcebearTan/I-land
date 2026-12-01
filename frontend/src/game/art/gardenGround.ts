@@ -1,4 +1,5 @@
 import { hash2 } from '../art'
+import { isWinterSeason } from '../../visual/season'
 import { mixHex, seasideMoodAt, toHex } from './seasidePalette'
 import {
   GARDEN_BEDS,
@@ -71,6 +72,22 @@ const PAL = {
   pathHi: [250, 236, 202] as Rgb,
 }
 
+const WINTER_PAL = {
+  grassRim: [164, 190, 216] as Rgb,
+  grassDeep: [191, 213, 232] as Rgb,
+  grassBase: [217, 232, 244] as Rgb,
+  grassWarm: [238, 244, 250] as Rgb,
+  grassSun: [252, 250, 245] as Rgb,
+  gravelShade: [184, 192, 204] as Rgb,
+  gravelMid: [206, 212, 220] as Rgb,
+  gravelWarm: [224, 228, 234] as Rgb,
+  gravelHi: [242, 244, 248] as Rgb,
+  pathEdge: [176, 158, 134] as Rgb,
+  pathMid: [204, 188, 162] as Rgb,
+  pathWorn: [224, 210, 186] as Rgb,
+  pathHi: [240, 230, 212] as Rgb,
+}
+
 function inRoundedRect(x: number, y: number, l: number, t: number, r: number, b: number, corner: number): boolean {
   if (x < l || x > r || y < t || y > b) return false
   const dx = Math.max(l + corner - x, 0, x - (r - corner))
@@ -105,7 +122,9 @@ function gardenShadowAt(wx: number, wy: number): number {
 
 /** 逐像素 Bayer 像素编织烘焙底图：天空 + 远海 + 阳光草坡 + 暖碎石庭院 + 磨旧南向花径。 */
 function bakePixelWeaveTerrain(ctx: CanvasRenderingContext2D, hour: number): void {
-  const mood = seasideMoodAt(hour)
+  const winter = isWinterSeason()
+  const pal = winter ? WINTER_PAL : PAL
+  const mood = seasideMoodAt(hour, winter)
   const seaHorizon = lerpRgb(mood.seaFar, mood.skyHorizon, 0.28)
   const seaFoamMix = lerpRgb(mood.foam, mood.seaNear, 0.34)
   const img = ctx.createImageData(GARDEN_CANVAS_W, GARDEN_CANVAS_H)
@@ -147,12 +166,12 @@ function bakePixelWeaveTerrain(ctx: CanvasRenderingContext2D, hour: number): voi
         const cliffCool = Math.max(0, (70 - wy) / 16) * 0.16
         const meadowTone = nMacro * 0.56 + nMid * 0.32 + nFine * 0.12 + sunnyBoost - southDepth - cliffCool
 
-        if (wy < 57) rgb = PAL.grassRim
-        else if (wy < 60) rgb = bayer < (wy - 57) / 3 ? PAL.grassDeep : PAL.grassRim
-        else if (meadowTone < 0.34 + (bayer - 0.5) * 0.09) rgb = PAL.grassDeep
-        else if (meadowTone < 0.59 + (bayer - 0.5) * 0.095) rgb = PAL.grassBase
-        else if (meadowTone < 0.80 + (bayer - 0.5) * 0.095) rgb = PAL.grassWarm
-        else rgb = PAL.grassSun
+        if (wy < 57) rgb = pal.grassRim
+        else if (wy < 60) rgb = bayer < (wy - 57) / 3 ? pal.grassDeep : pal.grassRim
+        else if (meadowTone < 0.34 + (bayer - 0.5) * 0.09) rgb = pal.grassDeep
+        else if (meadowTone < 0.59 + (bayer - 0.5) * 0.095) rgb = pal.grassBase
+        else if (meadowTone < 0.80 + (bayer - 0.5) * 0.095) rgb = pal.grassWarm
+        else rgb = pal.grassSun
 
         // 4. 南向温馨磨旧入园土径（y >= 190 在庭院口自然微展，顺着缓弯延伸通往主岛）
         if (wy >= 190) {
@@ -163,15 +182,15 @@ function bakePixelWeaveTerrain(ctx: CanvasRenderingContext2D, hour: number): voi
           const pd = Math.abs(wx - curveX) + edgeWave
           if (pd < halfW) {
             const wear = nMid * 0.55 + nFine * 0.45
-            if (pd < halfW * 0.44) rgb = wear > 0.56 && bayer > 0.42 ? PAL.pathHi : PAL.pathWorn
+            if (pd < halfW * 0.44) rgb = wear > 0.56 && bayer > 0.42 ? pal.pathHi : pal.pathWorn
             else if (pd < halfW * 0.76) {
               const t = (pd - halfW * 0.44) / (halfW * 0.32)
-              rgb = bayer > t + (wear - 0.5) * 0.24 ? PAL.pathWorn : PAL.pathMid
+              rgb = bayer > t + (wear - 0.5) * 0.24 ? pal.pathWorn : pal.pathMid
             } else if (pd < halfW * 0.93) {
               const t = (pd - halfW * 0.76) / (halfW * 0.17)
-              rgb = bayer < t * 0.78 ? PAL.pathEdge : PAL.pathMid
+              rgb = bayer < t * 0.78 ? pal.pathEdge : pal.pathMid
             } else if (bayer > (pd - halfW * 0.93) / (halfW * 0.07)) {
-              rgb = PAL.pathEdge
+              rgb = pal.pathEdge
             }
           }
         }
@@ -191,16 +210,18 @@ function bakePixelWeaveTerrain(ctx: CanvasRenderingContext2D, hour: number): voi
             (Math.abs(wx - 137) <= 4 && wy >= 86 && wy <= 186) ||
             (Math.abs(wx - 187) <= 4 && wy >= 86 && wy <= 186)
           const gVal = grain + (walkway ? 0.16 : 0)
-          if (gVal > 0.76 + (bayer - 0.5) * 0.14) rgb = PAL.gravelHi
-          else if (gVal > 0.48 + (bayer - 0.5) * 0.14) rgb = PAL.gravelWarm
-          else if (gVal > 0.22 + (bayer - 0.5) * 0.14) rgb = PAL.gravelMid
-          else rgb = PAL.gravelShade
+          if (gVal > 0.76 + (bayer - 0.5) * 0.14) rgb = pal.gravelHi
+          else if (gVal > 0.48 + (bayer - 0.5) * 0.14) rgb = pal.gravelWarm
+          else if (gVal > 0.22 + (bayer - 0.5) * 0.14) rgb = pal.gravelMid
+          else rgb = pal.gravelShade
         }
 
-        // 6. 克制的真实遮挡物落地影（草地清澈翠绿影，石面温润暖灰影，绝不发黑发脏）
+        // 6. 克制的真实遮挡物落地影（盛夏翠绿影/暖灰影，凛冬清澈雪蓝影）
         const shade = gardenShadowAt(wx, wy)
         if (shade > 0) {
-          const shadeTint: Rgb = (inMainPatio || inLeftPad || inRightPad) ? [126, 114, 92] : [54, 106, 64]
+          const shadeTint: Rgb = winter
+            ? [104, 134, 172]
+            : (inMainPatio || inLeftPad || inRightPad) ? [126, 114, 92] : [54, 106, 64]
           rgb = lerpRgb(rgb, shadeTint, shade)
         }
       }
@@ -287,32 +308,43 @@ export function paintGardenGround(ctx: CanvasRenderingContext2D, hour: number): 
   // 3. 庭院手砌暖石矮缘、温润嵌石与自然错落的南向入园步石小径
   paintGardenStonework(ctx)
 
-  // 4. 薰衣草、野花群落与轻盈阳光草簇（海风绣球灌木由 16-bit PNG 精灵承载）
-  for (const [lx, ly] of [
-    [131, 204], [139, 211], [186, 205], [194, 212],
-    [134, 236], [190, 238], [67, 177], [250, 177],
-  ] as const) {
-    drawLavenderSprig(ctx, lx, ly)
-  }
-  for (const [fx, fy, col] of [
-    [-54, 114, '#ffe18c'], [-34, 168, '#f6a8bc'], [-70, 198, '#fff7dc'],
-    [18, 92, '#ffe18c'], [26, 178, '#f6a8bc'], [36, 184, '#fff7dc'],
-    [60, 210, '#b6dcfa'], [72, 216, '#fff7dc'], [112, 224, '#ffe18c'],
-    [214, 222, '#f6a8bc'], [254, 208, '#ffe18c'], [266, 214, '#fff7dc'],
-    [296, 92, '#b6dcfa'], [294, 178, '#f6a8bc'], [342, 122, '#ffe18c'],
-    [362, 174, '#b6dcfa'], [348, 216, '#fff7dc'], [104, 256, '#fff7dc'], [216, 254, '#ffe18c'],
-    [118, 294, '#f6a8bc'], [126, 300, '#fff7dc'], [204, 298, '#b6dcfa'], [212, 304, '#ffe18c'],
-    [76, 326, '#fff7dc'], [246, 330, '#f6a8bc'],
-  ] as const) {
-    drawBlossomCluster(ctx, fx, fy, col)
-  }
-  for (const [tx, ty, sunny] of [
-    [-66, 94, false], [-22, 134, true], [-44, 224, false],
-    [12, 160, true], [48, 196, true], [96, 238, true], [116, 274, false],
-    [226, 236, true], [208, 272, false], [278, 196, true], [308, 154, true],
-    [346, 94, false], [378, 144, false], [356, 240, false],
-    [76, 266, false], [244, 268, false], [108, 336, false], [220, 338, false],
-  ] as const) {
-    drawGardenTuft(ctx, tx, ty, sunny)
+  // 4. 薰衣草、野花群落与轻盈阳光草簇（凛冬改为少量冬青红果雪枝）
+  if (!isWinterSeason()) {
+    for (const [lx, ly] of [
+      [131, 204], [139, 211], [186, 205], [194, 212],
+      [134, 236], [190, 238], [67, 177], [250, 177],
+    ] as const) {
+      drawLavenderSprig(ctx, lx, ly)
+    }
+    for (const [fx, fy, col] of [
+      [-54, 114, '#ffe18c'], [-34, 168, '#f6a8bc'], [-70, 198, '#fff7dc'],
+      [18, 92, '#ffe18c'], [26, 178, '#f6a8bc'], [36, 184, '#fff7dc'],
+      [60, 210, '#b6dcfa'], [72, 216, '#fff7dc'], [112, 224, '#ffe18c'],
+      [214, 222, '#f6a8bc'], [254, 208, '#ffe18c'], [266, 214, '#fff7dc'],
+      [296, 92, '#b6dcfa'], [294, 178, '#f6a8bc'], [342, 122, '#ffe18c'],
+      [362, 174, '#b6dcfa'], [348, 216, '#fff7dc'], [104, 256, '#fff7dc'], [216, 254, '#ffe18c'],
+      [118, 294, '#f6a8bc'], [126, 300, '#fff7dc'], [204, 298, '#b6dcfa'], [212, 304, '#ffe18c'],
+      [76, 326, '#fff7dc'], [246, 330, '#f6a8bc'],
+    ] as const) {
+      drawBlossomCluster(ctx, fx, fy, col)
+    }
+    for (const [tx, ty, sunny] of [
+      [-66, 94, false], [-22, 134, true], [-44, 224, false],
+      [12, 160, true], [48, 196, true], [96, 238, true], [116, 274, false],
+      [226, 236, true], [208, 272, false], [278, 196, true], [308, 154, true],
+      [346, 94, false], [378, 144, false], [356, 240, false],
+      [76, 266, false], [244, 268, false], [108, 336, false], [220, 338, false],
+    ] as const) {
+      drawGardenTuft(ctx, tx, ty, sunny)
+    }
+  } else {
+    for (const [hx, hy] of [
+      [20, 92], [32, 182], [68, 214], [116, 224], [212, 224], [258, 210], [296, 94], [292, 180],
+    ] as const) {
+      px(ctx, hx - 1, hy + 1, 2, 1, '#31584c')
+      px(ctx, hx + 1, hy + 1, 2, 1, '#48765e')
+      px(ctx, hx, hy, 1, 1, '#c84e46')
+      px(ctx, hx + 1, hy - 1, 1, 1, '#eef5fc')
+    }
   }
 }

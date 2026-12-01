@@ -1,8 +1,10 @@
 import Phaser from 'phaser'
 import { GARDEN_FLOWERS_ATLAS, LOGIN_ART_KEYS, SEASIDE_ART_KEYS } from '../../visual/artV2'
-import { GARDEN_BEDS, GARDEN_BLEED_X, GARDEN_H, GARDEN_W } from './gardenArt'
+import { isWinterSeason } from '../../visual/season'
+import { GARDEN_BEDS, GARDEN_BLEED_X, GARDEN_CANVAS_W, GARDEN_H, GARDEN_PROPS, GARDEN_W } from './gardenArt'
 import { butterflyFrameName, type ButterflyColor } from './gardenFlowers'
 import { seasideMoodAt } from './seasidePalette'
+import { SubsceneSnowLayer } from './subsceneSnow'
 
 interface DriftingCloud {
   img: Phaser.GameObjects.Image
@@ -59,6 +61,7 @@ export class GardenAmbience {
   private fireflies: Firefly[] = []
   private petals: Petal[] = []
   private bursts: BurstParticle[] = []
+  private winterSnow: SubsceneSnowLayer
   private scene: Phaser.Scene
 
   constructor(scene: Phaser.Scene) {
@@ -136,6 +139,15 @@ export class GardenAmbience {
         .setAlpha(0.75)
       this.petals.push({ dot, vx: 8 + (i % 3) * 3, vy: 5 + (i % 2) * 3, phase: i * 1.1 })
     }
+
+    this.winterSnow = new SubsceneSnowLayer(
+      scene,
+      { x: -GARDEN_BLEED_X, y: -32, w: GARDEN_CANVAS_W, h: GARDEN_H + 92 },
+      48,
+      45,
+      true,
+    )
+    this.winterSnow.setVisible(isWinterSeason())
   }
 
   burstWater(x: number, y: number, coNurtured: boolean): void {
@@ -241,8 +253,9 @@ export class GardenAmbience {
       st.dot.setAlpha(mood.night * twinkle)
     }
 
+    const winter = isWinterSeason()
     for (const b of this.butterflies) {
-      const show = dayVis > 0.08 && hasBloom
+      const show = !winter && dayVis > 0.08 && hasBloom
       b.img.setVisible(show)
       if (!show) continue
       const t = reducedMotion ? b.phase : elapsedSec * b.speed + b.phase
@@ -257,13 +270,22 @@ export class GardenAmbience {
     }
 
     for (const f of this.fireflies) {
-      const show = nightVis > 0.1
+      const show = !winter && nightVis > 0.1
       f.dot.setVisible(show)
       if (!show) continue
       const t = reducedMotion ? f.phase : elapsedSec * 0.9 + f.phase
       f.dot.setPosition(f.baseX + Math.sin(t) * 10, f.baseY + Math.cos(t * 1.3) * 6)
       const pulse = reducedMotion ? 0.65 : 0.35 + 0.65 * Math.max(0, Math.sin(elapsedSec * 2.4 + f.phase))
       f.dot.setAlpha(nightVis * pulse)
+    }
+
+    this.winterSnow.setVisible(winter)
+    if (winter) {
+      this.winterSnow.update(elapsedSec * 1000, dtSec * 1000, reducedMotion, nightVis, [
+        { x: GARDEN_PROPS.benchLantern.x, y: GARDEN_PROPS.benchLantern.y, r: 44 },
+        { x: GARDEN_PROPS.basketCandle.x, y: GARDEN_PROPS.basketCandle.y, r: 38 },
+        { x: 160, y: 58, r: 68 },
+      ])
     }
 
     for (const p of this.petals) {
@@ -300,6 +322,7 @@ export class GardenAmbience {
     for (const f of this.fireflies) f.dot.destroy()
     for (const p of this.petals) p.dot.destroy()
     for (const b of this.bursts) b.dot.destroy()
+    this.winterSnow.destroy()
     this.bursts = []
   }
 }

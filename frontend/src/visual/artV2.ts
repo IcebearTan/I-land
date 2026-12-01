@@ -137,6 +137,21 @@ export const XMAS_ISLAND_KEYS = {
   hollyBush: 'xmas-holly-bush-v3d',
 } as const
 
+/** 阶段 3E · 六大子场景凛冬与圣诞协同 11 件 16-bit PNG（古树/海边/花圃/星光阁楼）。 */
+export const WINTER_SUBSCENE_KEYS = {
+  groveOakTrunk: 'winter-grove-oak-trunk-v3e',
+  groveOakCanopy: 'winter-grove-oak-canopy-v3e',
+  groveMat: 'winter-grove-mat-v3e',
+  groveStarOrnament: 'xmas-grove-star-ornament-v3e',
+  seasideDeck: 'winter-seaside-deck-v3e',
+  seasideReed: 'winter-seaside-reed-v3e',
+  seasideReedSmall: 'winter-seaside-reed-small-v3e',
+  gardenPergola: 'winter-garden-pergola-v3e',
+  gardenPergolaGarland: 'xmas-garden-pergola-garland-v3e',
+  gardenHydrangea: 'winter-garden-hydrangea-v3e',
+  studyWindowGarland: 'xmas-study-window-garland-v3e',
+} as const
+
 /** 阶段 2.5D · 海风花圃 16-bit 纤细花卉与 1:1 双帧蝴蝶图集（74 帧）+ 9 件独立园艺道具与绣球灌木。 */
 export const GARDEN_FLOWERS_ATLAS = 'art-v2-garden-flowers'
 export const GARDEN_ART_KEYS = {
@@ -300,6 +315,19 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(XMAS_ISLAND_KEYS.shoreLantern, '/art-v2/winter/xmas-shore-lantern.png')
   scene.load.image(XMAS_ISLAND_KEYS.snowLantern, '/art-v2/winter/xmas-snow-lantern.png')
   scene.load.image(XMAS_ISLAND_KEYS.hollyBush, '/art-v2/winter/xmas-holly-bush.png')
+
+  // Phase 3E · 11 Winter & Christmas sub-scene 16-bit PNGs (Grove / Seaside / Garden / Study)
+  scene.load.image(WINTER_SUBSCENE_KEYS.groveOakTrunk, '/art-v2/winter/grove-oak-trunk-winter.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.groveOakCanopy, '/art-v2/winter/grove-oak-canopy-winter.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.groveMat, '/art-v2/winter/grove-mat-winter.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.groveStarOrnament, '/art-v2/winter/grove-star-ornament.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.seasideDeck, '/art-v2/winter/seaside-deck-winter.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.seasideReed, '/art-v2/winter/seaside-reed-winter.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.seasideReedSmall, '/art-v2/winter/seaside-reed-small-winter.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.gardenPergola, '/art-v2/winter/garden-pergola-winter.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.gardenPergolaGarland, '/art-v2/winter/garden-pergola-garland.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.gardenHydrangea, '/art-v2/winter/garden-hydrangea-winter.png')
+  scene.load.image(WINTER_SUBSCENE_KEYS.studyWindowGarland, '/art-v2/winter/study-window-garland.png')
 
   // Phase 2.5D · GardenScene 16-bit flowers/butterflies atlas + 9 props & coastal hydrangeas
   scene.load.atlas(

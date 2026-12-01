@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
 import { worldZoom } from '../../visual/layout'
 import { CHARACTER_ORIGIN, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
+import { isWinterSeason, onSeasonChange } from '../../visual/season'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type GameEvents, type IslandIdentity, type LighthouseSignal, type SeasideState } from '../EventBus'
 import {
@@ -290,10 +291,16 @@ export class SeasideScene extends Phaser.Scene {
     this.game.events.on('blur', onBlur)
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
     this.scale.on('resize', this.resize, this); this.reducedMotion.addEventListener('change', onMotion)
+    const offSeason = onSeasonChange(() => {
+      if (this.disposed) return
+      this.roamShadow?.setFillStyle(isWinterSeason() ? 0x6486ac : 0x3b2c20, 0.28)
+      this.paint(true)
+    })
 
     const cleanup = () => {
       if (this.disposed) return
       this.disposed = true; this.lifetime++; lighthouseAbort?.abort(); this.room?.dispose(); this.room = undefined; this.clearActors()
+      offSeason()
       this.clearMoveInputs(); this.cancelPath(); this.resetRoamState()
       this.effects?.destroy(); this.effects = undefined
       eventBus.off('SEASIDE_ACTION', onAction); eventBus.off('SEASIDE_CLOCK_REQUEST', onClock)
@@ -327,7 +334,7 @@ export class SeasideScene extends Phaser.Scene {
     this.destination = this.add.graphics().setDepth(5).setVisible(false)
     this.destination.lineStyle(1, 0xfdf6e9, 0.92).strokeEllipse(0, 0, 12, 5)
     if (typeof add.ellipse === 'function') {
-      this.roamShadow = this.add.ellipse(0, 0, 12, 4, 0x3b2c20, 0.28).setDepth(9).setVisible(false)
+      this.roamShadow = this.add.ellipse(0, 0, 12, 4, isWinterSeason() ? 0x6486ac : 0x3b2c20, 0.28).setDepth(9).setVisible(false)
     }
     this.promptBg = this.add.graphics()
     this.promptText = this.add
@@ -706,6 +713,12 @@ export class SeasideScene extends Phaser.Scene {
   private anyLeaning(): boolean { return this.members.some(member => member.pose === 'leaning') }
 
   private resolveVisualHour(): number {
+    const phaseParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('phase') : null
+    if (phaseParam === 'day' || phaseParam === 'dawn' || phaseParam === 'dusk' || phaseParam === 'night') {
+      const previewHour = { day: 12, dawn: 6.5, dusk: 18, night: 22 }[phaseParam]
+      this.visualHour = previewHour
+      return previewHour
+    }
     const mono = performance.now(), clock = this.clock.read(mono)
     let hour = clock.hour
     if (this.resetBlend && !this.reducedMotion.matches) {

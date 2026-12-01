@@ -1,7 +1,9 @@
 import Phaser from 'phaser'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, LOGIN_ART_KEYS } from '../../visual/artV2'
+import { CHARACTER_ORIGIN, LOGIN_ART_KEYS, characterAtlasKey } from '../../visual/artV2'
+import { getActiveSeason, isWinterSeason, onSeasonChange, type SeasonMode } from '../../visual/season'
 import { eventBus } from '../EventBus'
 import { bayer, colorAt, ditherMix, hash2, lerpRGB, type RGB } from '../art'
+import { SubsceneSnowLayer } from '../art/subsceneSnow'
 import {
   BIRD_A,
   BIRD_B,
@@ -37,6 +39,14 @@ const SKY_STOPS: Array<[number, RGB]> = [
   [1, [0xfd, 0xf6, 0xe9]],
 ]
 
+const WINTER_SKY_STOPS: Array<[number, RGB]> = [
+  [0, [0x58, 0x86, 0xb8]],
+  [0.32, [0x82, 0xae, 0xd4]],
+  [0.60, [0xb4, 0xd2, 0xe8]],
+  [0.82, [0xd8, 0xe7, 0xf2]],
+  [1, [0xf2, 0xf7, 0xfc]],
+]
+
 const FAR_CREST = 50
 const NEAR_CREST = 150
 
@@ -67,6 +77,24 @@ const HILL_NEAR: HillConf = {
   strata: false,
 }
 
+const HILL_FAR_WINTER: HillConf = {
+  base: [0x9e, 0xbc, 0xd8],
+  dark: [0x76, 0x98, 0xb8],
+  edge: [0xe6, 0xf1, 0xfa],
+  crest: FAR_CREST,
+  levels: 6,
+  strata: false,
+}
+
+const HILL_NEAR_WINTER: HillConf = {
+  base: [0xd6, 0xe6, 0xf4],
+  dark: [0xa6, 0xc2, 0xdc],
+  edge: [0xfc, 0xfa, 0xf5],
+  crest: NEAR_CREST,
+  levels: 10,
+  strata: false,
+}
+
 interface ParallaxLayer {
   container: Phaser.GameObjects.Container
   factor: number
@@ -87,6 +115,8 @@ export class LoginScene extends Phaser.Scene {
   private hillsNearC!: Phaser.GameObjects.Container
   private sun!: Phaser.GameObjects.Image
   private skyImg!: Phaser.GameObjects.Image
+  private winterSnow?: SubsceneSnowLayer
+  private season: SeasonMode = 'default'
   private pointerNorm = 0
   private parallaxCur = 0
   private elapsed = 0
@@ -110,6 +140,8 @@ export class LoginScene extends Phaser.Scene {
     this.cloudsNear = []
     this.butterflies = []
     this.leaving = false
+    this.season = getActiveSeason()
+    const winter = isWinterSeason(this.season)
 
     this.layout()
 
@@ -133,13 +165,17 @@ export class LoginScene extends Phaser.Scene {
     // ── 视差层：云 ×2 + 山 ×2（山体填满画面底部，无前景土地）──
     this.addCloudLayer('far', 0.1, this.cloudsFar, 4)
     this.addCloudLayer('near', 0.22, this.cloudsNear, 3)
-    this.hillsFarC = this.addHillLayer('far', HILL_FAR, 0.3)
-    this.hillsNearC = this.addHillLayer('near', HILL_NEAR, 0.55)
+    this.hillsFarC = this.addHillLayer('far', winter ? HILL_FAR_WINTER : HILL_FAR, 0.3)
+    this.hillsNearC = this.addHillLayer('near', winter ? HILL_NEAR_WINTER : HILL_NEAR, 0.55)
 
-    this.spawnButterfly()
-    this.time.delayedCall(2600, () => {
-      if (this.scene.isActive()) this.spawnButterfly()
-    })
+    if (winter) {
+      this.winterSnow = new SubsceneSnowLayer(this, { x: 0, y: 0, w: VW, h: this.vh }, 46, 20, true)
+    } else {
+      this.spawnButterfly()
+      this.time.delayedCall(2600, () => {
+        if (this.scene.isActive()) this.spawnButterfly()
+      })
+    }
     this.time.addEvent({ delay: 9000, loop: true, callback: () => this.spawnBird() })
 
     const onPointer = (p: Phaser.Input.Pointer) => {
@@ -154,9 +190,15 @@ export class LoginScene extends Phaser.Scene {
     }
     this.reducedMotion.addEventListener('change', onMotion); onMotion()
     let disposed = false
+    const offSeason = onSeasonChange((next) => {
+      if (disposed || this.leaving || next === this.season) return
+      this.scene.restart()
+    })
     const cleanup = () => {
       if (disposed) return
       disposed = true; this.leaving = true
+      offSeason()
+      this.winterSnow?.destroy(); this.winterSnow = undefined
       this.reducedMotion.removeEventListener('change', onMotion)
       this.input.off('pointermove', onPointer)
       this.scale.off('resize', this.relayout, this)
@@ -188,6 +230,7 @@ export class LoginScene extends Phaser.Scene {
     this.hillsFarC.y = this.vh * 0.4 - FAR_CREST
     this.hillsNearC.y = this.vh * 0.55 - NEAR_CREST
     this.sun.setPosition(VW * 0.82, this.vh * 0.16)
+    this.winterSnow?.setBounds({ x: 0, y: 0, w: VW, h: this.vh })
     for (const c of this.cloudsFar) {
       c.sprite.y = this.vh * Phaser.Math.FloatBetween(0.05, 0.22)
     }
@@ -214,6 +257,7 @@ export class LoginScene extends Phaser.Scene {
     const data = img.data
     const LEVELS = 18
 
+    const stops = isWinterSeason(this.season) ? WINTER_SKY_STOPS : SKY_STOPS
     for (let y = 0; y < VH_MAX; y++) {
       const tBase = Math.min(y / vh, 1)
       for (let x = 0; x < VW; x++) {
@@ -221,7 +265,7 @@ export class LoginScene extends Phaser.Scene {
         const q = tBase * LEVELS
         const qi = Math.floor(q)
         const up = q - qi > bayer(x, y) ? 1 : 0
-        const c = colorAt(SKY_STOPS, (qi + up) / LEVELS)
+        const c = colorAt(stops, (qi + up) / LEVELS)
         const idx = (y * VW + x) * 4
         data[idx] = c[0]
         data[idx + 1] = c[1]
@@ -314,17 +358,18 @@ export class LoginScene extends Phaser.Scene {
       ctx.fillStyle = `rgb(${conf.edge.join(',')})`
       heights.forEach((hgt, i) => ctx.fillRect(i * 4, hgt, 4, 2))
 
-      // 近山种树（矮胖两色树冠；hash 确定性布点，重绘不跳位）
+      // 近山种树（夏日绿树 / 凛冬覆雪常青松树；hash 确定性布点，重绘不跳位）
       if (depth === 'near') {
+        const winter = isWinterSeason(this.season)
         for (let x = 40; x < LAYER_W - 40; x += 95 + Math.floor(hash2(x, 7) * 56)) {
           const surface = heights[Math.floor(x / 4)]
           ctx.fillStyle = '#5d4632'
           ctx.fillRect(x, surface - 5, 3, 5)
-          ctx.fillStyle = '#3d7a52'
+          ctx.fillStyle = winter ? '#2d574c' : '#3d7a52'
           ctx.fillRect(x - 3, surface - 14, 9, 2)
           ctx.fillRect(x - 4, surface - 12, 11, 8)
-          ctx.fillStyle = '#57a06b'
-          ctx.fillRect(x - 3, surface - 13, 6, 4)
+          ctx.fillStyle = winter ? '#eef5fc' : '#57a06b'
+          ctx.fillRect(x - 3, surface - 14, 8, winter ? 3 : 4)
         }
       }
       tex.refresh()
@@ -335,11 +380,12 @@ export class LoginScene extends Phaser.Scene {
     container.add(this.add.image(0, 0, key).setOrigin(0, 0))
     this.layers.push({ container, factor })
 
-    // 近山山脊上的小熊 + 飘心（站在剪影表面，跟随视差）
+    // 近山山脊上的小熊 + 飘心（站在剪影表面，跟随视差；冬季自动穿冬衣/圣诞装）
     if (depth === 'near') {
       const bearX = 352
       const surface = heights[Math.floor(bearX / 4)]
-      const bear = this.add.image(bearX, surface, CHARACTER_ATLAS, 'bear-idle-down').setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
+      const loginOutfit = this.season === 'christmas' ? 'christmas' : isWinterSeason(this.season) ? 'winter' : 'default'
+      const bear = this.add.image(bearX, surface, characterAtlasKey(loginOutfit), 'bear-idle-down').setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
       container.add(bear)
       this.tweens.add({
         targets: bear,
@@ -458,6 +504,7 @@ export class LoginScene extends Phaser.Scene {
         cloud.sprite.y = this.vh * Phaser.Math.FloatBetween(0.14, 0.34)
       }
     }
+    this.winterSnow?.update(this.elapsed, delta, this.reducedMotion.matches)
   }
 
 }
