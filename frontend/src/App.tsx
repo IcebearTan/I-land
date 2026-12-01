@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { characterId } from './characters'
+import { characterId, normalizeOutfit } from './characters'
 import { api } from './api/client'
 import { eventBus, type IslandIdentity, type SceneState } from './game/EventBus'
+import { setActiveSeason } from './visual/season'
 import type { StudyOverview } from './study/types'
 import { fetchGarden, type GardenState } from './garden/types'
 import { fetchCapsuleField, type CapsuleFieldTrace } from './capsules/types'
-import type { User } from './types'
+import type { Meta, User } from './types'
 import { GameShell } from './components/GameShell'
 import { DockOverlay, type DockMode } from './components/DockOverlay'
 import { useIslandAudio } from './audio/useIslandAudio'
@@ -50,11 +51,15 @@ const CalendarFeature = lazy(() =>
 const SettingsPanel = lazy(() =>
   import('./components/SettingsPanel').then((m) => ({ default: m.SettingsPanel })),
 )
+const WardrobePanel = lazy(() =>
+  import('./components/panels/WardrobePanel').then((m) => ({ default: m.WardrobePanel })),
+)
 
 function islandIdentity(user: User): IslandIdentity {
   return {
     character: characterId(user.sprite, user.account),
     display: user.display,
+    outfit: normalizeOutfit(user.outfit),
     ...(user.account === 'bear' || user.account === 'her' ? { account: user.account } : {}),
   }
 }
@@ -100,6 +105,9 @@ export default function App() {
     api<{ user: User }>('/api/auth/me')
       .then((r) => setUser(r.user))
       .catch(() => setUser(null))
+    api<Meta>('/api/meta')
+      .then((m) => setActiveSeason(m.season))
+      .catch(() => setActiveSeason('default'))
   }, [])
 
   useEffect(() => {
@@ -406,6 +414,7 @@ export default function App() {
           />
           <ComingSoonPanel />
           <CalendarFeature />
+          <WardrobePanel user={user} onUserChange={setUser} />
           <SettingsPanel
             user={user}
             onUserChange={setUser}

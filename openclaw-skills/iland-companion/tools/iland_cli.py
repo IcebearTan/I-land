@@ -221,6 +221,14 @@ def _cmd_memories(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, An
     raise IlandCliError(f"未知 memories 操作：{args.action}")
 
 
+def _cmd_wardrobe(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
+    if args.action == "show":
+        return {"ok": True, **api_request(cfg, "GET", "/api/wardrobe")}
+    if args.action == "wear":
+        return {"ok": True, **api_request(cfg, "PUT", "/api/wardrobe/outfit", payload={"outfit": args.outfit})}
+    raise IlandCliError(f"未知 wardrobe 操作：{args.action}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="iland_cli.py", description="I-land 小岛伴侣统一 CLI")
     parser.add_argument("--pretty", action="store_true", help="格式化缩进输出 JSON")
@@ -336,6 +344,12 @@ def build_parser() -> argparse.ArgumentParser:
     mem_upd.add_argument("--add-image", action="append", default=[])
     mem_sub.add_parser("delete").add_argument("id", type=int)
     mem_sub.add_parser("restore").add_argument("id", type=int)
+
+    p_ward = sub.add_parser("wardrobe", help="双人衣橱与穿搭切换")
+    ward_sub = p_ward.add_subparsers(dest="action", required=True)
+    ward_sub.add_parser("show")
+    ward_wear = ward_sub.add_parser("wear")
+    ward_wear.add_argument("outfit", choices=["default", "summer_cat", "winter", "christmas"])
     return parser
 
 
@@ -352,6 +366,7 @@ def main(argv: list[str] | None = None) -> int:
         "letters": _cmd_letters,
         "anniversaries": _cmd_anniversaries,
         "memories": _cmd_memories,
+        "wardrobe": _cmd_wardrobe,
     }
     try:
         cfg = load_config()

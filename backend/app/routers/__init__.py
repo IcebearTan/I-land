@@ -12,6 +12,7 @@ from .uploads import router as uploads_router
 from .world import router as world_router
 from .rooms import router as rooms_router
 from .study import router as study_router
+from .wardrobe import router as wardrobe_router
 
 __all__ = [
     "agent_router",
@@ -28,4 +29,5 @@ __all__ = [
     "world_router",
     "rooms_router",
     "study_router",
+    "wardrobe_router",
 ]

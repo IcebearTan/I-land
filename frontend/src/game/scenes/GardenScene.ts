@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, GARDEN_FLOWERS_ATLAS, actorFrame, type Facing } from '../../visual/artV2'
+import { CHARACTER_ORIGIN, GARDEN_FLOWERS_ATLAS, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual/screenText'
 import type { FlowerId, GardenPlotState, GardenState } from '../../garden/types'
 import { eventBus, type IslandIdentity, type Phase, type SceneState } from '../EventBus'
@@ -174,7 +174,7 @@ export class GardenScene extends Phaser.Scene {
       .ellipse(GARDEN_PROPS.playerIdle.x, GARDEN_PROPS.playerIdle.y - 1, 12, 4, 0x264428, 0.30)
       .setDepth(11)
     this.actor = this.add
-      .image(GARDEN_PROPS.playerIdle.x, GARDEN_PROPS.playerIdle.y, CHARACTER_ATLAS, actorFrame(this.identity.character, 'up'))
+      .image(GARDEN_PROPS.playerIdle.x, GARDEN_PROPS.playerIdle.y, characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, 'up'))
       .setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
       .setDepth(12 + GARDEN_PROPS.playerIdle.y / 20)
 
@@ -285,7 +285,7 @@ export class GardenScene extends Phaser.Scene {
 
     const onIdentity = (id: IslandIdentity) => {
       this.identity = { ...id }
-      this.actor.setFrame(actorFrame(this.identity.character, this.actorFacing))
+      this.actor.setTexture(characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, this.actorFacing))
     }
     const onStateUpdated = (state: GardenState) => {
       this.gardenState = state
@@ -586,10 +586,10 @@ export class GardenScene extends Phaser.Scene {
         this.actorPos.y += (dy / dist) * step
         this.actorFacing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
         this.walkClock += dt
-        this.actor.setFrame(actorFrame(this.identity.character, this.actorFacing, true, this.walkClock * 1000))
+        this.actor.setTexture(characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, this.actorFacing, true, this.walkClock * 1000))
       }
     } else {
-      this.actor.setFrame(actorFrame(this.identity.character, this.actorFacing))
+      this.actor.setTexture(characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, this.actorFacing))
     }
 
     let hop = 0

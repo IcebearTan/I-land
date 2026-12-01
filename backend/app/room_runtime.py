@@ -52,6 +52,7 @@ class Member:
     expires_mono: float
     connection_generation: int = 1
     pose: str = "seated"
+    outfit: str = "default"
     socket: SocketBinding | None = None
 
 
@@ -185,6 +186,7 @@ class RoomRuntime:
             "members": [{
                 "user_id": member.user_id, "account": member.account,
                 "display": member.display, "sprite": member.sprite,
+                "outfit": member.outfit,
                 "seat": member.seat, "pose": member.pose,
             } for member in sorted(self.members.values(), key=lambda item: (
                 item.seat if item.seat is not None else 2, item.user_id))],
@@ -237,9 +239,9 @@ class RoomRuntime:
                 self.members.pop(user_id)
                 self._notify(member.socket, 4401 if invalid else 4410)
                 changed = True
-            elif (member.display, member.sprite) != (user.display, user.name):
-                # sprite 固定身份，改名字不换人；不信客户端的 sprite/author。
-                member.display, member.sprite = user.display, user.name
+            elif (member.display, member.sprite, member.outfit) != (user.display, user.name, user.outfit or "default"):
+                # sprite 固定身份，改名字或换装不换人；不信客户端的 sprite/author。
+                member.display, member.sprite, member.outfit = user.display, user.name, user.outfit or "default"
                 changed = True
         changed = self._end_leaning() or changed
         if self.room == "study":
@@ -269,6 +271,16 @@ class RoomRuntime:
             raise self._lost("taken_over" if (user.id, lease_id) in self.retired_leases else "ended")
         return member
 
+    def sync_user_outfit(self, user_id: int, outfit: str, db: Session) -> bool:
+        """衣橱换装后立即同步到当前在线房间并推送最新快照。"""
+        with self.lock:
+            member = self.members.get(user_id)
+            if not member or member.outfit == outfit:
+                return False
+            member.outfit = outfit
+            self._publish(db)
+            return True
+
     def snapshot(self, token: str | None) -> dict:
         with self.lock, Session(self.engine) as db:
             self._clean(db)
@@ -289,6 +301,7 @@ class RoomRuntime:
             {
                 "account": member.account,
                 "display": member.display,
+                "outfit": member.outfit,
                 "seat": member.seat,
                 "pose": member.pose,
             }
@@ -396,6 +409,7 @@ class RoomRuntime:
                 expires_mono=self.monotonic_seconds() + LEASE_SECONDS,
                 connection_generation=connection_generation or 1,
                 pose=default_pose,
+                outfit=user.outfit or "default",
             )
             self.members[user.id] = member
             self.coordinator.record_entry(user.id, page_id, entry_generation, self.room, client_id)

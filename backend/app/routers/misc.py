@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+from ..config import ACTIVE_SEASON
 from ..db import get_db
 from ..deps import get_current_user, require_human_session
 from ..models import User, Visit, jdump, jload
@@ -24,12 +25,16 @@ def meta(db: Session = Depends(get_db)):
 
     world = db.get(WorldState, 1)
     data = jload(world.data_json, {}) if world else {}
-    displays = {row.name: row.display for row in db.query(User).filter(User.name.in_(["bear", "her"]))}
+    users = db.query(User).filter(User.name.in_(["bear", "her"])).all()
+    displays = {row.name: row.display for row in users}
+    outfits = {row.name: (row.outfit or "default") for row in users}
     return {
         "site_title": data.get("site_title", "I-land"),
         "start_date": data.get("start_date", ""),
-        # 岛民昵称（登录页与各面板共用；改名字走 PUT /api/settings/names）
+        "season": ACTIVE_SEASON,
+        # 岛民昵称与当前穿搭（登录页、头像与各面板共用）
         "names": {"bear": displays.get("bear") or "小熊", "her": displays.get("her") or "她"},
+        "outfits": {"bear": outfits.get("bear") or "default", "her": outfits.get("her") or "default"},
     }
 
 
@@ -124,6 +129,7 @@ def presence(
             "study_phase": study_phase,
             "study_ends_at_ms": study_ends_at_ms,
             "study_goal": study_goal,
+            "outfit": (comp_user.outfit or "default") if comp_user else "default",
             "server_now_ms": study_runtime.utc_ms(),
         }
     }

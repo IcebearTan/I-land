@@ -25,6 +25,7 @@ class User(SQLModel, table=True):
     display: str = ""
     pass_hash: str
     sprite: str = "bear"  # bear | her
+    outfit: str = "default"  # default | summer_cat | winter | christmas
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 

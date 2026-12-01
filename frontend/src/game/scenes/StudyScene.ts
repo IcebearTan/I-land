@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, actorFrame, type Facing } from '../../visual/artV2'
+import { CHARACTER_ORIGIN, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type IslandIdentity, type LighthouseSignal, type Phase } from '../EventBus'
 import {
@@ -706,8 +706,10 @@ export class StudyScene extends Phaser.Scene {
       }
       const sx = STUDY_LAYOUT.seats[idx]
       const phase = this.timers[acc].phase
+      const memberOutfit = this.members.find((m) => m.account === acc)?.outfit ?? (acc === myAcc ? this.identity.outfit : undefined)
+      const atlas = characterAtlasKey(memberOutfit)
       if (!actor) {
-        actor = this.add.image(sx, STUDY_LAYOUT.actorY, CHARACTER_ATLAS, `${acc}-sit-up`)
+        actor = this.add.image(sx, STUDY_LAYOUT.actorY, atlas, `${acc}-sit-up`)
           .setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
           .setDepth(12)
         this.actors.set(acc, actor)
@@ -715,13 +717,13 @@ export class StudyScene extends Phaser.Scene {
       if (isSelfWalking) {
         actor
           .setPosition(this.actorPos.x, this.actorPos.y)
-          .setTexture(CHARACTER_ATLAS, actorFrame(acc, this.actorFacing, false, 0))
+          .setTexture(atlas, actorFrame(acc, this.actorFacing, false, 0))
           .setDepth(20 + Math.round(this.actorPos.y / 10))
           .setVisible(true)
         this.actorShadow.setPosition(this.actorPos.x, this.actorPos.y - 1).setVisible(true)
       } else {
         const bow = !this.reducedMotion.matches && (phase === 'focusing' || phase === 'stopwatch') && (this.beat + idx) % 3 === 0 ? 1 : 0
-        actor.setPosition(sx, STUDY_LAYOUT.actorY + bow).setTexture(CHARACTER_ATLAS, `${acc}-sit-up`).setDepth(12).setVisible(true)
+        actor.setPosition(sx, STUDY_LAYOUT.actorY + bow).setTexture(atlas, `${acc}-sit-up`).setDepth(12).setVisible(true)
         if (acc === myAcc) this.actorShadow.setVisible(false)
       }
 
@@ -767,8 +769,9 @@ export class StudyScene extends Phaser.Scene {
       this.actorShadow.setVisible(false)
       return
     }
+    const myAtlas = characterAtlasKey(this.members.find((m) => m.account === myAcc)?.outfit ?? this.identity.outfit)
     if (this.blocked()) {
-      actor.setTexture(CHARACTER_ATLAS, actorFrame(myAcc, this.actorFacing))
+      actor.setTexture(myAtlas, actorFrame(myAcc, this.actorFacing))
       return
     }
 
@@ -796,9 +799,9 @@ export class StudyScene extends Phaser.Scene {
       this.actorFacing = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up'
       if (moved) {
         this.walkClock += dt
-        actor.setTexture(CHARACTER_ATLAS, actorFrame(myAcc, this.actorFacing, !this.reducedMotion.matches, this.walkClock * 1000))
+        actor.setTexture(myAtlas, actorFrame(myAcc, this.actorFacing, !this.reducedMotion.matches, this.walkClock * 1000))
       } else {
-        actor.setTexture(CHARACTER_ATLAS, actorFrame(myAcc, this.actorFacing))
+        actor.setTexture(myAtlas, actorFrame(myAcc, this.actorFacing))
       }
     } else if (this.path.length > 0) {
       const next = this.path[0]
@@ -821,10 +824,10 @@ export class StudyScene extends Phaser.Scene {
         this.actorPos.y += (dy / dist) * step
         this.actorFacing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
         this.walkClock += dt
-        actor.setTexture(CHARACTER_ATLAS, actorFrame(myAcc, this.actorFacing, !this.reducedMotion.matches, this.walkClock * 1000))
+        actor.setTexture(myAtlas, actorFrame(myAcc, this.actorFacing, !this.reducedMotion.matches, this.walkClock * 1000))
       }
     } else {
-      actor.setTexture(CHARACTER_ATLAS, actorFrame(myAcc, this.actorFacing))
+      actor.setTexture(myAtlas, actorFrame(myAcc, this.actorFacing))
     }
 
     let hop = 0

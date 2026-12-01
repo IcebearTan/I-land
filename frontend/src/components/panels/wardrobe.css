@@ -1,0 +1,183 @@
+/* 阶段 3A 双人衣橱面板：严格遵循 iland-ui-style 零圆角、暖羊皮纸与纯 ArkPixel 规范 */
+
+.wardrobe-panel {
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(86vh, 660px);
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--px-ink);
+  font-family: var(--px-font);
+}
+
+.wardrobe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.wardrobe-close {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+}
+
+.wardrobe-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 14px 12px;
+  background: var(--px-cream-light);
+  border: 2px solid var(--px-border);
+}
+
+.wardrobe-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.wardrobe-portrait-box {
+  width: 78px;
+  height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--px-cream);
+  border: 2px solid var(--px-wood-mid);
+}
+
+.wardrobe-portrait-box.is-self {
+  border-color: var(--px-accent);
+  background: var(--px-cream-light);
+}
+
+.wardrobe-name {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--px-ink-soft);
+  text-align: center;
+}
+
+.wardrobe-heart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 18px;
+}
+
+.wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .wardrobe-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wardrobe-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+  background: var(--px-cream-light);
+  border: 2px solid var(--px-border);
+  border-radius: 0;
+  color: var(--px-ink);
+  font-family: var(--px-font);
+  transition: background-color 0.12s steps(2);
+}
+
+.wardrobe-card:hover:not(:disabled) {
+  background: var(--px-cream);
+  border-color: var(--px-wood-dark);
+}
+
+.wardrobe-card.is-active {
+  background: var(--px-cream);
+  border-color: var(--px-accent);
+  box-shadow: inset 0 0 0 2px var(--px-accent-soft, #d7eadc);
+}
+
+.wardrobe-card:disabled {
+  cursor: default;
+}
+
+.wardrobe-card-avatar {
+  flex: 0 0 54px;
+  width: 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--px-cream);
+  border: 2px solid var(--px-border);
+}
+
+.wardrobe-card-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wardrobe-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.wardrobe-card-title {
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--px-ink);
+}
+
+.wardrobe-tag {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--px-ink);
+  background: var(--px-cream-dark, #e8d5b3);
+  border: 1px solid var(--px-border);
+}
+
+.wardrobe-card.is-active .wardrobe-tag {
+  background: var(--px-accent);
+  color: var(--px-cream-light);
+  border-color: var(--px-wood-dark);
+}
+
+.wardrobe-card-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--px-ink-soft);
+}
+
+.wardrobe-feedback {
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  background: var(--px-cream-light);
+  border: 2px solid var(--px-accent);
+  color: var(--px-ink);
+}
+
+.wardrobe-feedback.is-error {
+  border-color: var(--px-danger, #b8423e);
+  color: var(--px-danger, #b8423e);
+}

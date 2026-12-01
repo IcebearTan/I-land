@@ -190,7 +190,7 @@ export function DockOverlay({
           <div className="dock-card px-panel" role="region" aria-label="登岛准备">
             <div className="dock-dialog-row">
               <div className="px-portrait-box dock-avatar">
-                <CharacterPortrait character={char} size={52} />
+                <CharacterPortrait character={char} outfit={user?.outfit} size={52} />
               </div>
               <div className="dock-copy">
                 <div className="dock-phase-pill">
@@ -252,7 +252,7 @@ export function DockOverlay({
           <div className="dock-card px-panel" role="region" aria-label="离岛问候">
             <div className="dock-dialog-row">
               <div className="px-portrait-box dock-avatar">
-                <CharacterPortrait character={char} size={52} />
+                <CharacterPortrait character={char} outfit={user?.outfit} size={52} />
               </div>
               <div className="dock-copy">
                 <div className="dock-phase-pill">

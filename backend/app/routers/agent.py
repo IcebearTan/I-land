@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session, select
 
+from ..config import ACTIVE_SEASON
 from ..db import get_db
 from ..deps import get_current_user
 from ..models import Anniversary, Letter, Memory, User, Visit, WorldState, jload
@@ -176,13 +177,18 @@ def get_agent_digest(
     }
 
     return {
-        "actor": {"account": user.name, "display": user.display or user.name},
+        "actor": {"account": user.name, "display": user.display or user.name, "outfit": user.outfit or "default"},
         "companion": (
-            {"account": companion_user.name, "display": companion_user.display or companion_user.name}
+            {"account": companion_user.name, "display": companion_user.display or companion_user.name, "outfit": companion_user.outfit or "default"}
             if companion_user
             else None
         ),
-        "island": _island_meta(db, today),
+        "island": {**_island_meta(db, today), "season": ACTIVE_SEASON},
+        "wardrobe": {
+            "season": ACTIVE_SEASON,
+            "bear": (user.outfit if user.name == "bear" else (companion_user.outfit if companion_user and companion_user.name == "bear" else "default")) or "default",
+            "her": (user.outfit if user.name == "her" else (companion_user.outfit if companion_user and companion_user.name == "her" else "default")) or "default",
+        },
         "mailbox": _mailbox_summary(db, user.name),
         "lighthouse": serialize_lighthouse(get_lighthouse_row(db)),
         "upcoming_anniversaries": _upcoming_anniversaries(db, today, upcoming_days),

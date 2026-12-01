@@ -26,6 +26,7 @@ interface Visit {
   study_phase?: 'idle' | 'focusing' | 'resting' | 'stopwatch'
   study_ends_at_ms?: number
   study_goal?: string
+  outfit?: 'default' | 'summer_cat' | 'winter' | 'christmas'
   server_now_ms?: number
 }
 
@@ -227,7 +228,7 @@ export function Hud({
                 {days !== null ? `第 ${days} 天` : meta?.site_title ?? 'I-land'}
               </span>
               <span className="hud-companion-chip">
-                <CharacterPortrait character={companion} size={18} />
+                <CharacterPortrait character={companion} outfit={presence?.outfit ?? meta?.outfits?.[companion]} size={18} />
                 <span className="hud-companion-dot" />
               </span>
             </div>
@@ -305,6 +306,15 @@ export function Hud({
                 type="button"
                 role="menuitem"
                 className="hud-menu-item"
+                onClick={() => runMenuAction(() => eventBus.emit('OPEN_WARDROBE', {}))}
+              >
+                <PixelIcon name="spark" size={18} />
+                <span className="hud-menu-label">岛屿衣橱</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="hud-menu-item"
                 onClick={() => runMenuAction(() => eventBus.emit('OPEN_SETTINGS', {}))}
               >
                 <PixelIcon name="settings" size={18} />
@@ -330,7 +340,7 @@ export function Hud({
         return (
           <div className="hud-presence-pop px-panel-compact px-pop" role="status">
             <div className="px-portrait-box hud-presence-avatar">
-              <CharacterPortrait character={companion} size={32} />
+              <CharacterPortrait character={companion} outfit={presence?.outfit ?? meta?.outfits?.[companion]} size={32} />
             </div>
             <div className="hud-presence-copy">
               <strong>{islanders[companion]}的足迹</strong>

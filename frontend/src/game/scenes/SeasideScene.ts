@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
 import { worldZoom } from '../../visual/layout'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, actorFrame, type Facing } from '../../visual/artV2'
+import { CHARACTER_ORIGIN, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type GameEvents, type IslandIdentity, type LighthouseSignal, type SeasideState } from '../EventBus'
 import {
@@ -503,7 +503,7 @@ export class SeasideScene extends Phaser.Scene {
         const spawn = member.pose === 'standing' || resuming || member.pose === 'leaning'
           ? seasideActorPosition(this.width, this.height, member.seat, member.pose, companion?.pose)
           : { x: layout.seats[member.seat] + 22, y: layout.seatY + 46 }
-        actor = { member, arriving: false, generation: 0, image: this.add.image(spawn.x, spawn.y, CHARACTER_ATLAS, actorFrame(member.sprite, 'up')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(10 + member.seat) }
+        actor = { member, arriving: false, generation: 0, image: this.add.image(spawn.x, spawn.y, characterAtlasKey(member.outfit ?? (isSelf ? this.identity.outfit : undefined)), actorFrame(member.sprite, 'up')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(10 + member.seat) }
         this.actors.set(member.account, actor)
         if (member.pose === 'seated' && !resuming && !this.reducedMotion.matches) { this.arrive(actor, 1400); continue }
       }
@@ -571,15 +571,16 @@ export class SeasideScene extends Phaser.Scene {
       this.roamPos = { x, y }
       this.roamFacing = 'up'
     }
+    const atlas = characterAtlasKey(actor.member.outfit ?? (actor.member.account === this.account() ? this.identity.outfit : undefined))
     const texture = actor.member.pose === 'leaning' ? `${actor.member.sprite}-lean-${actor.member.seat === 0 ? 'right' : 'left'}-1` : actor.member.pose === 'seated' ? `${actor.member.sprite}-sit-up` : actorFrame(actor.member.sprite, 'up')
     if (animate && !this.reducedMotion.matches) {
       const generation = actor.generation
-      actor.image.setTexture(CHARACTER_ATLAS, actor.member.pose === 'leaning' ? texture.replace(/-1$/, '-0') : texture)
+      actor.image.setTexture(atlas, actor.member.pose === 'leaning' ? texture.replace(/-1$/, '-0') : texture)
       actor.tween = this.tweens.add({ targets: actor.image, x, y, duration: 420, ease: 'Sine.easeInOut', onComplete: () => {
         if (generation !== actor.generation || this.disposed || this.travelling || this.actors.get(actor.member.account) !== actor) return
-        actor.tween = undefined; actor.image.setTexture(CHARACTER_ATLAS, texture)
+        actor.tween = undefined; actor.image.setTexture(atlas, texture)
       } })
-    } else actor.image.setPosition(x, y).setTexture(CHARACTER_ATLAS, texture)
+    } else actor.image.setPosition(x, y).setTexture(atlas, texture)
   }
   private arrive(actor: ActorVisual, duration: number): void {
     this.stopActor(actor); actor.arriving = true
@@ -623,12 +624,13 @@ export class SeasideScene extends Phaser.Scene {
         if (vy && homeWalkable(geom, pos.x, ny)) { pos.y = ny; moved = true }
       }
       this.roamFacing = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up'
+      const selfAtlas = characterAtlasKey(actor.member.outfit ?? this.identity.outfit)
       if (moved) {
         this.roamed = true
         this.walkClock += dt
-        actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, this.roamFacing, !this.reducedMotion.matches, this.walkClock * 1000))
+        actor.image.setTexture(selfAtlas, actorFrame(actor.member.sprite, this.roamFacing, !this.reducedMotion.matches, this.walkClock * 1000))
       } else {
-        actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, this.roamFacing))
+        actor.image.setTexture(selfAtlas, actorFrame(actor.member.sprite, this.roamFacing))
       }
     } else if (this.path.length > 0) {
       const next = this.path[0]
@@ -651,10 +653,10 @@ export class SeasideScene extends Phaser.Scene {
         this.roamed = true
         this.roamFacing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
         this.walkClock += dt
-        actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, this.roamFacing, !this.reducedMotion.matches, this.walkClock * 1000))
+        actor.image.setTexture(characterAtlasKey(actor.member.outfit ?? this.identity.outfit), actorFrame(actor.member.sprite, this.roamFacing, !this.reducedMotion.matches, this.walkClock * 1000))
       }
     } else if (this.roamed) {
-      actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, this.roamFacing))
+      actor.image.setTexture(characterAtlasKey(actor.member.outfit ?? this.identity.outfit), actorFrame(actor.member.sprite, this.roamFacing))
     }
 
     let hop = 0
@@ -747,7 +749,7 @@ export class SeasideScene extends Phaser.Scene {
     const clampedMs = Math.min(delta, 100)
     this.elapsed += clampedMs
     const dt = clampedMs / 1000
-    for (const actor of this.actors.values()) if (actor.arriving && !this.reducedMotion.matches) actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, 'up', true, this.elapsed))
+    for (const actor of this.actors.values()) if (actor.arriving && !this.reducedMotion.matches) actor.image.setTexture(characterAtlasKey(actor.member.outfit ?? (actor.member.account === this.account() ? this.identity.outfit : undefined)), actorFrame(actor.member.sprite, 'up', true, this.elapsed))
     this.stepRoaming(dt)
     this.updateNearbyPrompt()
     this.paintTimer += delta; this.stateTimer += delta

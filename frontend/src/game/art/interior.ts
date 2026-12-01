@@ -74,6 +74,13 @@ export const ATTIC_LADDER = {
   stand: { x: 122, y: 122 },
 } as const
 
+export const WARDROBE_RACK = {
+  x: 276,
+  y: 144,
+  visual: { x: 274, y: 142, w: 28, h: 46 },
+  stand: { x: 266, y: 186 },
+} as const
+
 export function createInteriorArt(scene: Phaser.Scene): void {
   paintInteriorTV(scene, 0, 0, true, false)
   paintInteriorWindow(scene, 12)
@@ -86,4 +93,6 @@ export function createInteriorArt(scene: Phaser.Scene): void {
   }
   scene.add.image(WALL_CALENDAR.x, WALL_CALENDAR.y, HOME_PROP_KEYS.wallCalendar).setOrigin(0).setDepth(3.5)
   scene.add.image(ATTIC_LADDER.x, ATTIC_LADDER.y, HOME_PROP_KEYS.atticLadder).setOrigin(0).setDepth(3.5)
+  scene.add.ellipse(WARDROBE_RACK.x + 12, WARDROBE_RACK.y + 40, 18, 6, 0x3b2117, 0.24).setDepth(1.5)
+  scene.add.image(WARDROBE_RACK.x, WARDROBE_RACK.y, HOME_PROP_KEYS.wardrobe).setOrigin(0).setDepth(186)
 }

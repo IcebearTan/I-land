@@ -1,9 +1,13 @@
+import type { OutfitId } from './characters'
+import type { SeasonMode } from './visual/season'
+
 export interface User {
   id: number
   account: string // 不变的身份键；name 是与显示名字同步的登录账号
   name: string
   display: string
   sprite: string
+  outfit?: OutfitId
 }
 
 export interface Letter {
@@ -23,4 +27,6 @@ export interface Letter {
 export interface Meta {
   site_title: string
   start_date: string
+  season?: SeasonMode
+  outfits?: { bear?: OutfitId; her?: OutfitId }
 }

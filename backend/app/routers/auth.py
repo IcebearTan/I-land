@@ -33,7 +33,7 @@ class PasswordChangeIn(BaseModel):
 
 def user_public(user: User) -> dict:
     return {"id": user.id, "account": user.name, "name": user.login_name,
-            "display": user.display, "sprite": user.sprite}
+            "display": user.display, "sprite": user.sprite, "outfit": user.outfit or "default"}
 
 
 def _set_session_cookie(response: Response, token: str) -> None:

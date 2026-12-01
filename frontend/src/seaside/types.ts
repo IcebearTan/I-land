@@ -1,3 +1,4 @@
+import type { OutfitId } from '../characters'
 import type { SceneryRate } from './clock'
 
 export type RoomAccount = 'bear' | 'her'
@@ -19,6 +20,7 @@ export interface RoomMember {
   account: RoomAccount
   display: string
   sprite: RoomAccount
+  outfit?: OutfitId
   seat: 0 | 1
   pose: RoomPose
 }

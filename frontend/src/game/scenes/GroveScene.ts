@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
 import { nightWeight } from '../../audio/types'
 import { worldZoom } from '../../visual/layout'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, actorFrame, type Facing } from '../../visual/artV2'
+import { CHARACTER_ORIGIN, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type GameEvents, type IslandIdentity, type Phase } from '../EventBus'
 import { GroveClient } from '../rooms/GroveClient'
@@ -412,7 +412,7 @@ export class GroveScene extends Phaser.Scene {
         actor = {
           member, arriving: false, stepping: 'none', walkFacing: 'down',
           baseX: spawn.x, baseY: spawn.y, baseRot: 0, generation: 0,
-          image: this.add.image(spawn.x, spawn.y, CHARACTER_ATLAS, actorFrame(member.sprite, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(14 + member.seat).setTint(tint),
+          image: this.add.image(spawn.x, spawn.y, characterAtlasKey(member.outfit ?? (isSelf ? this.identity.outfit : undefined)), actorFrame(member.sprite, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y).setDepth(14 + member.seat).setTint(tint),
         }
         this.actors.set(member.account, actor)
       }
@@ -498,7 +498,8 @@ export class GroveScene extends Phaser.Scene {
     actor.stepping = 'to-seat'
     actor.walkFacing = facingDelta(dx, dy, 'up')
     actor.baseX = target.x; actor.baseY = target.y; actor.baseRot = this.settledRotation(actor)
-    actor.image.setRotation(0).setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, actor.walkFacing, true, this.elapsed))
+    const atlas = characterAtlasKey(actor.member.outfit ?? (actor.member.account === this.account() ? this.identity.outfit : undefined))
+    actor.image.setRotation(0).setTexture(atlas, actorFrame(actor.member.sprite, actor.walkFacing, true, this.elapsed))
     actor.tween = this.tweens.add({
       targets: actor.image,
       x: target.x,
@@ -514,7 +515,7 @@ export class GroveScene extends Phaser.Scene {
         actor.image
           .setPosition(target.x, target.y - 2)
           .setRotation(rot)
-          .setTexture(CHARACTER_ATLAS, frame)
+          .setTexture(characterAtlasKey(actor.member.outfit ?? (actor.member.account === this.account() ? this.identity.outfit : undefined)), frame)
           .setDepth(14 + Math.round(target.y / 12))
         this.effects?.burstSitPuff(target.x, target.y)
         actor.tween = this.tweens.add({
@@ -544,7 +545,8 @@ export class GroveScene extends Phaser.Scene {
     actor.walkFacing = 'down'
     actor.baseX = target.x; actor.baseY = target.y; actor.baseRot = 0
     if (actor.member.account === this.account()) { this.roamPos = { ...target }; this.roamFacing = 'down' }
-    actor.image.setRotation(0).setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, 'down', true, this.elapsed))
+    const atlas = characterAtlasKey(actor.member.outfit ?? (actor.member.account === this.account() ? this.identity.outfit : undefined))
+    actor.image.setRotation(0).setTexture(atlas, actorFrame(actor.member.sprite, 'down', true, this.elapsed))
     actor.tween = this.tweens.add({
       targets: actor.image,
       x: target.x,
@@ -555,7 +557,7 @@ export class GroveScene extends Phaser.Scene {
         if (gen !== actor.generation || this.disposed || this.travelling) return
         actor.stepping = 'none'
         actor.tween = undefined
-        actor.image.setPosition(target.x, target.y).setRotation(0).setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, 'down'))
+        actor.image.setPosition(target.x, target.y).setRotation(0).setTexture(characterAtlasKey(actor.member.outfit ?? (actor.member.account === this.account() ? this.identity.outfit : undefined)), actorFrame(actor.member.sprite, 'down'))
         actor.image.setDepth(14 + Math.round(target.y / 12))
         this.updateNearbyPrompt(true)
       },
@@ -568,15 +570,16 @@ export class GroveScene extends Phaser.Scene {
     if (actor.member.account === this.account() && actor.member.pose === 'standing') { this.roamPos = { x, y }; this.roamFacing = 'down' }
     const frame = this.settledFrame(actor)
     const rot = this.settledRotation(actor)
+    const atlas = characterAtlasKey(actor.member.outfit ?? (actor.member.account === this.account() ? this.identity.outfit : undefined))
     actor.baseX = x; actor.baseY = y; actor.baseRot = rot
     if (animate && !this.reducedMotion.matches) {
       const gen = actor.generation
-      actor.image.setTexture(CHARACTER_ATLAS, frame)
+      actor.image.setTexture(atlas, frame)
       actor.tween = this.tweens.add({
         targets: actor.image, x, y, rotation: rot, duration: 340, ease: 'Sine.easeInOut',
         onComplete: () => { if (gen === actor.generation) actor.tween = undefined },
       })
-    } else actor.image.setPosition(x, y).setRotation(rot).setTexture(CHARACTER_ATLAS, frame)
+    } else actor.image.setPosition(x, y).setRotation(rot).setTexture(atlas, frame)
     actor.image.setDepth(14 + Math.round(y / 12))
   }
 
@@ -586,8 +589,9 @@ export class GroveScene extends Phaser.Scene {
     const seatedAccounts = this.members.filter((m) => m.pose !== 'standing')
     const bothSeated = seatedAccounts.length >= 2
     for (const actor of this.actors.values()) {
+      const atlas = characterAtlasKey(actor.member.outfit ?? (actor.member.account === this.account() ? this.identity.outfit : undefined))
       if (actor.stepping !== 'none') {
-        actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, actor.walkFacing, true, this.elapsed))
+        actor.image.setTexture(atlas, actorFrame(actor.member.sprite, actor.walkFacing, true, this.elapsed))
         continue
       }
       if (actor.arriving || actor.tween?.isPlaying() || actor.member.pose === 'standing') continue
@@ -600,7 +604,7 @@ export class GroveScene extends Phaser.Scene {
         actor.image
           .setPosition(actor.baseX, actor.baseY + breath)
           .setRotation(actor.baseRot + sway)
-          .setTexture(CHARACTER_ATLAS, `${sprite}-sit-${seat === 0 ? 'right' : 'left'}`)
+          .setTexture(atlas, `${sprite}-sit-${seat === 0 ? 'right' : 'left'}`)
       } else {
         // 树荫静坐：错拍轻呼吸 + 偶发温柔侧头望向身旁伴侣（单人时悠闲左右张望树荫风景）
         const breath = Math.sin(this.elapsed * 0.002 + phase) * 0.45
@@ -619,7 +623,7 @@ export class GroveScene extends Phaser.Scene {
         actor.image
           .setPosition(actor.baseX, actor.baseY + breath)
           .setRotation(breezeSway)
-          .setTexture(CHARACTER_ATLAS, frame)
+          .setTexture(atlas, frame)
       }
     }
   }
@@ -648,7 +652,8 @@ export class GroveScene extends Phaser.Scene {
       }
       this.roamFacing = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : vy > 0 ? 'down' : 'up'
       if (moved) { this.roamed = true; this.walkClock += dt }
-      actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, this.roamFacing, moved && !this.reducedMotion.matches, this.walkClock * 1000))
+      const selfAtlas = characterAtlasKey(actor.member.outfit ?? this.identity.outfit)
+      actor.image.setTexture(selfAtlas, actorFrame(actor.member.sprite, this.roamFacing, moved && !this.reducedMotion.matches, this.walkClock * 1000))
     } else if (this.path.length > 0) {
       const next = this.path[0], dx = next.x - pos.x, dy = next.y - pos.y, dist = Math.hypot(dx, dy), step = WALK_SPEED * 1.12 * dt
       if (dist <= step + 0.8) {
@@ -658,9 +663,9 @@ export class GroveScene extends Phaser.Scene {
         pos.x += (dx / dist) * step; pos.y += (dy / dist) * step; this.roamed = true
         this.roamFacing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
         this.walkClock += dt
-        actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, this.roamFacing, !this.reducedMotion.matches, this.walkClock * 1000))
+        actor.image.setTexture(characterAtlasKey(actor.member.outfit ?? this.identity.outfit), actorFrame(actor.member.sprite, this.roamFacing, !this.reducedMotion.matches, this.walkClock * 1000))
       }
-    } else if (this.roamed) actor.image.setTexture(CHARACTER_ATLAS, actorFrame(actor.member.sprite, this.roamFacing))
+    } else if (this.roamed) actor.image.setTexture(characterAtlasKey(actor.member.outfit ?? this.identity.outfit), actorFrame(actor.member.sprite, this.roamFacing))
 
     if (this.roamed) actor.image.setPosition(pos.x, pos.y).setDepth(14 + Math.round(pos.y / 12))
     this.roamShadow?.setPosition(pos.x, pos.y - 1).setVisible(true)

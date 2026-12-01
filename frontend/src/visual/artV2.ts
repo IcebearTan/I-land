@@ -1,8 +1,17 @@
 import type Phaser from 'phaser'
-import type { CharacterId } from '../characters'
+import { normalizeOutfit, type CharacterId, type OutfitId } from '../characters'
 
-/** ART-02 art-v2.1.0：所有姿势共用脚锚，画布尺寸不作为碰撞尺寸。 */
+/** ART-02 + 阶段 3A 分层换装图集：所有穿搭与姿势共用脚锚 (16, 29)，画布尺寸不作为碰撞尺寸。 */
 export const CHARACTER_ATLAS = 'art-v2-characters'
+export const CHARACTER_ATLAS_BY_OUTFIT: Record<OutfitId, string> = {
+  default: CHARACTER_ATLAS,
+  summer_cat: 'art-v2-characters-summer-cat',
+  winter: 'art-v2-characters-winter',
+  christmas: 'art-v2-characters-christmas',
+}
+export function characterAtlasKey(outfit?: string | null): string {
+  return CHARACTER_ATLAS_BY_OUTFIT[normalizeOutfit(outfit)]
+}
 export const HOME_ATLAS = 'art-v2-home'
 export const ANCIENT_OAK_TRUNK_KEY = 'ancient-oak-trunk-v2'
 export const ANCIENT_OAK_CANOPY_KEY = 'ancient-oak-canopy-v2'
@@ -64,13 +73,14 @@ export const SEASIDE_ART_KEYS = {
   moon: 'seaside-moon-v2',
 } as const
 
-/** 阶段 2.5C · 客厅 5 件 16-bit PNG 独立灯饰与家具补丁替换资产。 */
+/** 阶段 2.5C + 3A · 客厅独立灯饰、家具与玄关衣帽架 16-bit PNG 资产。 */
 export const HOME_PROP_KEYS = {
   wallCalendar: 'home-wall-calendar-v2',
   atticLadder: 'home-attic-ladder-v2',
   wallSconce: 'home-wall-sconce-v2',
   tableCandle: 'home-table-candle-v2',
   fairyString: 'home-fairy-string-v2',
+  wardrobe: 'home-wardrobe-v2',
 } as const
 
 /** 阶段 2.5D · 海风花圃 16-bit 纤细花卉与 1:1 双帧蝴蝶图集（74 帧）+ 9 件独立园艺道具与绣球灌木。 */
@@ -126,7 +136,10 @@ export function actorFrame(account: CharacterId, facing: Facing, moving = false,
 }
 
 export function preloadArtV2(scene: Phaser.Scene): void {
-  scene.load.atlas(CHARACTER_ATLAS, '/art-v2/characters-atlas.png', '/art-v2/characters-atlas.json')
+  scene.load.atlas(CHARACTER_ATLAS_BY_OUTFIT.default, '/art-v2/characters-atlas.png', '/art-v2/characters-atlas.json')
+  scene.load.atlas(CHARACTER_ATLAS_BY_OUTFIT.summer_cat, '/art-v2/characters-summer-cat-atlas.png', '/art-v2/characters-atlas.json')
+  scene.load.atlas(CHARACTER_ATLAS_BY_OUTFIT.winter, '/art-v2/characters-winter-atlas.png', '/art-v2/characters-atlas.json')
+  scene.load.atlas(CHARACTER_ATLAS_BY_OUTFIT.christmas, '/art-v2/characters-christmas-atlas.png', '/art-v2/characters-atlas.json')
   scene.load.atlas(HOME_ATLAS, '/art-v2/home-atlas.png', '/art-v2/home-atlas.json')
   scene.load.image(ANCIENT_OAK_TRUNK_KEY, '/art-v2/ancient-oak-trunk.png')
   scene.load.image(ANCIENT_OAK_CANOPY_KEY, '/art-v2/ancient-oak-canopy.png')
@@ -180,6 +193,7 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(HOME_PROP_KEYS.wallSconce, '/art-v2/home/wall-sconce.png')
   scene.load.image(HOME_PROP_KEYS.tableCandle, '/art-v2/home/table-candle.png')
   scene.load.image(HOME_PROP_KEYS.fairyString, '/art-v2/home/fairy-string.png')
+  scene.load.image(HOME_PROP_KEYS.wardrobe, '/art-v2/home/home-wardrobe.png')
 
   // Phase 2.5D · GardenScene 16-bit flowers/butterflies atlas + 9 props & coastal hydrangeas
   scene.load.atlas(

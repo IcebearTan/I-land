@@ -23,7 +23,8 @@ const anchor = (name: string): Point => { const o = object('anchors', name); ret
 export const HOME_LAYOUT = {
   width: map.width * map.tilewidth, height: map.height * map.tileheight,
   walkable: rect(object('walkable', 'walkable')),
-  walls: objects('walls').map(rect), furniture: objects('furniture').map(rect),
+  walls: objects('walls').map(rect),
+  furniture: [...objects('furniture').map(rect), { x: 278, y: 174, w: 20, h: 14 }],
   door: anchor('door'), fireplace: anchor('fireplace'), tv: anchor('tv'),
   fire: anchor('fire'), tvScreen: anchor('tvScreen'),
   seats: [anchor('seat-0'), anchor('seat-1')], standPoints: [anchor('stand-0'), anchor('stand-1')],

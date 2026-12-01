@@ -1,3 +1,4 @@
+import type { OutfitId } from '../characters'
 import type { RoomConnectionState } from '../seaside/types'
 
 export type StudyAccount = 'bear' | 'her'
@@ -22,6 +23,7 @@ export interface StudyMember {
   account: StudyAccount
   display: string
   sprite: StudyAccount
+  outfit?: OutfitId
   seat: 0 | 1
   pose: 'seated'
 }

@@ -4,15 +4,15 @@ import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual
 import { HomeRoomClient, SharedProgramClock } from '../../interior/room'
 import type { HomeSnapshot, HomeMember, HomeView } from '../../interior/room'
 import type { RoomTiming } from '../../seaside/types'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, HOME_ATLAS, actorFrame, pickFacing, type Facing } from '../../visual/artV2'
+import { CHARACTER_ORIGIN, HOME_ATLAS, actorFrame, characterAtlasKey, pickFacing, type Facing } from '../../visual/artV2'
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeSegmentClear, homeWalkable, type Point, type Rect } from '../../interior/navigation'
 import { eventBus, type GameEvents, type InteriorState, type IslandIdentity, type Phase, type SceneState } from '../EventBus'
-import { ATTIC_LADDER, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV } from '../art/interior'
+import { ATTIC_LADDER, WARDROBE_RACK, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV } from '../art/interior'
 import { InteriorLighting } from '../art/interiorLighting'
 
 const WALL_CALENDAR = { visual: { x: 200, y: 41, w: 26, h: 30 }, stand: { x: 213, y: 122 } } as const
-type Interaction = { point: Point; label: string; kind: 'fireplace' | 'tv' | 'sofa' | 'door' | 'calendar' | 'study'; seat?: 0 | 1 }
+type Interaction = { point: Point; label: string; kind: 'fireplace' | 'tv' | 'sofa' | 'door' | 'calendar' | 'study' | 'wardrobe'; seat?: 0 | 1 }
 const contains = (rect: Rect, p: Point) => p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y && p.y <= rect.y + rect.h
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const inUI = (target: EventTarget | null) => target instanceof HTMLElement && !!target.closest('button, input, textarea, select, a, [contenteditable="true"], [role="button"]')
@@ -99,7 +99,7 @@ export class InteriorScene extends Phaser.Scene {
     this.screen = this.add.image(HOME_LAYOUT.tvScreen.x, HOME_LAYOUT.tvScreen.y, 'home-tv').setOrigin(0).setDepth(117.5)
     this.fire = this.add.image(HOME_LAYOUT.fire.x, HOME_LAYOUT.fire.y, HOME_ATLAS, 'fire-0-day').setOrigin(0).setDepth(117.5)
     this.lighting = new InteriorLighting(this)
-    this.player = this.add.sprite(HOME_LAYOUT.door.x, HOME_LAYOUT.door.y, CHARACTER_ATLAS, actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
+    this.player = this.add.sprite(HOME_LAYOUT.door.x, HOME_LAYOUT.door.y, characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
     this.shadow = this.add.ellipse(this.player.x, this.player.y - 1, 12, 4, 0x3b2117, .23).setDepth(1)
     this.destination = this.add.graphics().setDepth(2).setVisible(false)
     this.destination.lineStyle(1, 0xfdf6e9).strokeEllipse(0, 0, 12, 5)
@@ -277,6 +277,7 @@ export class InteriorScene extends Phaser.Scene {
     if (contains(HOME_LAYOUT.televisionVisual, point)) return { kind: 'tv', point: HOME_LAYOUT.tv, label: '电视 · 开关' }
     if (contains(ATTIC_LADDER.visual, point)) return { kind: 'study', point: ATTIC_LADDER.stand, label: '上阁楼 · 双人自习室' }
     if (contains(WALL_CALENDAR.visual, point)) return { kind: 'calendar', point: WALL_CALENDAR.stand, label: '挂历 · 记忆日历' }
+    if (contains(WARDROBE_RACK.visual, point)) return { kind: 'wardrobe', point: WARDROBE_RACK.stand, label: '衣帽架 · 换身衣服' }
     if (contains(HOME_LAYOUT.fireplaceVisual, point)) return { kind: 'fireplace', point: HOME_LAYOUT.fireplace, label: '拨一拨炉火' }
     if (contains({ x: 252, y: 214, w: 40, h: 20 }, point)) return { kind: 'door', point: HOME_LAYOUT.door, label: '回到小岛' }
     return null
@@ -296,6 +297,7 @@ export class InteriorScene extends Phaser.Scene {
     if (value.kind === 'door') this.returnToIsland()
     else if (value.kind === 'study') eventBus.emit('TRAVEL_REQUEST', { from: 'interior', to: 'study' })
     else if (value.kind === 'calendar') eventBus.emit('OPEN_CALENDAR', {})
+    else if (value.kind === 'wardrobe') eventBus.emit('OPEN_WARDROBE', {})
     else if (value.kind === 'fireplace') { this.fireBoostUntil = this.elapsed + 1600; this.say('炉火暖了一些，慢慢待着就好。') }
     else if (value.kind === 'tv') this.changeTV('tv-toggle')
     else this.sit(value.seat ?? 0)
@@ -376,11 +378,13 @@ export class InteriorScene extends Phaser.Scene {
     for (const member of visible) {
       const point = HOME_LAYOUT.seats[member.seat!]
       let actor = this.remoteActors.get(member.account)
+      const atlas = characterAtlasKey(member.outfit)
+      const frame = `${member.sprite}-sit-up`
       if (!actor) {
-        actor = this.add.image(point.x, point.y, CHARACTER_ATLAS, `${member.sprite}-sit-up`).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
+        actor = this.add.image(point.x, point.y, atlas, frame).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
         this.remoteActors.set(member.account, actor)
       }
-      actor.setPosition(point.x, point.y).setDepth(200)
+      actor.setTexture(atlas, frame).setPosition(point.x, point.y).setDepth(200)
     }
   }
 
@@ -406,6 +410,7 @@ export class InteriorScene extends Phaser.Scene {
       { kind: 'study', point: ATTIC_LADDER.stand, label: '上阁楼 · 双人自习室' },
       { kind: 'tv', point: HOME_LAYOUT.tv, label: this.television ? '电视 · 关掉' : '电视 · 打开' },
       { kind: 'calendar', point: WALL_CALENDAR.stand, label: '挂历 · 记忆日历' },
+      { kind: 'wardrobe', point: WARDROBE_RACK.stand, label: '衣帽架 · 换身衣服' },
       { kind: 'sofa', seat: 0, point: HOME_LAYOUT.standPoints[0], label: '沙发 · 坐一会儿' },
       { kind: 'sofa', seat: 1, point: HOME_LAYOUT.standPoints[1], label: '沙发 · 坐一会儿' },
       { kind: 'door', point: HOME_LAYOUT.door, label: '回到小岛' },
@@ -448,7 +453,7 @@ export class InteriorScene extends Phaser.Scene {
   private drawPlayer(moving = false): void {
     if (!this.player) return
     const facing = this.facing === 'front' ? 'down' : this.facing === 'back' ? 'up' : this.flip ? 'left' : 'right'
-    this.player.setTexture(CHARACTER_ATLAS, this.pose === 'seated' ? `${this.identity.character}-sit-up` : actorFrame(this.identity.character, facing, moving && !this.reducedMotion.matches, this.walkClock))
+    this.player.setTexture(characterAtlasKey(this.identity.outfit), this.pose === 'seated' ? `${this.identity.character}-sit-up` : actorFrame(this.identity.character, facing, moving && !this.reducedMotion.matches, this.walkClock))
       .setFlipX(false).setDepth(this.pose === 'seated' ? 200 : this.player.y)
     this.shadow?.setPosition(this.player.x, this.player.y - 1).setVisible(this.pose !== 'seated')
   }

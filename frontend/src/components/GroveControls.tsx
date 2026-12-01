@@ -87,7 +87,7 @@ export function GroveControls({ transitioning }: { transitioning: boolean }) {
           {connection === 'connected' && state && state.members.length > 0 && (
             <span className="grove-avatars">
               {state.members.map((m) => (
-                <CharacterPortrait key={m.account} character={m.sprite} size={22} />
+                <CharacterPortrait key={m.account} character={m.sprite} outfit={m.outfit} size={22} />
               ))}
             </span>
           )}

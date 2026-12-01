@@ -28,9 +28,18 @@ def init_db():
 
     SQLModel.metadata.create_all(engine)
     migrate_user_login_names(engine)
+    migrate_user_outfits(engine)
     migrate_anniversary_columns(engine)
     migrate_memory_columns(engine)
     migrate_letter_columns(engine)
+
+
+def migrate_user_outfits(target_engine):
+    """老数据库平滑补齐用户穿搭字段，默认回到日常招牌装。"""
+    with target_engine.begin() as conn:
+        columns = {col["name"] for col in inspect(conn).get_columns("user")}
+        if "outfit" not in columns:
+            conn.execute(text("ALTER TABLE user ADD COLUMN outfit VARCHAR NOT NULL DEFAULT 'default'"))
 
 
 def migrate_user_login_names(target_engine):

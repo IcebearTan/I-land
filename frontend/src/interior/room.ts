@@ -1,10 +1,11 @@
 import { SharedRoomClient } from '../game/rooms/SharedRoomClient'
 import type { RoomClientOptions, SharedRoomView } from '../game/rooms/SharedRoomClient'
 import { roomEntryFetch } from '../game/rooms/entry'
+import type { OutfitId } from '../characters'
 import type { RoomAccount, RoomTiming } from '../seaside/types'
 
 export interface HomeMember {
-  user_id: number; account: RoomAccount; display: string; sprite: RoomAccount
+  user_id: number; account: RoomAccount; display: string; sprite: RoomAccount; outfit?: OutfitId
   seat: 0 | 1 | null; pose: 'standing' | 'seated'
 }
 export interface Television {

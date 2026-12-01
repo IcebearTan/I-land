@@ -21,6 +21,9 @@ AGENT_TOKENS_RAW = os.getenv("ILAND_AGENT_TOKENS", "").strip()
 # HTTPS 反向代理（如 Caddy/Nginx TLS）部署时设 ILAND_COOKIE_SECURE=1，
 # 本地 http 开发保持默认，两种环境同一份代码。
 COOKIE_SECURE = os.getenv("ILAND_COOKIE_SECURE", "") == "1"
+# 全局季节主题（发布端统一控制，不自动按日期切肤）：default | winter_prep | christmas
+_RAW_SEASON = os.getenv("ILAND_SEASON", "default").strip().lower()
+ACTIVE_SEASON = _RAW_SEASON if _RAW_SEASON in {"default", "winter_prep", "christmas"} else "default"
 
 
 def parse_agent_tokens(raw: str | None = None) -> dict[str, str]:

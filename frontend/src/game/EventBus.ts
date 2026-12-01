@@ -1,5 +1,5 @@
 import mitt from 'mitt'
-import type { CharacterId } from '../characters'
+import type { CharacterId, OutfitId } from '../characters'
 import type { AudioContextInfo, AudioSettings, AudioStatus } from '../audio/types'
 import type { SceneryRate, SceneryTime } from '../seaside/clock'
 import type { RoomMember, RoomPose, RoomView } from '../seaside/types'
@@ -9,7 +9,7 @@ import type { FlowerId, GardenState } from '../garden/types'
 import type { CapsuleFieldTrace } from '../capsules/types'
 import type { GroveState } from '../grove/types'
 
-export interface IslandIdentity { character: CharacterId; display: string; account?: 'bear' | 'her' }
+export interface IslandIdentity { character: CharacterId; display: string; account?: 'bear' | 'her'; outfit?: OutfitId }
 export type SceneId = 'login' | 'island' | 'seaside' | 'interior' | 'study' | 'garden' | 'grove'
 export interface IslandEntry extends IslandIdentity { returnPoint?: { x: number; y: number } }
 export interface SceneState { scene: SceneId; transitioning: boolean }
@@ -41,7 +41,7 @@ export interface InteriorState {
  * 游戏层（Phaser）与 UI 层（React）之间唯一允许的通信通道。
  * 规则：Phaser 不知道 React 存在，React 不碰 canvas。
  */
-export type PanelName = 'mailbox' | 'calendar' | 'bottle' | 'settings' | 'lighthouse' | 'capsule'
+export type PanelName = 'mailbox' | 'calendar' | 'bottle' | 'settings' | 'lighthouse' | 'capsule' | 'wardrobe'
 
 export interface LighthouseSignal {
   preset: string
@@ -128,6 +128,7 @@ export type GameEvents = {
   TREE_SFX: { kind: 'rustle' | 'chime' | 'seal' | 'unbox' }
   OPEN_BOTTLE: { id: string }
   OPEN_SETTINGS: Record<string, never>
+  OPEN_WARDROBE: Record<string, never>
   /** 声音场景启动/重建后，UI 重发当前账号与偏好快照 */
   AUDIO_READY: Record<string, never>
   AUDIO_REQUEST_STATE: Record<string, never>

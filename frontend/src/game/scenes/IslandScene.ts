@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { worldZoom } from '../../visual/layout'
-import { CHARACTER_ATLAS, CHARACTER_ORIGIN, CHARACTER_FOOT, GARDEN_FLOWERS_ATLAS, PROP_KEYS, actorFrame, pickFacing, type Facing } from '../../visual/artV2'
+import { CHARACTER_ORIGIN, CHARACTER_FOOT, GARDEN_FLOWERS_ATLAS, PROP_KEYS, actorFrame, characterAtlasKey, pickFacing, type Facing } from '../../visual/artV2'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal } from '../EventBus'
 import { makeTexture } from '../pixels'
@@ -92,7 +92,7 @@ export class IslandScene extends Phaser.Scene {
   constructor() { super('Island') }
 
   init(entry?: IslandEntry): void {
-    this.identity = entry ? { character: entry.character, display: entry.display, account: entry.account } : { character: 'bear', display: '小熊' }
+    this.identity = entry ? { character: entry.character, display: entry.display, account: entry.account, outfit: entry.outfit } : { character: 'bear', display: '小熊' }
     this.spawn = entry?.returnPoint && Number.isFinite(entry.returnPoint.x) && Number.isFinite(entry.returnPoint.y)
       && this.walkable(entry.returnPoint.x, entry.returnPoint.y) ? { ...entry.returnPoint } : { ...SPAWN }
     this.facingDir = 'down'
@@ -138,7 +138,7 @@ export class IslandScene extends Phaser.Scene {
     this.placeScenery()
     this.setupLights()
     this.shadow = this.add.ellipse(this.spawn.x, this.spawn.y - 1, 12, 4, 0x345b40, .24).setDepth(1)
-    this.player = this.physics.add.sprite(this.spawn.x, this.spawn.y, CHARACTER_ATLAS, actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
+    this.player = this.physics.add.sprite(this.spawn.x, this.spawn.y, characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
     this.player.setSize(CHARACTER_FOOT.width, CHARACTER_FOOT.height).setOffset(CHARACTER_FOOT.offsetX, CHARACTER_FOOT.offsetY).setCollideWorldBounds(true)
     this.cameras.main.startFollow(this.player, true, 0.18, 0.18, 0, 65)
     this.fitZoom()
@@ -455,7 +455,7 @@ export class IslandScene extends Phaser.Scene {
     const spriteFrame = this.restingTree
       ? `${this.identity.character}-sit-down`
       : actorFrame(this.identity.character, this.facingDir, !this.reducedMotion.matches && moved, this.walkClock)
-    this.player.setTexture(CHARACTER_ATLAS, spriteFrame).setFlipX(false)
+    this.player.setTexture(characterAtlasKey(this.identity.outfit), spriteFrame).setFlipX(false)
     this.destination.setVisible(!!this.tapTarget && !this.panelOpen && !this.leaving)
     this.shadow.setPosition(this.player.x, this.player.y - 1)
     if (this.reducedMotion.matches) {
