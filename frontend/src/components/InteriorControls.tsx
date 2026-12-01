@@ -10,6 +10,7 @@ const CHANNELS = ['海风小岛', '海上月亮', '猫咪午后'] as const
 export function InteriorControls({ transitioning }: { transitioning: boolean }) {
   const [state, setState] = useState<InteriorState | null>(null)
   const [panelOpen, setPanelOpen] = useState(false)
+  const [decorating, setDecorating] = useState(false)
   const [welcome, setWelcome] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -20,9 +21,11 @@ export function InteriorControls({ transitioning }: { transitioning: boolean }) 
       setPanelOpen(false)
       eventBus.emit('INTERIOR_REQUEST_STATE', {})
     }
+    const onDecorate = (d: { active: boolean }) => setDecorating(d.active)
     eventBus.on('INTERIOR_STATE', onState)
     eventBus.on('PANEL_OPENED', onOpen)
     eventBus.on('PANEL_CLOSED', onClose)
+    eventBus.on('INTERIOR_DECORATE_STATE', onDecorate)
     eventBus.emit('INTERIOR_REQUEST_STATE', {})
     const timer = window.setTimeout(() => setWelcome(false), 3200)
     return () => {
@@ -30,6 +33,7 @@ export function InteriorControls({ transitioning }: { transitioning: boolean }) 
       eventBus.off('INTERIOR_STATE', onState)
       eventBus.off('PANEL_OPENED', onOpen)
       eventBus.off('PANEL_CLOSED', onClose)
+      eventBus.off('INTERIOR_DECORATE_STATE', onDecorate)
       eventBus.emit('MOVE_INPUT', { x: 0, y: 0 })
     }
   }, [])
@@ -42,7 +46,7 @@ export function InteriorControls({ transitioning }: { transitioning: boolean }) 
     return () => window.clearTimeout(timer)
   }, [sceneNotice])
 
-  if (panelOpen) return null
+  if (panelOpen || decorating) return null
   const seated = state?.pose === 'seated'
   const connected = state?.connection.state === 'connected'
   const busy = transitioning || !connected || state?.connection.pending

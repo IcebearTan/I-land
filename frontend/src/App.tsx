@@ -54,6 +54,18 @@ const SettingsPanel = lazy(() =>
 const WardrobePanel = lazy(() =>
   import('./components/panels/WardrobePanel').then((m) => ({ default: m.WardrobePanel })),
 )
+const WarehousePanel = lazy(() =>
+  import('./components/panels/WarehousePanel').then((m) => ({ default: m.WarehousePanel })),
+)
+const ParcelSignModal = lazy(() =>
+  import('./components/panels/ParcelSignModal').then((m) => ({ default: m.ParcelSignModal })),
+)
+const ParcelSendModal = lazy(() =>
+  import('./components/panels/ParcelSendModal').then((m) => ({ default: m.ParcelSendModal })),
+)
+const InteriorDecorateBar = lazy(() =>
+  import('./components/InteriorDecorateBar').then((m) => ({ default: m.InteriorDecorateBar })),
+)
 
 function islandIdentity(user: User): IslandIdentity {
   return {
@@ -396,6 +408,7 @@ export default function App() {
           {scene.scene === 'seaside' && <SeasideControls transitioning={scene.transitioning} />}
           {scene.scene === 'grove' && <GroveControls transitioning={scene.transitioning} />}
           {scene.scene === 'interior' && <InteriorControls transitioning={scene.transitioning} />}
+          {scene.scene === 'interior' && !scene.transitioning && <InteriorDecorateBar />}
           {scene.scene === 'garden' && <GardenControls transitioning={scene.transitioning} />}
           {scene.scene === 'study' && (
             <StudyWorkspace user={user} audio={audio} transitioning={scene.transitioning} />
@@ -415,6 +428,9 @@ export default function App() {
           <ComingSoonPanel />
           <CalendarFeature />
           <WardrobePanel user={user} onUserChange={setUser} />
+          <WarehousePanel currentScene={scene.scene} />
+          <ParcelSignModal user={user} />
+          <ParcelSendModal />
           <SettingsPanel
             user={user}
             onUserChange={setUser}

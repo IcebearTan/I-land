@@ -73,7 +73,7 @@ export const SEASIDE_ART_KEYS = {
   moon: 'seaside-moon-v2',
 } as const
 
-/** 阶段 2.5C + 3A · 客厅独立灯饰、家具与玄关衣帽架 16-bit PNG 资产。 */
+/** 阶段 2.5C + 3A + 3B · 客厅独立灯饰、家具、玄关衣帽架、共享储物箱与圣诞快递盒 16-bit PNG 资产。 */
 export const HOME_PROP_KEYS = {
   wallCalendar: 'home-wall-calendar-v2',
   atticLadder: 'home-attic-ladder-v2',
@@ -81,6 +81,23 @@ export const HOME_PROP_KEYS = {
   tableCandle: 'home-table-candle-v2',
   fairyString: 'home-fairy-string-v2',
   wardrobe: 'home-wardrobe-v2',
+  warehouseChest: 'home-warehouse-chest-v3b',
+  parcelKraftRed: 'home-parcel-kraft-red-v3b',
+  parcelPineGold: 'home-parcel-pine-gold-v3b',
+} as const
+
+/** 阶段 3B · 首批 10 款客厅圣诞自由摆放装饰 16-bit PNG 资产。 */
+export const HOME_DECOR_KEYS = {
+  xmas_tree: 'home-decor-xmas-tree-v3b',
+  gift_pile: 'home-decor-gift-pile-v3b',
+  reindeer_lamp: 'home-decor-reindeer-lamp-v3b',
+  nutcracker: 'home-decor-nutcracker-v3b',
+  gingerbread_stand: 'home-decor-gingerbread-stand-v3b',
+  snowglobe_stand: 'home-decor-snowglobe-stand-v3b',
+  candy_cane_basket: 'home-decor-candy-cane-basket-v3b',
+  tartan_mat: 'home-decor-tartan-mat-v3b',
+  holly_wreath: 'home-decor-holly-wreath-v3b',
+  stockings_garland: 'home-decor-stockings-garland-v3b',
 } as const
 
 /** 阶段 2.5D · 海风花圃 16-bit 纤细花卉与 1:1 双帧蝴蝶图集（74 帧）+ 9 件独立园艺道具与绣球灌木。 */
@@ -194,6 +211,21 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(HOME_PROP_KEYS.tableCandle, '/art-v2/home/table-candle.png')
   scene.load.image(HOME_PROP_KEYS.fairyString, '/art-v2/home/fairy-string.png')
   scene.load.image(HOME_PROP_KEYS.wardrobe, '/art-v2/home/home-wardrobe.png')
+  scene.load.image(HOME_PROP_KEYS.warehouseChest, '/art-v2/home/home-warehouse-chest.png')
+  scene.load.image(HOME_PROP_KEYS.parcelKraftRed, '/art-v2/home/parcel-kraft-red.png')
+  scene.load.image(HOME_PROP_KEYS.parcelPineGold, '/art-v2/home/parcel-pine-gold.png')
+
+  // Phase 3B · 10 Christmas living room decor PNGs
+  scene.load.image(HOME_DECOR_KEYS.xmas_tree, '/art-v2/home/decor-xmas-tree.png')
+  scene.load.image(HOME_DECOR_KEYS.gift_pile, '/art-v2/home/decor-gift-pile.png')
+  scene.load.image(HOME_DECOR_KEYS.reindeer_lamp, '/art-v2/home/decor-reindeer-lamp.png')
+  scene.load.image(HOME_DECOR_KEYS.nutcracker, '/art-v2/home/decor-nutcracker.png')
+  scene.load.image(HOME_DECOR_KEYS.gingerbread_stand, '/art-v2/home/decor-gingerbread-stand.png')
+  scene.load.image(HOME_DECOR_KEYS.snowglobe_stand, '/art-v2/home/decor-snowglobe-stand.png')
+  scene.load.image(HOME_DECOR_KEYS.candy_cane_basket, '/art-v2/home/decor-candy-cane-basket.png')
+  scene.load.image(HOME_DECOR_KEYS.tartan_mat, '/art-v2/home/decor-tartan-mat.png')
+  scene.load.image(HOME_DECOR_KEYS.holly_wreath, '/art-v2/home/decor-holly-wreath.png')
+  scene.load.image(HOME_DECOR_KEYS.stockings_garland, '/art-v2/home/decor-stockings-garland.png')
 
   // Phase 2.5D · GardenScene 16-bit flowers/butterflies atlas + 9 props & coastal hydrangeas
   scene.load.atlas(

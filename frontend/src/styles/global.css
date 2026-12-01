@@ -26,19 +26,19 @@ body {
 :where([role="dialog"]):focus { outline: none; }
 
 /* Unified carved-oak pixel scrollbars across ALL scrollable island panels & lists */
-:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .wardrobe-panel, .login-wrap) {
+:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .wardrobe-panel, .warehouse-panel, .parcel-modal, .decorate-palette, .login-wrap) {
   scrollbar-width: thin;
   scrollbar-color: var(--px-border) var(--px-cream-deep);
 }
-:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .wardrobe-panel, .login-wrap)::-webkit-scrollbar {
+:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .wardrobe-panel, .warehouse-panel, .parcel-modal, .decorate-palette, .login-wrap)::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
-:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .wardrobe-panel, .login-wrap)::-webkit-scrollbar-track {
+:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .wardrobe-panel, .warehouse-panel, .parcel-modal, .decorate-palette, .login-wrap)::-webkit-scrollbar-track {
   background: var(--px-cream-deep);
   border-left: 2px solid var(--px-divider);
 }
-:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .wardrobe-panel, .login-wrap)::-webkit-scrollbar-thumb {
+:where(.modal-panel, .calendar-panel, .letter-paper, .lighthouse-panel, .garden-modal-body, .capsule-panel, .wardrobe-panel, .warehouse-panel, .parcel-modal, .decorate-palette, .login-wrap)::-webkit-scrollbar-thumb {
   background: var(--px-border);
   border: 2px solid var(--px-wood-dark);
   border-radius: 0;

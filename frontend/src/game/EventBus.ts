@@ -3,6 +3,7 @@ import type { CharacterId, OutfitId } from '../characters'
 import type { AudioContextInfo, AudioSettings, AudioStatus } from '../audio/types'
 import type { SceneryRate, SceneryTime } from '../seaside/clock'
 import type { RoomMember, RoomPose, RoomView } from '../seaside/types'
+import type { DecorId, HomePlacement } from '../interior/decorCatalog'
 import type { HomeMember, HomeView } from '../interior/room'
 import type { StudyAudioMode, StudySceneState, StudySnapshot } from '../study/types'
 import type { FlowerId, GardenState } from '../garden/types'
@@ -41,7 +42,26 @@ export interface InteriorState {
  * 游戏层（Phaser）与 UI 层（React）之间唯一允许的通信通道。
  * 规则：Phaser 不知道 React 存在，React 不碰 canvas。
  */
-export type PanelName = 'mailbox' | 'calendar' | 'bottle' | 'settings' | 'lighthouse' | 'capsule' | 'wardrobe'
+export type PanelName =
+  | 'mailbox'
+  | 'calendar'
+  | 'bottle'
+  | 'settings'
+  | 'lighthouse'
+  | 'capsule'
+  | 'wardrobe'
+  | 'warehouse'
+  | 'parcel'
+
+export interface DecorateModeState {
+  active: boolean
+  inventory: Record<string, number>
+  draft: HomePlacement[]
+  selectedIdx: number | null
+  placingItem: DecorId | null
+  placingFlipped: boolean
+  hint?: string
+}
 
 export interface LighthouseSignal {
   preset: string
@@ -129,6 +149,18 @@ export type GameEvents = {
   OPEN_BOTTLE: { id: string }
   OPEN_SETTINGS: Record<string, never>
   OPEN_WARDROBE: Record<string, never>
+  OPEN_WAREHOUSE: { tab?: 'decor' | 'keepsakes' }
+  OPEN_PARCEL_SIGN: { parcelId?: number }
+  OPEN_PARCEL_SEND: Record<string, never>
+  INTERIOR_DECORATE_START: { inventory: Record<string, number>; placements: HomePlacement[]; initialItem?: DecorId | null }
+  INTERIOR_DECORATE_CMD:
+    | { action: 'select-item'; itemId: DecorId | null }
+    | { action: 'flip' }
+    | { action: 'remove-selected' }
+    | { action: 'cancel' }
+    | { action: 'saved'; placements: HomePlacement[] }
+  INTERIOR_DECORATE_STATE: DecorateModeState
+  INTERIOR_DECOR_SYNC: { placements: HomePlacement[] }
   /** 声音场景启动/重建后，UI 重发当前账号与偏好快照 */
   AUDIO_READY: Record<string, never>
   AUDIO_REQUEST_STATE: Record<string, never>

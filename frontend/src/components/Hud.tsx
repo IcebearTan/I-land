@@ -315,6 +315,15 @@ export function Hud({
                 type="button"
                 role="menuitem"
                 className="hud-menu-item"
+                onClick={() => runMenuAction(() => eventBus.emit('OPEN_WAREHOUSE', {}))}
+              >
+                <PixelIcon name="gift" size={18} />
+                <span className="hud-menu-label">共享仓库</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="hud-menu-item"
                 onClick={() => runMenuAction(() => eventBus.emit('OPEN_SETTINGS', {}))}
               >
                 <PixelIcon name="settings" size={18} />

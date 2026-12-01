@@ -3,6 +3,7 @@ import type { RoomClientOptions, SharedRoomView } from '../game/rooms/SharedRoom
 import { roomEntryFetch } from '../game/rooms/entry'
 import type { OutfitId } from '../characters'
 import type { RoomAccount, RoomTiming } from '../seaside/types'
+import type { HomePlacement, PendingParcelSummary } from './decorCatalog'
 
 export interface HomeMember {
   user_id: number; account: RoomAccount; display: string; sprite: RoomAccount; outfit?: OutfitId
@@ -15,6 +16,8 @@ export interface Television {
 export interface HomeSnapshot {
   room: 'interior'; epoch: string; revision: number; server_now_ms: number
   television: Television; members: HomeMember[]
+  placements?: HomePlacement[]
+  pending_parcels?: PendingParcelSummary[]
 }
 export type HomeView = SharedRoomView<HomeSnapshot>
 const integer = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0

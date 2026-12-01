@@ -81,6 +81,20 @@ export const WARDROBE_RACK = {
   stand: { x: 266, y: 186 },
 } as const
 
+export const WAREHOUSE_CHEST = {
+  x: 24,
+  y: 186,
+  visual: { x: 22, y: 184, w: 36, h: 28 },
+  stand: { x: 64, y: 204 },
+} as const
+
+export const DOOR_PARCEL = {
+  x: 238,
+  y: 200,
+  visual: { x: 234, y: 196, w: 28, h: 24 },
+  stand: { x: 228, y: 212 },
+} as const
+
 export function createInteriorArt(scene: Phaser.Scene): void {
   paintInteriorTV(scene, 0, 0, true, false)
   paintInteriorWindow(scene, 12)
@@ -95,4 +109,8 @@ export function createInteriorArt(scene: Phaser.Scene): void {
   scene.add.image(ATTIC_LADDER.x, ATTIC_LADDER.y, HOME_PROP_KEYS.atticLadder).setOrigin(0).setDepth(3.5)
   scene.add.ellipse(WARDROBE_RACK.x + 12, WARDROBE_RACK.y + 40, 18, 6, 0x3b2117, 0.24).setDepth(1.5)
   scene.add.image(WARDROBE_RACK.x, WARDROBE_RACK.y, HOME_PROP_KEYS.wardrobe).setOrigin(0).setDepth(186)
+  // 共享储物箱及贴地橡木阴影（避免浮空）
+  const chestShadow = scene.add.graphics().setDepth(1.6)
+  chestShadow.fillStyle(0x3b2117, 0.30).fillRoundedRect(WAREHOUSE_CHEST.x + 2, WAREHOUSE_CHEST.y + 20, 29, 6, 2)
+  scene.add.image(WAREHOUSE_CHEST.x, WAREHOUSE_CHEST.y, HOME_PROP_KEYS.warehouseChest).setOrigin(0).setDepth(210)
 }

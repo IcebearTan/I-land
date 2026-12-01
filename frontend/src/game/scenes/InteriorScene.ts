@@ -8,11 +8,12 @@ import { CHARACTER_ORIGIN, HOME_ATLAS, actorFrame, characterAtlasKey, pickFacing
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeSegmentClear, homeWalkable, type Point, type Rect } from '../../interior/navigation'
 import { eventBus, type GameEvents, type InteriorState, type IslandIdentity, type Phase, type SceneState } from '../EventBus'
-import { ATTIC_LADDER, WARDROBE_RACK, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV } from '../art/interior'
+import { ATTIC_LADDER, DOOR_PARCEL, WARDROBE_RACK, WAREHOUSE_CHEST, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV } from '../art/interior'
+import { InteriorDecorRenderer } from '../art/interiorDecor'
 import { InteriorLighting } from '../art/interiorLighting'
 
 const WALL_CALENDAR = { visual: { x: 200, y: 41, w: 26, h: 30 }, stand: { x: 213, y: 122 } } as const
-type Interaction = { point: Point; label: string; kind: 'fireplace' | 'tv' | 'sofa' | 'door' | 'calendar' | 'study' | 'wardrobe'; seat?: 0 | 1 }
+type Interaction = { point: Point; label: string; kind: 'fireplace' | 'tv' | 'sofa' | 'door' | 'calendar' | 'study' | 'wardrobe' | 'warehouse' | 'parcel'; seat?: 0 | 1; parcelId?: number }
 const contains = (rect: Rect, p: Point) => p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y && p.y <= rect.y + rect.h
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const inUI = (target: EventTarget | null) => target instanceof HTMLElement && !!target.closest('button, input, textarea, select, a, [contenteditable="true"], [role="button"]')
@@ -34,6 +35,7 @@ export class InteriorScene extends Phaser.Scene {
   private fire!: Phaser.GameObjects.Image
   private screen!: Phaser.GameObjects.Image
   private lighting!: InteriorLighting
+  private decor!: InteriorDecorRenderer
   private destination!: Phaser.GameObjects.Graphics
   private prompt!: Phaser.GameObjects.Container
   private promptText!: Phaser.GameObjects.Text
@@ -99,6 +101,7 @@ export class InteriorScene extends Phaser.Scene {
     this.screen = this.add.image(HOME_LAYOUT.tvScreen.x, HOME_LAYOUT.tvScreen.y, 'home-tv').setOrigin(0).setDepth(117.5)
     this.fire = this.add.image(HOME_LAYOUT.fire.x, HOME_LAYOUT.fire.y, HOME_ATLAS, 'fire-0-day').setOrigin(0).setDepth(117.5)
     this.lighting = new InteriorLighting(this)
+    this.decor = new InteriorDecorRenderer(this)
     this.player = this.add.sprite(HOME_LAYOUT.door.x, HOME_LAYOUT.door.y, characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
     this.shadow = this.add.ellipse(this.player.x, this.player.y - 1, 12, 4, 0x3b2117, .23).setDepth(1)
     this.destination = this.add.graphics().setDepth(2).setVisible(false)
@@ -113,11 +116,29 @@ export class InteriorScene extends Phaser.Scene {
     const onPointer = (pointer: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
       if (this.blocked() || objects.length) return
       const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
+      if (this.decor.isDecorating) { this.decor.onPointerDown(p.x, p.y); return }
       const furniture = this.clickedFurniture(p)
       if (furniture) { this.goTo(furniture.point, () => this.interact(furniture), furniture.kind === 'sofa' ? furniture.seat : undefined); return }
       if (!homeWalkable(HOME_LAYOUT, p.x, p.y)) { this.say('沿着空着的木地板走一走吧。'); return }
       if (this.pose === 'seated') this.stand(() => this.goTo(p))
       else this.goTo(p)
+    }
+    const onPointerMove = (pointer: Phaser.Input.Pointer) => {
+      if (this.blocked() || !this.decor.isDecorating) return
+      const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
+      this.decor.onPointerMove(p.x, p.y)
+    }
+    const onDecorateStart = (payload: GameEvents['INTERIOR_DECORATE_START']) => {
+      if (this.disposed || this.leaving) return
+      this.clearInput(); this.cancelAction()
+      if (this.pose === 'seated') this.stand()
+      this.decor.startDecorate(payload.inventory, payload.placements, payload.initialItem)
+      this.updatePrompt(true)
+    }
+    const onDecorateCmd = (cmd: GameEvents['INTERIOR_DECORATE_CMD']) => {
+      if (this.disposed) return
+      this.decor.handleCommand(cmd)
+      this.updatePrompt(true)
     }
     const onPrompt = () => this.tryInteract()
     const onMove = (value: { x: number; y: number }) => {
@@ -159,6 +180,12 @@ export class InteriorScene extends Phaser.Scene {
     }
     const onKeyboard = (e: KeyboardEvent) => {
       if (this.blocked() || e.repeat || inUI(e.target)) return
+      if (this.decor.isDecorating) {
+        if (e.code === 'Escape') this.decor.handleCommand({ action: 'cancel' })
+        else if (e.code === 'KeyF') this.decor.handleCommand({ action: 'flip' })
+        else if (e.code === 'Backspace' || e.code === 'Delete') this.decor.handleCommand({ action: 'remove-selected' })
+        return
+      }
       if (e.code === 'Escape') this.returnToIsland()
       if (e.code === 'KeyE' || e.code === 'Space') this.tryInteract()
     }
@@ -170,22 +197,23 @@ export class InteriorScene extends Phaser.Scene {
       }
       this.drawTV(); this.drawPlayer()
     }
-    this.input.on('pointerdown', onPointer); promptZone.on('pointerdown', onPrompt)
+    this.input.on('pointerdown', onPointer); this.input.on('pointermove', onPointerMove); promptZone.on('pointerdown', onPrompt)
     this.input.keyboard!.on('keydown', onKeyboard)
     this.scale.on('resize', this.fitView, this); this.game.events.on('blur', onBlur)
     document.addEventListener('visibilitychange', onVisibility); this.reducedMotion.addEventListener('change', onReduced)
     eventBus.on('MOVE_INPUT', onMove); eventBus.on('INTERACT', onInteract)
     eventBus.on('INTERACTION_REQUEST_STATE', onInteractionState)
     eventBus.on('INTERIOR_ACTION', onAction); eventBus.on('INTERIOR_REQUEST_STATE', onState)
+    eventBus.on('INTERIOR_DECORATE_START', onDecorateStart); eventBus.on('INTERIOR_DECORATE_CMD', onDecorateCmd)
     eventBus.on('PANEL_OPENED', onOpen); eventBus.on('PANEL_CLOSED', onClose)
     eventBus.on('IDENTITY_CHANGED', onIdentity); eventBus.on('SCENE_CHANGED', onScene)
     const cleanup = () => {
       if (this.disposed) return
       this.disposed = true; this.leaving = true; this.clearInput(); this.stopActivities(); this.room?.dispose()
-      this.clearRemotes()
+      this.clearRemotes(); this.decor?.destroy()
       this.noticeEpoch++
       this.noticeTimer?.remove(false); this.noticeTimer = undefined
-      this.input.off('pointerdown', onPointer); promptZone.off('pointerdown', onPrompt)
+      this.input.off('pointerdown', onPointer); this.input.off('pointermove', onPointerMove); promptZone.off('pointerdown', onPrompt)
       this.input.keyboard!.off('keydown', onKeyboard)
       Object.values(this.keys).forEach(key => this.input.keyboard!.removeKey(key))
       this.input.keyboard!.disableGlobalCapture()
@@ -194,6 +222,7 @@ export class InteriorScene extends Phaser.Scene {
       eventBus.off('MOVE_INPUT', onMove); eventBus.off('INTERACT', onInteract)
       eventBus.off('INTERACTION_REQUEST_STATE', onInteractionState)
       eventBus.off('INTERIOR_ACTION', onAction); eventBus.off('INTERIOR_REQUEST_STATE', onState)
+      eventBus.off('INTERIOR_DECORATE_START', onDecorateStart); eventBus.off('INTERIOR_DECORATE_CMD', onDecorateCmd)
       eventBus.off('PANEL_OPENED', onOpen); eventBus.off('PANEL_CLOSED', onClose)
       eventBus.off('IDENTITY_CHANGED', onIdentity); eventBus.off('SCENE_CHANGED', onScene)
       eventBus.emit('INTERACTION_CHANGED', { label: null })
@@ -278,6 +307,11 @@ export class InteriorScene extends Phaser.Scene {
     if (contains(ATTIC_LADDER.visual, point)) return { kind: 'study', point: ATTIC_LADDER.stand, label: '上阁楼 · 双人自习室' }
     if (contains(WALL_CALENDAR.visual, point)) return { kind: 'calendar', point: WALL_CALENDAR.stand, label: '挂历 · 记忆日历' }
     if (contains(WARDROBE_RACK.visual, point)) return { kind: 'wardrobe', point: WARDROBE_RACK.stand, label: '衣帽架 · 换身衣服' }
+    if (contains(WAREHOUSE_CHEST.visual, point)) return { kind: 'warehouse', point: WAREHOUSE_CHEST.stand, label: '储物箱 · 共享仓库' }
+    const pending = this.decor.topPendingParcel
+    if (pending && contains(DOOR_PARCEL.visual, point)) {
+      return { kind: 'parcel', point: DOOR_PARCEL.stand, parcelId: pending.id, label: '圣诞快递 · 拆开看看' }
+    }
     if (contains(HOME_LAYOUT.fireplaceVisual, point)) return { kind: 'fireplace', point: HOME_LAYOUT.fireplace, label: '拨一拨炉火' }
     if (contains({ x: 252, y: 214, w: 40, h: 20 }, point)) return { kind: 'door', point: HOME_LAYOUT.door, label: '回到小岛' }
     return null
@@ -298,6 +332,8 @@ export class InteriorScene extends Phaser.Scene {
     else if (value.kind === 'study') eventBus.emit('TRAVEL_REQUEST', { from: 'interior', to: 'study' })
     else if (value.kind === 'calendar') eventBus.emit('OPEN_CALENDAR', {})
     else if (value.kind === 'wardrobe') eventBus.emit('OPEN_WARDROBE', {})
+    else if (value.kind === 'warehouse') eventBus.emit('OPEN_WAREHOUSE', {})
+    else if (value.kind === 'parcel') eventBus.emit('OPEN_PARCEL_SIGN', { parcelId: value.parcelId })
     else if (value.kind === 'fireplace') { this.fireBoostUntil = this.elapsed + 1600; this.say('炉火暖了一些，慢慢待着就好。') }
     else if (value.kind === 'tv') this.changeTV('tv-toggle')
     else this.sit(value.seat ?? 0)
@@ -339,6 +375,7 @@ export class InteriorScene extends Phaser.Scene {
     this.members = snapshot.members
     this.confirmedSeat = self.seat
     this.television = snapshot.television.powered; this.channel = snapshot.television.channel
+    this.decor.setSnapshotData(snapshot.placements, snapshot.pending_parcels)
     if (previous !== this.confirmedSeat) this.applyConfirmedSeat(!resuming && !this.panelOpen && !this.reducedMotion.matches, previous)
     this.drawRemotes(); this.drawTV(); this.publish(); this.updatePrompt(true)
   }
@@ -411,11 +448,15 @@ export class InteriorScene extends Phaser.Scene {
       { kind: 'tv', point: HOME_LAYOUT.tv, label: this.television ? '电视 · 关掉' : '电视 · 打开' },
       { kind: 'calendar', point: WALL_CALENDAR.stand, label: '挂历 · 记忆日历' },
       { kind: 'wardrobe', point: WARDROBE_RACK.stand, label: '衣帽架 · 换身衣服' },
+      { kind: 'warehouse', point: WAREHOUSE_CHEST.stand, label: '储物箱 · 共享仓库' },
+      ...(this.decor.topPendingParcel
+        ? [{ kind: 'parcel' as const, point: DOOR_PARCEL.stand, parcelId: this.decor.topPendingParcel.id, label: '圣诞快递 · 拆开看看' }]
+        : []),
       { kind: 'sofa', seat: 0, point: HOME_LAYOUT.standPoints[0], label: '沙发 · 坐一会儿' },
       { kind: 'sofa', seat: 1, point: HOME_LAYOUT.standPoints[1], label: '沙发 · 坐一会儿' },
       { kind: 'door', point: HOME_LAYOUT.door, label: '回到小岛' },
     ]
-    this.interaction = !this.blocked() && this.pose === 'walking'
+    this.interaction = !this.blocked() && !this.decor.isDecorating && this.pose === 'walking'
       ? options.filter(item => distance(this.player, item.point) < (item.kind === 'calendar' || item.kind === 'study' ? 24 : 28)).sort((a, b) => distance(this.player, a.point) - distance(this.player, b.point))[0] ?? null : null
     const label = this.interaction?.label ?? null
     if (force || label !== this.lastLabel) { this.lastLabel = label; eventBus.emit('INTERACTION_CHANGED', { label }) }
@@ -486,7 +527,7 @@ export class InteriorScene extends Phaser.Scene {
     if (!this.player?.active || this.disposed) return
     this.elapsed += delta
     let dx = 0, dy = 0, moving = false
-    if (!this.blocked() && this.pose !== 'seated' && !this.seatTween) {
+    if (!this.blocked() && !this.decor.isDecorating && this.pose !== 'seated' && !this.seatTween) {
       if (!inUI(document.activeElement)) {
         dx = Number(this.keys.D.isDown || this.keys.RIGHT.isDown) - Number(this.keys.A.isDown || this.keys.LEFT.isDown)
         dy = Number(this.keys.S.isDown || this.keys.DOWN.isDown) - Number(this.keys.W.isDown || this.keys.UP.isDown)
@@ -531,6 +572,7 @@ export class InteriorScene extends Phaser.Scene {
       tvChannel: this.channel,
       reducedMotion: this.reducedMotion.matches,
     })
+    this.decor.updateLighting(interiorNight(this.hour), this.elapsed, this.reducedMotion.matches)
     this.clockTimer += delta; this.tvTimer += delta
     if (this.clockTimer >= 1000) { this.clockTimer = 0; this.readClock(); this.publish() }
     if (this.tvTimer >= 160 && !this.tvTween) { this.tvTimer = 0; if (this.television) this.drawTV() }
