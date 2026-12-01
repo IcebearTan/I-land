@@ -1,0 +1,16 @@
+# Keep local dev, DBs, art preview archive, and build caches out of Docker contexts
+.git
+.gitignore
+docs/
+tools/
+openclaw-skills/
+scripts/
+**/__pycache__/
+**/*.pyc
+backend/.venv/
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+backend/uploads/
+frontend/node_modules/
+frontend/dist/
