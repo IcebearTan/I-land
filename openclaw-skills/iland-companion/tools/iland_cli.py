@@ -229,6 +229,26 @@ def _cmd_wardrobe(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, An
     raise IlandCliError(f"未知 wardrobe 操作：{args.action}")
 
 
+def _cmd_warehouse(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, Any]:
+    if args.action == "show":
+        return {"ok": True, **api_request(cfg, "GET", "/api/warehouse")}
+    if args.action == "send-parcel":
+        items = []
+        for raw in args.item:
+            parts = raw.split(":", 1)
+            item_id = parts[0].strip()
+            qty = int(parts[1]) if len(parts) > 1 and parts[1].strip().isdigit() else 1
+            items.append({"item_id": item_id, "qty": qty})
+        payload = {
+            "box_style": args.box_style,
+            "card_title": args.title,
+            "card_body": args.body,
+            "items": items,
+        }
+        return {"ok": True, **api_request(cfg, "POST", "/api/warehouse/parcels", payload=payload)}
+    raise IlandCliError(f"未知 warehouse 操作：{args.action}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="iland_cli.py", description="I-land 小岛伴侣统一 CLI")
     parser.add_argument("--pretty", action="store_true", help="格式化缩进输出 JSON")
@@ -350,6 +370,15 @@ def build_parser() -> argparse.ArgumentParser:
     ward_sub.add_parser("show")
     ward_wear = ward_sub.add_parser("wear")
     ward_wear.add_argument("outfit", choices=["default", "summer_cat", "winter", "christmas"])
+
+    p_wh = sub.add_parser("warehouse", help="双人共享仓库、岛屿纪念馆与手工圣诞快递")
+    wh_sub = p_wh.add_subparsers(dest="action", required=True)
+    wh_sub.add_parser("show", help="查看共享装饰库存、客厅摆放、待签快递（零剧透）与纪念馆")
+    wh_send = wh_sub.add_parser("send-parcel", help="仅小熊可手工打包寄送圣诞惊喜快递至小屋门口")
+    wh_send.add_argument("--box-style", default="kraft_red", choices=["kraft_red", "pine_gold"])
+    wh_send.add_argument("--title", default="给你的圣诞小快递")
+    wh_send.add_argument("--body", default="")
+    wh_send.add_argument("--item", action="append", required=True, help="装饰ID或 ID:数量（可重复）")
     return parser
 
 
@@ -367,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
         "anniversaries": _cmd_anniversaries,
         "memories": _cmd_memories,
         "wardrobe": _cmd_wardrobe,
+        "warehouse": _cmd_warehouse,
     }
     try:
         cfg = load_config()

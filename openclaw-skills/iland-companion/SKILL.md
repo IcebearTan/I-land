@@ -119,6 +119,20 @@ description: I-land 双人像素小岛官方技能。当用户想查看小岛动
 
 > 换装边界：仅当用户明确要求换衣服时调用 `wardrobe wear`，不要擅自替用户改穿搭。
 
+## 9. 双人共享仓库与手工圣诞快递（严格零剧透）
+
+```bash
+# 查看共享装饰仓、客厅当前摆放、门口待签快递（收件人视角未拆前零剧透）与岛屿纪念馆
+/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py warehouse show
+
+# 仅小熊可手工挑选圣诞装饰、写贺卡并寄送到小屋门口（支持多次 --item）
+/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py warehouse send-parcel \
+  --box-style kraft_red --title "第一份圣诞惊喜" --body "给你挑了圣诞树和铃铛花环，快去拆开摆摆看！" \
+  --item xmas_tree:1 --item holly_wreath:1
+```
+
+> 仪式感边界：收件人未签收快递前，仅提醒“小屋门口有一个圣诞快递等你拆箱”，**绝不提前剧透礼盒里的装饰清单或贺卡正文**；也不代替用户签收或擅自改客厅摆放。
+
 ## 9. 仪式感与安全红线
 
 1. **保护未拆封火漆**：查到对方发来的未读信时，只告知**标题与信封寄语**并邀请用户亲自上岛拆信；**绝不静默调用 `letters mark-read` 或擅自加 `--reveal` 剧透正文**，除非用户明确说“帮我直接读内容 / 标为已读”。

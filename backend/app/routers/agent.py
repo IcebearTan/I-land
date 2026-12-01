@@ -15,6 +15,7 @@ from ..capsule_service import build_capsule_digest
 from ..garden_service import build_garden_digest
 from ..room_runtime import room_runtimes
 from ..study_service import summarize_sessions_range
+from ..warehouse_service import build_warehouse_digest
 from .lighthouse import _get_or_init as get_lighthouse_row
 from .lighthouse import _serialize as serialize_lighthouse
 
@@ -197,6 +198,7 @@ def get_agent_digest(
         "study": study_summary,
         "garden": build_garden_digest(db, user.name),
         "capsules": build_capsule_digest(db),
+        "warehouse": build_warehouse_digest(db, user.name),
         "rooms": {
             "seaside": room_runtimes["seaside"].read_summary(db),
             "interior": room_runtimes["interior"].read_summary(db),

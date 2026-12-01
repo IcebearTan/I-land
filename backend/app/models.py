@@ -274,4 +274,41 @@ class TreeCapsule(SQLModel, table=True):
     opened_by: str = ""
 
 
+class WarehouseItem(SQLModel, table=True):
+    """双人共享仓库中的室内装饰库存（签收快递后自动入库）。"""
+
+    item_id: str = Field(primary_key=True)
+    quantity: int = 0
+    unlocked_at: datetime = Field(default_factory=datetime.utcnow)
+    unlocked_by: str = ""
+
+
+class HomeParcel(SQLModel, table=True):
+    """小熊手工打包寄送至小屋门口的圣诞惊喜快递。"""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    from_user: str = Field(default="bear", index=True)
+    to_user: str = Field(default="her", index=True)
+    box_style: str = "kraft_red"  # kraft_red | pine_gold
+    card_title: str = ""
+    card_body: str = ""
+    items_json: str = "[]"  # [{"item_id": "xmas_tree", "qty": 1}, ...]
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    signed_at: Optional[datetime] = Field(default=None, index=True)
+    signed_by: str = ""
+
+
+class HomePlacement(SQLModel, table=True):
+    """客厅 8px 像素格自由摆放记录（实时同步至同屋双方）。"""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    item_id: str = Field(index=True)
+    x: int
+    y: int
+    flipped: bool = False
+    placed_by: str = ""
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+
 
