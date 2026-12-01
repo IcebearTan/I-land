@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { worldZoom } from '../../visual/layout'
-import { CHARACTER_ORIGIN, CHARACTER_FOOT, GARDEN_FLOWERS_ATLAS, PROP_KEYS, actorFrame, characterAtlasKey, pickFacing, type Facing } from '../../visual/artV2'
+import { CHARACTER_ORIGIN, CHARACTER_FOOT, GARDEN_FLOWERS_ATLAS, PROP_KEYS, WINTER_ISLAND_KEYS, actorFrame, characterAtlasKey, pickFacing, type Facing } from '../../visual/artV2'
+import { isWinterSeason, onSeasonChange } from '../../visual/season'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal } from '../EventBus'
 import { makeTexture } from '../pixels'
@@ -12,6 +13,7 @@ import type { GardenState } from '../../garden/types'
 import type { CapsuleFieldTrace } from '../../capsules/types'
 import { COTTAGE_KEY, COTTAGE_META } from '../art/cottage'
 import { IslandLighting } from '../art/islandLighting'
+import { WinterSnowWeather } from '../art/winterWeather'
 import { nightWeight } from '../../audio/types'
 
 const PHASE_OVERRIDE = new URLSearchParams(window.location.search).get('phase')
@@ -80,6 +82,8 @@ export class IslandScene extends Phaser.Scene {
   private noticedCapsuleTrees = new Set<string>()
   private windLeaves: WindLeaf[] = []
   private chimneySmoke: SmokePuff[] = []
+  private winter = false
+  private winterWeather: WinterSnowWeather | null = null
   private interactables: Interactable[] = [
     { ...MAIL, label: '小屋信箱', event: 'mailbox' },
     { x: TOWER.x, y: TOWER.y + 8, label: '灯塔 · 灯语信号', event: 'lighthouse' },
@@ -110,9 +114,11 @@ export class IslandScene extends Phaser.Scene {
     this.sceneLabelFrames = []
     this.panelOpen = false; this.tapTarget = null; this.secondTimer = 0; this.audioTimer = 0
     this.ripples = []; this.windLeaves = []; this.chimneySmoke = []; this.gardenPlotsSprites = []; this.gardenButterflies = []; this.gardenHasBlooms = false; this.waveFrame = 0
+    this.winter = isWinterSeason()
+    this.winterWeather = null
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height)
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height)
-    createIslandArt(this)
+    createIslandArt(this, this.winter)
     this.add.image(0, 0, ISLAND_GROUND_KEY).setOrigin(0).setDepth(0)
     this.shoreWave = this.add.image(0, 0, 'island-waves-0').setOrigin(0).setDepth(0.5)
     for (const [gx, gy] of ISLAND_GARDEN_PLOTS) {
@@ -137,7 +143,8 @@ export class IslandScene extends Phaser.Scene {
     }
     this.placeScenery()
     this.setupLights()
-    this.shadow = this.add.ellipse(this.spawn.x, this.spawn.y - 1, 12, 4, 0x345b40, .24).setDepth(1)
+    if (this.winter) this.winterWeather = new WinterSnowWeather(this)
+    this.shadow = this.add.ellipse(this.spawn.x, this.spawn.y - 1, 12, 4, this.winter ? 0x6486ac : 0x345b40, .24).setDepth(1)
     this.player = this.physics.add.sprite(this.spawn.x, this.spawn.y, characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
     this.player.setSize(CHARACTER_FOOT.width, CHARACTER_FOOT.height).setOffset(CHARACTER_FOOT.offsetX, CHARACTER_FOOT.offsetY).setCollideWorldBounds(true)
     this.cameras.main.startFollow(this.player, true, 0.18, 0.18, 0, 65)
@@ -243,11 +250,23 @@ export class IslandScene extends Phaser.Scene {
     eventBus.on('STUDY_ROOF_STATUS', onStudyRoof)
     eventBus.on('GARDEN_STATE_UPDATED', onGardenState)
     eventBus.on('CAPSULE_FIELD_UPDATED', onCapsuleField)
+    const offSeason = onSeasonChange(() => {
+      if (this.leaving || !this.scene.isActive()) return
+      if (isWinterSeason() !== this.winter) {
+        this.scene.restart({
+          ...this.identity,
+          returnPoint: { x: this.player.x, y: this.player.y },
+        })
+      }
+    })
     this.scale.on('resize', this.fitZoom, this)
     let disposed = false
     const cleanup = () => {
       if (disposed) return
       disposed = true; this.leaving = true; this.clearInput()
+      offSeason()
+      this.winterWeather?.destroy()
+      this.winterWeather = null
       eventBus.off('PANEL_OPENED', onOpen); eventBus.off('PANEL_CLOSED', onClose)
       eventBus.off('IDENTITY_CHANGED', onIdentity); eventBus.off('SCENE_CHANGED', onScene)
       eventBus.off('LIGHTHOUSE_UPDATED', onLighthouse)
@@ -307,14 +326,16 @@ export class IslandScene extends Phaser.Scene {
   }
 
   private placeScenery(): void {
+    const shadowCol = this.winter ? 0x6486ac : 0x345b40
+    const shadowAlpha = this.winter ? .25 : .20
     const object = (x: number, y: number, key: string, width: number, ox = .5, oy = 1) => {
-      this.add.ellipse(x + 5, y + 1, width, 9, 0x345b40, .20).setDepth(1)
+      this.add.ellipse(x + 5, y + 1, width, 9, shadowCol, shadowAlpha).setDepth(1)
       return this.add.image(x, y, key).setOrigin(ox, oy).setDepth(y)
     }
-    object(HOME.x, HOME.y, COTTAGE_KEY, 114, .5, COTTAGE_META.anchorY / COTTAGE_META.height)
-    // 西侧海风花圃北侧缩微原木玫瑰花棚拱门（与进园后 100% 呼应）
-    this.add.image(GARDEN_ARCH.x, GARDEN_ARCH.y, 'island-garden-arch-v4').setOrigin(.5, 1).setDepth(GARDEN_ARCH.y)
-    for (let i = 0; i < 3; i++) {
+    object(HOME.x, HOME.y, this.winter ? WINTER_ISLAND_KEYS.cottage : COTTAGE_KEY, 114, .5, COTTAGE_META.anchorY / COTTAGE_META.height)
+    // 西侧海风花圃北侧缩微原木玫瑰花棚拱门（冬季自动切为冬日松枝红果覆雪花棚）
+    this.add.image(GARDEN_ARCH.x, GARDEN_ARCH.y, this.winter ? WINTER_ISLAND_KEYS.gardenArch : 'island-garden-arch-v4').setOrigin(.5, 1).setDepth(GARDEN_ARCH.y)
+    for (let i = 0; i < (this.winter ? 4 : 3); i++) {
       const puff = this.add.rectangle(
         HOME.x + COTTAGE_META.chimneyTop.dx,
         HOME.y + COTTAGE_META.chimneyTop.dy,
@@ -323,26 +344,28 @@ export class IslandScene extends Phaser.Scene {
         0xfdf6e9,
         0,
       ).setDepth(HOME.y + 1)
-      this.chimneySmoke.push({ img: puff, phase: i / 3 })
+      this.chimneySmoke.push({ img: puff, phase: i / (this.winter ? 4 : 3) })
     }
-    object(TOWER.x, TOWER.y, 'lighthouse-v3', 48, .5, 108 / 116)
+    object(TOWER.x, TOWER.y, this.winter ? WINTER_ISLAND_KEYS.lighthouse : 'lighthouse-v3', 48, .5, 108 / 116)
     // Daytime subtle beacon tint inside lighthouse lantern glass
     this.towerDayBeacon = this.add.rectangle(TOWER.x, TOWER.y - 84, 12, 13, this.towerColor, .28).setDepth(TOWER.y + 0.5)
-    // 百年古树（含节日挂饰/凉席）与全岛 18 棵可摇动大树
-    this.treesCtrl = new IslandTreesController(this, (tree) => this.handleTreeTap(tree))
-    // Gentle occasional wind-blown leaves drifting from island trees
-    for (let i = 0; i < 6; i++) {
-      const [tx, ty] = TREES[(i * 3 + 1) % TREES.length]
-      const leaf = this.add.image(tx, ty - 34, 'wind-leaf-v4').setDepth(4200).setAlpha(0)
-      this.windLeaves.push({ img: leaf, originX: tx, originY: ty - 34, life: i * 1600, maxLife: 7200 + (i % 3) * 1400, drift: 0.7 + (i % 3) * 0.25 })
+    // 百年古树（含冬季覆雪版）与全岛 18 棵可摇动大树
+    this.treesCtrl = new IslandTreesController(this, (tree) => this.handleTreeTap(tree), this.winter)
+    // Summer gentle drifting leaves (winter uses dedicated WinterSnowWeather)
+    if (!this.winter) {
+      for (let i = 0; i < 6; i++) {
+        const [tx, ty] = TREES[(i * 3 + 1) % TREES.length]
+        const leaf = this.add.image(tx, ty - 34, 'wind-leaf-v4').setDepth(4200).setAlpha(0)
+        this.windLeaves.push({ img: leaf, originX: tx, originY: ty - 34, life: i * 1600, maxLife: 7200 + (i % 3) * 1400, drift: 0.7 + (i % 3) * 0.25 })
+      }
     }
-    object(MAIL.x, MAIL.y, PROP_KEYS.mailbox, 19)
+    object(MAIL.x, MAIL.y, this.winter ? WINTER_ISLAND_KEYS.mailbox : PROP_KEYS.mailbox, 19)
     this.mailboxBadge = this.add.image(MAIL.x, MAIL.y - 35, PROP_KEYS.mailboxUnread)
       .setOrigin(0.5, 1)
       .setDepth(MAIL.y + 8)
       .setVisible(this.unreadLetters > 0)
-    object(398, 241, PROP_KEYS.bench, 42)
-    LAMPS.forEach(([x, y]) => object(x, y, PROP_KEYS.lantern, 12))
+    object(398, 241, this.winter ? WINTER_ISLAND_KEYS.bench : PROP_KEYS.bench, 42)
+    LAMPS.forEach(([x, y]) => object(x, y, this.winter ? WINTER_ISLAND_KEYS.lantern : PROP_KEYS.lantern, 12))
     object(BOTTLE.x, BOTTLE.y, PROP_KEYS.bottle, 11)
     object(SEASIDE_ENTRY.x, SEASIDE_ENTRY.y, PROP_KEYS.seasideWaymark, 20)
     this.add.image(SEASIDE_ENTRY.x + 19, SEASIDE_ENTRY.y + 2, PROP_KEYS.seasideCushion).setOrigin(.5, 1).setDepth(2)
@@ -384,7 +407,7 @@ export class IslandScene extends Phaser.Scene {
   }
 
   private setupLights(): void {
-    this.lighting = new IslandLighting(this, this.towerColor)
+    this.lighting = new IslandLighting(this, this.towerColor, this.winter)
   }
 
   private applyLighthouseColor(hex: string): void {
@@ -514,7 +537,7 @@ export class IslandScene extends Phaser.Scene {
         const sp = this.gardenPlotsSprites[i]
         if (sp.visible) sp.setRotation(Math.sin(time * 0.0022 + i * 0.9) * 0.045)
       }
-      const butterflyVis = this.currentHour >= 7 && this.currentHour <= 18.8 ? (this.gardenHasBlooms ? 0.92 : 0.6) : 0
+      const butterflyVis = !this.winter && this.currentHour >= 7 && this.currentHour <= 18.8 ? (this.gardenHasBlooms ? 0.92 : 0.6) : 0
       for (const bf of this.gardenButterflies) {
         if (butterflyVis <= 0) {
           bf.img.setAlpha(0)
@@ -535,6 +558,7 @@ export class IslandScene extends Phaser.Scene {
       for (const sp of this.gardenPlotsSprites) sp.setRotation(0)
       for (const bf of this.gardenButterflies) bf.img.setAlpha(0)
     }
+    this.winterWeather?.update(time, delta, this.currentHour, this.reducedMotion.matches)
     this.syncLighting(time)
     this.updatePrompt()
     if (Phaser.Input.Keyboard.JustDown(this.keys.E) || Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) this.tryInteract()

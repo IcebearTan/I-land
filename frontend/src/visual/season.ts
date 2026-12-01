@@ -30,6 +30,11 @@ export function getActiveSeason(): SeasonMode {
   return readDevOverride() ?? activeSeason
 }
 
+/** 当前是否处于凛冬雪景大环境（winter_prep 筹备期与 christmas 盛装期共用冬日雪岛底座）。 */
+export function isWinterSeason(mode: SeasonMode = getActiveSeason()): boolean {
+  return mode === 'winter_prep' || mode === 'christmas'
+}
+
 export function setActiveSeason(value: unknown): SeasonMode {
   const next = readDevOverride() ?? normalizeSeason(value)
   if (typeof document !== 'undefined') {

@@ -5,7 +5,7 @@ import {
   ANCIENT_OAK_META,
   ANCIENT_TRUNK_KEY,
 } from './ancientTreeArt'
-import { ISLAND_TREE_KEYS, ISLAND_TREE_META } from '../../visual/artV2'
+import { ISLAND_TREE_KEYS, ISLAND_TREE_META, WINTER_ISLAND_KEYS } from '../../visual/artV2'
 import { eventBus } from '../EventBus'
 import type { CapsuleFieldTrace } from '../../capsules/types'
 
@@ -89,33 +89,40 @@ export class IslandTreesController {
   private dappledSpots: Array<{ rect: Phaser.GameObjects.Ellipse; bx: number; by: number; phase: number }> = []
   private ecoSeq = 0
   private restLeafClock = 0
+  private readonly winter: boolean
 
-  constructor(private readonly scene: Phaser.Scene, onTreeTap?: (tree: LiveTree) => void) {
-    // 1. 百年古橡树三层深浅树荫 + 落叶草花点缀 + 暖阳斑驳光斑（纯自然基底，无多余挂饰）
-    scene.add.ellipse(ANCIENT_TREE.x + 2, ANCIENT_TREE.y - 1, 126, 40, 0x22462d, 0.24).setDepth(1.05)
-    scene.add.ellipse(ANCIENT_TREE.x + 1, ANCIENT_TREE.y - 2, 98, 28, 0x1b3a25, 0.2).setDepth(1.12)
-    scene.add.ellipse(ANCIENT_TREE.x, ANCIENT_TREE.y - 2, 68, 17, 0x16301f, 0.16).setDepth(1.18)
+  constructor(private readonly scene: Phaser.Scene, onTreeTap?: (tree: LiveTree) => void, winter = false) {
+    this.winter = winter
+    // 1. 百年古橡树三层深浅树荫 + 落叶/雪影与暖阳斑驳光斑
+    const shadeOuter = winter ? 0x6486ac : 0x22462d
+    const shadeMid = winter ? 0x54769c : 0x1b3a25
+    const shadeCore = winter ? 0x48688c : 0x16301f
+    scene.add.ellipse(ANCIENT_TREE.x + 2, ANCIENT_TREE.y - 1, 126, 40, shadeOuter, 0.24).setDepth(1.05)
+    scene.add.ellipse(ANCIENT_TREE.x + 1, ANCIENT_TREE.y - 2, 98, 28, shadeMid, 0.2).setDepth(1.12)
+    scene.add.ellipse(ANCIENT_TREE.x, ANCIENT_TREE.y - 2, 68, 17, shadeCore, 0.16).setDepth(1.18)
 
-    // 树荫草地上的自然细节点缀（几片落叶轻落于树荫中）
-    const groundLeaves: ReadonlyArray<readonly [number, number, number]> = [
-      [-34, 6, 0.2], [-22, 13, -0.35], [22, 11, 0.5], [38, 4, -0.25], [8, 15, 0.15],
-    ]
-    for (const [dx, dy, rot] of groundLeaves) {
-      scene.add
-        .image(ANCIENT_TREE.x + dx, ANCIENT_TREE.y + dy, 'tree-leaf-oak-v1')
-        .setRotation(rot)
-        .setAlpha(0.72)
-        .setDepth(1.24)
+    if (!winter) {
+      const groundLeaves: ReadonlyArray<readonly [number, number, number]> = [
+        [-34, 6, 0.2], [-22, 13, -0.35], [22, 11, 0.5], [38, 4, -0.25], [8, 15, 0.15],
+      ]
+      for (const [dx, dy, rot] of groundLeaves) {
+        scene.add
+          .image(ANCIENT_TREE.x + dx, ANCIENT_TREE.y + dy, 'tree-leaf-oak-v1')
+          .setRotation(rot)
+          .setAlpha(0.72)
+          .setDepth(1.24)
+      }
     }
 
     const spots: ReadonlyArray<readonly [number, number, number]> = [
       [-36, 4, 8], [-22, 10, 7], [-11, 15, 6], [6, 14, 7],
       [22, 11, 8], [35, 5, 7], [-28, -4, 6], [28, -3, 6],
     ]
+    const spotColor = winter ? 0xfffaf0 : 0xf6e89f
     for (let i = 0; i < spots.length; i++) {
       const [dx, dy, w] = spots[i]
       const rect = scene.add
-        .ellipse(ANCIENT_TREE.x + dx, ANCIENT_TREE.y + dy, w, Math.max(2, Math.round(w * 0.44)), 0xf6e89f, 0.22)
+        .ellipse(ANCIENT_TREE.x + dx, ANCIENT_TREE.y + dy, w, Math.max(2, Math.round(w * 0.44)), spotColor, 0.22)
         .setDepth(1.32)
       this.dappledSpots.push({ rect, bx: ANCIENT_TREE.x + dx, by: ANCIENT_TREE.y + dy, phase: i * 1.15 })
     }
@@ -126,12 +133,12 @@ export class IslandTreesController {
     const canopyPivotOffset = ANCIENT_OAK_META.trunkAnchorY - ANCIENT_OAK_META.canopyPivotY
 
     scene.add
-      .image(ANCIENT_TREE.x, ANCIENT_TREE.y, ANCIENT_TRUNK_KEY)
+      .image(ANCIENT_TREE.x, ANCIENT_TREE.y, winter ? WINTER_ISLAND_KEYS.ancientOakTrunk : ANCIENT_TRUNK_KEY)
       .setOrigin(0.5, trunkOriginY)
       .setDepth(ANCIENT_TREE.y)
     const ancientCanopyY = ANCIENT_TREE.y - canopyPivotOffset
     const ancientCanopy = scene.add
-      .image(ANCIENT_TREE.x, ancientCanopyY, ANCIENT_CANOPY_KEY)
+      .image(ANCIENT_TREE.x, ancientCanopyY, winter ? WINTER_ISLAND_KEYS.ancientOakCanopy : ANCIENT_CANOPY_KEY)
       .setOrigin(0.5, canopyOriginY)
       .setDepth(ANCIENT_TREE.y + 22)
 
@@ -154,17 +161,21 @@ export class IslandTreesController {
     this.trees.push(this.ancient)
     this.attachTapZone(this.ancient, 92, 92, -46, onTreeTap)
 
-    // 2. 全岛 18 棵普通橡树 / 橄榄树（64x72 同画布双层 16-bit PNG，树根纯净零绿草）
+    // 2. 全岛 18 棵普通橡树 / 橄榄树（64x72 同画布双层 16-bit PNG，冬季自动切换覆雪冠与冷蓝雪影）
     const regTrunkOriginY = ISLAND_TREE_META.trunkAnchorY / ISLAND_TREE_META.height
     const regCanopyOriginY = ISLAND_TREE_META.canopyPivotY / ISLAND_TREE_META.height
     const regCanopyOffset = ISLAND_TREE_META.trunkAnchorY - ISLAND_TREE_META.canopyPivotY
+    const regShadowCol = winter ? 0x6486ac : 0x345b40
     ISLAND_TREES.forEach((spec: IslandTreeSpec, i: number) => {
       const keys = ISLAND_TREE_KEYS[spec.kind]
-      scene.add.ellipse(spec.x + 4, spec.y + 1, 38, 9, 0x345b40, 0.2).setDepth(1)
+      const canopyKey = winter
+        ? (spec.kind === 'oak' ? WINTER_ISLAND_KEYS.oakCanopy : WINTER_ISLAND_KEYS.oliveCanopy)
+        : keys.canopy
+      scene.add.ellipse(spec.x + 4, spec.y + 1, 38, 9, regShadowCol, winter ? 0.24 : 0.2).setDepth(1)
       scene.add.image(spec.x, spec.y, keys.trunk).setOrigin(0.5, regTrunkOriginY).setDepth(spec.y)
       const canopyBaseY = spec.y - regCanopyOffset
       const canopy = scene.add
-        .image(spec.x, canopyBaseY, keys.canopy)
+        .image(spec.x, canopyBaseY, canopyKey)
         .setOrigin(0.5, regCanopyOriginY)
         .setDepth(spec.y + 14)
       const live: LiveTree = {
@@ -336,11 +347,12 @@ export class IslandTreesController {
     eventBus.emit('TREE_SFX', { kind: 'rustle' })
     if (reducedMotion) return true
 
-    const leafCount = tree.kind === 'ancient' ? 10 : 5
+    const leafCount = tree.kind === 'ancient' ? (this.winter ? 14 : 10) : (this.winter ? 8 : 5)
     const spreadX = tree.kind === 'ancient' ? 48 : 18
     for (let i = 0; i < leafCount; i++) {
-      const key =
-        tree.nearGarden && i % 3 === 0
+      const key = this.winter
+        ? (i % 3 === 0 ? 'tree-ice-spark-v1' : 'tree-snow-puff-v1')
+        : tree.nearGarden && i % 3 === 0
           ? 'tree-petal-v1'
           : tree.kind === 'olive'
             ? 'tree-leaf-olive-v1'
@@ -350,16 +362,51 @@ export class IslandTreesController {
       const img = this.scene.add.image(lx, ly, key).setDepth(tree.y + 24)
       this.leaves.push({
         img,
-        vx: (Math.random() - 0.35) * 16,
-        vy: 14 + Math.random() * 14,
+        vx: (Math.random() - 0.42) * (this.winter ? 14 : 16),
+        vy: (this.winter ? 16 : 14) + Math.random() * 14,
         swayPhase: Math.random() * Math.PI * 2,
         age: 0,
-        maxAge: 1450 + Math.random() * 650,
+        maxAge: (this.winter ? 1250 : 1450) + Math.random() * 650,
       })
     }
 
     const isNight = hour < 5.8 || hour >= 19.2
     this.ecoSeq += 1
+    if (this.winter) {
+      // 冬季摇树：簌簌落雪伴随细碎冰晶微光，偶有枝头红胸知更鸟惊飞
+      const sparkCount = tree.kind === 'ancient' ? 7 : 4
+      for (let i = 0; i < sparkCount; i++) {
+        const fx = tree.x + (Math.random() - 0.5) * spreadX * 1.6
+        const fy = tree.y - (tree.kind === 'ancient' ? 54 : 28) + (Math.random() - 0.5) * 16
+        const rect = this.scene.add
+          .rectangle(fx, fy, 2, 2, i % 2 === 0 ? 0xfcfaf4 : 0xc8e8ff, 0.92)
+          .setDepth(5132)
+          .setBlendMode(Phaser.BlendModes.ADD)
+        this.fireflies.push({
+          rect,
+          vx: (Math.random() - 0.5) * 20,
+          vy: 10 + Math.random() * 14,
+          phase: Math.random() * Math.PI * 2,
+          age: 0,
+          maxAge: 1350 + Math.random() * 550,
+        })
+      }
+      if (!isNight && this.ecoSeq % 3 === 2) {
+        const dir = Math.random() < 0.5 ? -1 : 1
+        const img = this.scene.add
+          .image(tree.x + dir * 6, tree.y - (tree.kind === 'ancient' ? 50 : 34), 'tree-robin-0')
+          .setFlipX(dir < 0)
+          .setDepth(4400)
+        this.birds.push({
+          img,
+          vx: dir * (46 + Math.random() * 14),
+          vy: -20 - Math.random() * 10,
+          age: 0,
+          maxAge: 1850,
+        })
+      }
+      return true
+    }
     if (isNight) {
       const count = tree.kind === 'ancient' ? 6 : 4
       for (let i = 0; i < count; i++) {
@@ -456,7 +503,9 @@ export class IslandTreesController {
         this.restLeafClock = 0
         const host = this.trees.find((t) => t.id === restingTreeId)
         if (host) {
-          const key = host.kind === 'olive' ? 'tree-leaf-olive-v1' : 'tree-leaf-oak-v1'
+          const key = this.winter
+            ? 'tree-snow-puff-v1'
+            : (host.kind === 'olive' ? 'tree-leaf-olive-v1' : 'tree-leaf-oak-v1')
           const img = this.scene.add
             .image(host.x + (Math.random() - 0.5) * 26, host.y - 34, key)
             .setDepth(host.y + 22)
@@ -530,7 +579,8 @@ export class IslandTreesController {
       b.img.x += b.vx * dt
       b.img.y += (b.vy + Math.sin(b.age * 0.015) * 10) * dt
       const frame = Math.floor(b.age / 130) % 2
-      b.img.setTexture(`tree-bird-${frame}`).setAlpha(p > 0.78 ? (1 - p) / 0.22 : 1)
+      const birdPrefix = this.winter ? 'tree-robin' : 'tree-bird'
+      b.img.setTexture(`${birdPrefix}-${frame}`).setAlpha(p > 0.78 ? (1 - p) / 0.22 : 1)
     }
 
     // 更新夜晚摇树惊起的萤火虫

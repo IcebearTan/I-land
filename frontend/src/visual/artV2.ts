@@ -100,6 +100,20 @@ export const HOME_DECOR_KEYS = {
   stockings_garland: 'home-decor-stockings-garland-v3b',
 } as const
 
+/** 阶段 3C · 凛冬初雪主岛 10 件 16-bit 覆雪精灵 PNG（古树/树木/建筑/花棚/户外道具）。 */
+export const WINTER_ISLAND_KEYS = {
+  ancientOakTrunk: 'winter-ancient-oak-trunk-v3c',
+  ancientOakCanopy: 'winter-ancient-oak-canopy-v3c',
+  oakCanopy: 'winter-oak-canopy-v3c',
+  oliveCanopy: 'winter-olive-canopy-v3c',
+  cottage: 'winter-cottage-v3c',
+  lighthouse: 'winter-lighthouse-v3c',
+  gardenArch: 'winter-garden-arch-v3c',
+  mailbox: 'winter-mailbox-v3c',
+  bench: 'winter-bench-v3c',
+  lantern: 'winter-lantern-v3c',
+} as const
+
 /** 阶段 2.5D · 海风花圃 16-bit 纤细花卉与 1:1 双帧蝴蝶图集（74 帧）+ 9 件独立园艺道具与绣球灌木。 */
 export const GARDEN_FLOWERS_ATLAS = 'art-v2-garden-flowers'
 export const GARDEN_ART_KEYS = {
@@ -226,6 +240,18 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(HOME_DECOR_KEYS.tartan_mat, '/art-v2/home/decor-tartan-mat.png')
   scene.load.image(HOME_DECOR_KEYS.holly_wreath, '/art-v2/home/decor-holly-wreath.png')
   scene.load.image(HOME_DECOR_KEYS.stockings_garland, '/art-v2/home/decor-stockings-garland.png')
+
+  // Phase 3C · 10 Winter Main Island snow-covered 16-bit PNGs
+  scene.load.image(WINTER_ISLAND_KEYS.ancientOakTrunk, '/art-v2/winter/ancient-oak-trunk-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.ancientOakCanopy, '/art-v2/winter/ancient-oak-canopy-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.oakCanopy, '/art-v2/winter/oak-canopy-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.oliveCanopy, '/art-v2/winter/olive-canopy-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.cottage, '/art-v2/winter/cottage-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.lighthouse, '/art-v2/winter/lighthouse-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.gardenArch, '/art-v2/winter/garden-arch-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.mailbox, '/art-v2/winter/mailbox-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.bench, '/art-v2/winter/bench-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.lantern, '/art-v2/winter/lantern-winter.png')
 
   // Phase 2.5D · GardenScene 16-bit flowers/butterflies atlas + 9 props & coastal hydrangeas
   scene.load.atlas(

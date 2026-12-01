@@ -57,6 +57,35 @@ function buildTreeEcoSprites(scene: Phaser.Scene): void {
     b.texture(scene, `tree-bird-${frame}`)
   }
 
+  // 阶段 3C · 冬季摇树专属粒子：蓬松落雪团、冰晶微星、红胸冬日知更鸟
+  const snowPuff = new PixelArt(4, 3)
+  snowPuff.rect(1, 0, 2, 1, '#fcfaf4')
+  snowPuff.rect(0, 1, 4, 1, '#eef5fc')
+  snowPuff.rect(1, 2, 2, 1, '#bfd5e8')
+  snowPuff.texture(scene, 'tree-snow-puff-v1')
+
+  const iceSpark = new PixelArt(3, 3)
+  iceSpark.rect(1, 0, 1, 3, '#d4eefc')
+  iceSpark.rect(0, 1, 3, 1, '#d4eefc')
+  iceSpark.rect(1, 1, 1, 1, '#fcfaf4')
+  iceSpark.texture(scene, 'tree-ice-spark-v1')
+
+  for (let frame = 0; frame < 2; frame++) {
+    const r = new PixelArt(8, 6)
+    r.rect(2, 2, 4, 3, '#7b5844')
+    r.rect(4, 3, 3, 2, '#d85b4c') // 红胸脯
+    r.rect(5, 2, 2, 1, '#9c735a')
+    r.rect(7, 3, 1, 1, '#f3b758')
+    r.rect(5, 2, 1, 1, '#2b1710')
+    if (frame === 0) {
+      r.rect(1, 0, 3, 2, '#5a3d2d')
+      r.rect(2, 1, 2, 1, '#a9846a')
+    } else {
+      r.rect(1, 3, 3, 2, '#5a3d2d')
+    }
+    r.texture(scene, `tree-robin-${frame}`)
+  }
+
   // 树下时间胶囊极克制自然痕迹（松动新土 / 鹅卵石 / 三叶草 / 久未开启时盛开的小野花）
   const soil = new PixelArt(9, 5)
   soil.rect(2, 1, 5, 1, '#a97349')

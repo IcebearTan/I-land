@@ -79,7 +79,7 @@ export function landDistance(x: number, y: number): number {
   const dx = (x - WORLD.cx) / WORLD.rx, dy = (y - WORLD.cy) / WORLD.ry
   return Math.hypot(dx, dy) / coastRadius(Math.atan2(dy, dx))
 }
-function terrain(scene: Phaser.Scene): void {
+function terrain(scene: Phaser.Scene, winter = false): void {
   const tex = (
     scene.textures.exists(ISLAND_GROUND_KEY)
       ? scene.textures.get(ISLAND_GROUND_KEY)
@@ -87,12 +87,17 @@ function terrain(scene: Phaser.Scene): void {
   ) as Phaser.Textures.CanvasTexture | null
   if (!tex) return
   const ctx = tex.getContext()
-  paintIslandTerrain(ctx)
-  paintIslandZones(ctx)
+  paintIslandTerrain(ctx, winter)
+  paintIslandZones(ctx, winter)
   tex.refresh()
 }
 
-function shoreWaves(scene: Phaser.Scene): void {
+function shoreWaves(scene: Phaser.Scene, winter = false): void {
+  const crestHi = winter ? '#f4f9fc' : '#f5eee2'
+  const crestMid = winter ? '#d4ecf6' : '#e0f0f2'
+  const trail = winter ? '#a9d6e8' : '#c8e4ea'
+  const swellHi = winter ? '#cce8f4' : '#d8eef2'
+  const swellLo = winter ? '#7eb8d6' : '#9ed0e0'
   for (let frame = 0; frame < ISLAND_WAVE_FRAMES; frame++) {
     const key = `island-waves-${frame}`
     const tex = (
@@ -124,12 +129,12 @@ function shoreWaves(scene: Phaser.Scene): void {
 
         if (distCrest < 0.0068) {
           if (surge < -0.22 && hash2(x + frame * 7, y) < 0.38) continue
-          ctx.fillStyle = distCrest < 0.0036 ? '#f5eee2' : '#e0f0f2'
+          ctx.fillStyle = distCrest < 0.0036 ? crestHi : crestMid
           ctx.fillRect(x, y, 1, 1)
           continue
         }
         if (d > crestD && d < crestD + 0.016 && (surge > 0.25 || ((x + y) & 1) === 0)) {
-          ctx.fillStyle = '#c8e4ea'
+          ctx.fillStyle = trail
           ctx.fillRect(x, y, 1, 1)
           continue
         }
@@ -139,16 +144,15 @@ function shoreWaves(scene: Phaser.Scene): void {
           const cycle = (((frame / ISLAND_WAVE_FRAMES) + Math.sin(angle * 4 + 1.1) * 0.14) % 1 + 1) % 1
           const swellD = 1.145 - cycle * 0.095
           if (cycle > 0.08 && cycle < 0.92 && Math.abs(d - swellD) < 0.0048) {
-            ctx.fillStyle = cycle > 0.22 && cycle < 0.78 ? '#d8eef2' : '#9ed0e0'
+            ctx.fillStyle = cycle > 0.22 && cycle < 0.78 ? swellHi : swellLo
             ctx.fillRect(x, y, 1, 1)
           }
         }
       }
     }
 
-    // Gentle 1px foam lapping along the submerged wooden dock edges
     const dockShift = Math.round(Math.sin(phi))
-    ctx.fillStyle = '#f5eee2'
+    ctx.fillStyle = crestHi
     for (let y = DOCK.top + 22; y < DOCK.bottom - 2; y += 9) {
       const py = y + (frame % 2)
       ctx.fillRect(DOCK.left - 2, py, 2, 1)
@@ -203,9 +207,9 @@ export const OBSTACLES: Obstacle[] = [
   { x: ANCIENT_TREE.x - 16, y: ANCIENT_TREE.y - 14, w: 32, h: 12 },
   ...ISLAND_TREES.map(t => ({ x: t.x - 5, y: t.y - 5, w: 10, h: 7 })),
 ]
-export function createIslandArt(scene: Phaser.Scene): void {
-  terrain(scene)
-  shoreWaves(scene)
+export function createIslandArt(scene: Phaser.Scene, winter = false): void {
+  terrain(scene, winter)
+  shoreWaves(scene, winter)
   buildCottageArt(scene)
   buildIslandSceneryArt(scene)
   buildAncientTreeArt(scene)

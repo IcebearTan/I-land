@@ -39,3 +39,4 @@ Editable sources and integration notes live in `docs/planning/designs/art-02/`. 
 - `art-v2/study/` (7 PNGs + 1 JSON): 星光阁楼书房 6 件雕花暖橡木大件 PNG（`study-rug`、`study-hatch`、`study-bookshelf`、`study-clock`、`study-desk`、`study-window-frame`）+ 20 帧动态状态道具图集（`study-props-atlas.{png,json}`，含 3 态银行家台灯、开合手账本、签名茶杯与热气、瓷瓶玫瑰、4 帧呼吸小橘猫、空椅/前层椅背；壁灯直接复用 1F `home/wall-sconce.png`）
 - `art-v2/characters*` & `home/home-wardrobe.png` (Phase 3A): 4 套 56 帧角色穿搭图集（`default`/`summer_cat`/`winter`/`christmas`）+ 8 张 `32x32` HUD 头像 + 客厅玄关衣帽架 `home-wardrobe.png`
 - `art-v2/home/{home-warehouse-chest,parcel-kraft-red,parcel-pine-gold,decor-*}.png` (Phase 3B, 13 PNGs): 客厅雕花橡木共享储物箱、2 款圣诞快递盒与首批 10 款客厅圣诞自由摆放装饰（星光圣诞松树、缎带礼盒堆、暖光木雕驯鹿、胡桃夹子卫兵、姜饼小屋茶几、雪花水晶球座、拐杖糖松枝篮、冬日格子门垫、冬青铃铛花环、壁炉圣诞袜挂饰）
+- `art-v2/winter/*.png` (Phase 3C, 10 PNGs): 凛冬初雪主岛全套覆雪精灵（`ancient-oak-{trunk,canopy}-winter`、`{oak,olive}-canopy-winter`、`cottage-winter`、`lighthouse-winter`、`garden-arch-winter`、`mailbox-winter`、`bench-winter`、`lantern-winter`）

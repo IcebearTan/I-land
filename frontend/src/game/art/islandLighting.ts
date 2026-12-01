@@ -42,6 +42,20 @@ const LAND_AMBIENT_STOPS: ReadonlyArray<{ h: number; rgb: readonly [number, numb
   { h: 24, rgb: [112, 108, 158] },
 ]
 
+const WINTER_LAND_AMBIENT_STOPS: ReadonlyArray<{ h: number; rgb: readonly [number, number, number] }> = [
+  { h: 0, rgb: [104, 116, 170] },    // crisp velvety snow-night sapphire indigo
+  { h: 5, rgb: [110, 120, 174] },
+  { h: 6.4, rgb: [232, 200, 218] },  // pale rose-frost dawn
+  { h: 7.8, rgb: [252, 248, 246] },
+  { h: 8.5, rgb: [248, 250, 255] },  // crisp bright winter daylight
+  { h: 15.8, rgb: [248, 250, 255] },
+  { h: 17.3, rgb: [246, 202, 178] }, // winter apricot low-sun golden hour
+  { h: 18.6, rgb: [188, 158, 194] }, // snowy lilac twilight
+  { h: 19.7, rgb: [122, 130, 180] }, // cool dusk blue
+  { h: 20.6, rgb: [104, 116, 170] }, // starry snow night
+  { h: 24, rgb: [104, 116, 170] },
+]
+
 const FIREFLY_ANCHORS: ReadonlyArray<readonly [number, number]> = [
   [148, 266], [176, 286], [194, 256], [162, 304],
   [214, 154], [254, 138], [312, 146], [358, 166],
@@ -61,10 +75,11 @@ interface Firefly {
 interface LiveGlint { spec: SeaGlintSpec; sprite: Phaser.GameObjects.Rectangle }
 interface LiveStar { spec: SeaStarSpec; sprite: Phaser.GameObjects.Rectangle }
 
-function ambientAtHour(hour: number): [number, number, number] {
+function ambientAtHour(hour: number, winter = false): [number, number, number] {
   const h = ((hour % 24) + 24) % 24
-  for (let i = 0; i < LAND_AMBIENT_STOPS.length - 1; i++) {
-    const a = LAND_AMBIENT_STOPS[i], b = LAND_AMBIENT_STOPS[i + 1]
+  const stops = winter ? WINTER_LAND_AMBIENT_STOPS : LAND_AMBIENT_STOPS
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = stops[i], b = stops[i + 1]
     if (h >= a.h && h <= b.h) {
       const t = b.h === a.h ? 0 : (h - a.h) / (b.h - a.h)
       return [
@@ -75,6 +90,12 @@ function ambientAtHour(hour: number): [number, number, number] {
     }
   }
   return [255, 255, 255]
+}
+
+function winterSunWeight(hour: number): number {
+  const h = ((hour % 24) + 24) % 24
+  if (h < 7.2 || h > 16.8) return 0
+  return Math.sin(((h - 7.2) / 9.6) * Math.PI)
 }
 
 export function islandLampStrength(hour: number): number {
@@ -173,7 +194,7 @@ export class IslandLighting {
   private readonly seaStars: LiveStar[] = []
   private lastStaticKey = ''
 
-  constructor(private readonly scene: Phaser.Scene, initialTowerColor: number) {
+  constructor(private readonly scene: Phaser.Scene, initialTowerColor: number, private readonly winter = false) {
     placeIslandNightProps(scene)
     ensureGpuLightSprites(scene)
     this.lightTex = this.ensureCanvas(LIGHTMAP_KEY)
@@ -275,7 +296,10 @@ export class IslandLighting {
       .setScale(1.05, 0.65).setDepth(5121).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0)
 
     FIREFLY_ANCHORS.forEach(([bx, by], i) => {
-      const sprite = scene.add.rectangle(bx, by, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1, i % 2 === 0 ? 0xffe699 : 0xd8f29e, 0)
+      const moteColor = this.winter
+        ? (i % 2 === 0 ? 0xdcf0ff : 0xfff2cc)
+        : (i % 2 === 0 ? 0xffe699 : 0xd8f29e)
+      const sprite = scene.add.rectangle(bx, by, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1, moteColor, 0)
         .setDepth(5130).setBlendMode(Phaser.BlendModes.ADD)
       this.fireflies.push({
         sprite, bx, by, phase: i * 1.17, rx: 6 + (i % 4) * 3, ry: 4 + (i % 3) * 2, speed: 0.00055 + (i % 4) * 0.00014,
@@ -303,9 +327,10 @@ export class IslandLighting {
   update(state: IslandLightState, force = false): void {
     const lamp = islandLampStrength(state.hour)
     const dusk = duskGlowWeight(state.hour)
-    const [ar, ag, ab] = ambientAtHour(state.hour)
+    const winterSun = this.winter ? winterSunWeight(state.hour) : 0
+    const [ar, ag, ab] = ambientAtHour(state.hour, this.winter)
     const needsTint = ar < 254 || ag < 254 || ab < 254
-    const needsBloom = lamp > 0.02 || dusk > 0.02 || state.studyRoofLit
+    const needsBloom = lamp > 0.02 || dusk > 0.02 || winterSun > 0.02 || state.studyRoofLit
 
     this.lightImg.setVisible(needsTint)
     this.bloomImg.setVisible(needsBloom)
@@ -314,11 +339,11 @@ export class IslandLighting {
 
     // 1. Re-bake STATIC lightmaps ONLY when ambient/lamp/study/towerColor actually changes (~once every few minutes!)
     if (needsTint || needsBloom) {
-      const staticKey = `${ar}:${ag}:${ab}:${Math.round(lamp * 40)}:${Math.round(dusk * 20)}:${state.towerColor}:${state.studyRoofLit ? 1 : 0}`
+      const staticKey = `${this.winter ? 1 : 0}:${ar}:${ag}:${ab}:${Math.round(lamp * 40)}:${Math.round(dusk * 20)}:${Math.round(winterSun * 10)}:${state.towerColor}:${state.studyRoofLit ? 1 : 0}`
       if (force || staticKey !== this.lastStaticKey) {
         this.lastStaticKey = staticKey
         if (needsTint) this.paintStaticLightmap(ar, ag, ab, lamp, state)
-        if (needsBloom) this.paintStaticBloom(lamp, dusk, state)
+        if (needsBloom) this.paintStaticBloom(lamp, dusk, winterSun, state)
       }
     }
 
@@ -451,10 +476,20 @@ export class IslandLighting {
     this.lightTex.refresh()
   }
 
-  private paintStaticBloom(lamp: number, dusk: number, state: IslandLightState): void {
+  private paintStaticBloom(lamp: number, dusk: number, winterSun: number, state: IslandLightState): void {
     const ctx = this.bloomTex.getContext()
     ctx.clearRect(0, 0, LW, LH)
     ctx.globalCompositeOperation = 'lighter'
+
+    if (winterSun > 0.02) {
+      // 凛冬白昼低角度暖阳斜洒（左上暖金轻洗，让粉雪高光温润柔和）
+      const wg = ctx.createLinearGradient(0, 0, LW * 0.9, LH * 0.85)
+      wg.addColorStop(0, `rgba(255, 232, 186, ${0.14 * winterSun})`)
+      wg.addColorStop(0.5, `rgba(255, 224, 174, ${0.055 * winterSun})`)
+      wg.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.fillStyle = wg
+      ctx.fillRect(0, 0, LW, LH)
+    }
 
     if (dusk > 0.02) {
       const g = ctx.createLinearGradient(0, 0, LW, LH)

@@ -1,6 +1,6 @@
 import { hash2 } from '../art'
 
-export type StoneSurface = 'dirt' | 'gravel' | 'grass' | 'sand' | 'terrace'
+export type StoneSurface = 'dirt' | 'gravel' | 'grass' | 'sand' | 'terrace' | 'snow'
 
 export interface StonePalette {
   hi: string
@@ -45,6 +45,7 @@ const SURFACE_SEAMS: Record<StoneSurface, readonly [string, string]> = {
   grass: ['#669e52', '#4f8542'],
   sand: ['#cfb687', '#b59a6b'],
   terrace: ['#b8ad90', '#9f9478'],
+  snow: ['#b2c8dc', '#94b1cc'],
 }
 
 // 10 种手工修边的天然步石轮廓：0–5 适合花圃中大尺幅，6–9 适合主岛紧凑尺幅
@@ -178,7 +179,7 @@ export function drawCompanionPebble(
   px(ctx, ox + w - 1, oy + 1, 1, 1, pal.bevel)
 }
 
-/** 石缝间轻盈的小苔草芽（柔化石板边缘，自然融入草坪与泥径）。 */
+/** 石缝间轻盈的小苔草芽（冬季自动转为霜雪芽与冬青红果）。 */
 export function drawMossWisp(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -186,9 +187,16 @@ export function drawMossWisp(
   blossom = false,
   offsetX = 0,
   offsetY = 0,
+  winter = false,
 ): void {
   const ox = Math.floor(x) + offsetX
   const oy = Math.floor(y) + offsetY
+  if (winter) {
+    px(ctx, ox, oy + 1, 3, 1, '#9ab8d4')
+    px(ctx, ox + 1, oy, 2, 1, '#eef5fc')
+    if (blossom) px(ctx, ox + 1, oy, 1, 1, '#d94848')
+    return
+  }
   px(ctx, ox, oy + 1, 3, 1, '#5d974e')
   px(ctx, ox + 1, oy, 2, 1, '#85bf62')
   if (blossom) px(ctx, ox + 1, oy, 1, 1, '#fff6db')

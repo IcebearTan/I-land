@@ -29,4 +29,6 @@
   - [3a-wardrobe-4-outfits-and-rack.png](phase3-winter-christmas/3a-wardrobe-4-outfits-and-rack.png)：双人 4 套完整穿搭（日常 / 夏日黑猫纪念装 / 暖冬围巾大衣 / 圣诞欢聚毛衣）与玄关衣帽架
 - **3B 共享仓库、圣诞快递与客厅自由装饰**：
   - [3b-warehouse-parcels-and-10-decors.png](phase3-winter-christmas/3b-warehouse-parcels-and-10-decors.png)：雕花橡木共享储物箱、2 款手工圣诞快递盒、首批 10 款圣诞客厅装饰（含贴地/贴墙独立阴影昼夜合成效果）
-- *(后续 3C 冬季主岛、3D 圣诞装修小人队与 3E 终审预览板将持续自动归档于此)*
+- **3C 凛冬初雪主岛大换肤**：
+  - [3c-winter-island-overhaul.png](phase3-winter-christmas/3c-winter-island-overhaul.png)：10 件主岛覆雪 16-bit 精灵（古橡树积雪干/冠、橡树/橄榄树雪冠、覆雪星光小屋、覆雪灯语灯塔、冬日松枝花棚、积雪信箱/长椅/路灯）与凛冬白昼暖阳 / 星夜灯火全岛实景预览
+- *(后续 3D 圣诞装修小人队与 3E 子场景冬日联动预览板将持续自动归档于此)*
