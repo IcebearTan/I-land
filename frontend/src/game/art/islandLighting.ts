@@ -1,6 +1,8 @@
 import Phaser from 'phaser'
 import { COTTAGE_META } from './cottage'
 import { ANCIENT_TREE, GARDEN_ARCH, HOME, LAMPS, landDistance, TOWER, WORLD } from './island'
+import { getFestivalLightSpecs } from './islandFestivalDecor'
+import type { SeasonMode } from '../../visual/season'
 import {
   ANCIENT_TREE_NIGHT_LIGHTS,
   buildSeaBeamGlints,
@@ -194,7 +196,10 @@ export class IslandLighting {
   private readonly seaStars: LiveStar[] = []
   private lastStaticKey = ''
 
-  constructor(private readonly scene: Phaser.Scene, initialTowerColor: number, private readonly winter = false) {
+  private readonly winter: boolean
+
+  constructor(private readonly scene: Phaser.Scene, initialTowerColor: number, private readonly season: SeasonMode = 'default') {
+    this.winter = season !== 'default'
     placeIslandNightProps(scene)
     ensureGpuLightSprites(scene)
     this.lightTex = this.ensureCanvas(LIGHTMAP_KEY)
@@ -339,7 +344,7 @@ export class IslandLighting {
 
     // 1. Re-bake STATIC lightmaps ONLY when ambient/lamp/study/towerColor actually changes (~once every few minutes!)
     if (needsTint || needsBloom) {
-      const staticKey = `${this.winter ? 1 : 0}:${ar}:${ag}:${ab}:${Math.round(lamp * 40)}:${Math.round(dusk * 20)}:${Math.round(winterSun * 10)}:${state.towerColor}:${state.studyRoofLit ? 1 : 0}`
+      const staticKey = `${this.season}:${ar}:${ag}:${ab}:${Math.round(lamp * 40)}:${Math.round(dusk * 20)}:${Math.round(winterSun * 10)}:${state.towerColor}:${state.studyRoofLit ? 1 : 0}`
       if (force || staticKey !== this.lastStaticKey) {
         this.lastStaticKey = staticKey
         if (needsTint) this.paintStaticLightmap(ar, ag, ab, lamp, state)
@@ -465,6 +470,11 @@ export class IslandLighting {
       const [tr, tg, tb] = unpackRgb(state.towerColor)
       addRadial(ctx, TOWER.x * S, (TOWER.y - 84) * S, 36, 26, `rgba(${tr},${tg},${tb},${0.86 * lamp})`, `rgba(${tr},${tg},${tb},${0.36 * lamp})`)
       addRadial(ctx, (TOWER.x + 4) * S, (TOWER.y - 16) * S, 30, 20, `rgba(255, 210, 138, ${0.68 * lamp})`, `rgba(212, 148, 86, ${0.3 * lamp})`)
+      // Phase 3D festive garlands, outdoor Christmas pine, pier pillars & cohesive shoreline lanterns
+      for (const fl of getFestivalLightSpecs(this.season)) {
+        const fa = fl.strength * lamp
+        addRadial(ctx, fl.x * S, fl.y * S, fl.rx, fl.ry, `rgba(255, 212, 136, ${fa})`, `rgba(214, 146, 82, ${fa * 0.42})`)
+      }
     }
 
     if (state.studyRoofLit) {
@@ -522,6 +532,10 @@ export class IslandLighting {
       const [tr, tg, tb] = unpackRgb(state.towerColor)
       addRadial(ctx, TOWER.x * S, (TOWER.y - 84) * S, 24, 18, `rgba(${tr},${tg},${tb},${0.42 * lamp})`, `rgba(${tr},${tg},${tb},${0.15 * lamp})`)
       addRadial(ctx, (TOWER.x + 9.5) * S, (TOWER.y - 22) * S, 10, 9, `rgba(255, 214, 128, ${0.26 * lamp})`, `rgba(255, 166, 82, ${0.09 * lamp})`)
+      for (const fl of getFestivalLightSpecs(this.season)) {
+        const fb = fl.strength * 0.34 * lamp
+        addRadial(ctx, fl.x * S, fl.y * S, fl.bloomR, fl.bloomR * 0.85, `rgba(255, 214, 132, ${fb})`, `rgba(255, 164, 78, ${fb * 0.36})`)
+      }
     }
 
     if (state.studyRoofLit) {

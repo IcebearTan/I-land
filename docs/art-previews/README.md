@@ -31,4 +31,6 @@
   - [3b-warehouse-parcels-and-10-decors.png](phase3-winter-christmas/3b-warehouse-parcels-and-10-decors.png)：雕花橡木共享储物箱、2 款手工圣诞快递盒、首批 10 款圣诞客厅装饰（含贴地/贴墙独立阴影昼夜合成效果）
 - **3C 凛冬初雪主岛大换肤**：
   - [3c-winter-island-overhaul.png](phase3-winter-christmas/3c-winter-island-overhaul.png)：10 件主岛覆雪 16-bit 精灵（古橡树积雪干/冠、橡树/橄榄树雪冠、覆雪星光小屋、覆雪灯语灯塔、冬日松枝花棚、积雪信箱/长椅/路灯）与凛冬白昼暖阳 / 星夜灯火全岛实景预览
-- *(后续 3D 圣诞装修小人队与 3E 子场景冬日联动预览板将持续自动归档于此)*
+- **3D 建筑小矮人圣诞装修队与圣诞盛装主岛**：
+  - [3d-christmas-crew-and-decor.png](phase3-winter-christmas/3d-christmas-crew-and-decor.png)：3 位建筑小矮人 24 帧 `24×24` 精灵图集 + 5 件独立 16-bit 建筑彩灯松枝 PNG + 13 件户外与围岛一圈圣诞/施工布景 PNG（雕花原木弯臂提灯、北欧雪球暖烛灯、微灯覆雪冬青丛、庭院圣诞松树、雪人、礼盒红橇与码头原木花柱），以及 `winter_prep` 施工白昼 / `christmas` 盛装星夜全岛实景对比
+- *(后续 3E 子场景冬日联动预览板将持续自动归档于此)*

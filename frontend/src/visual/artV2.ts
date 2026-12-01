@@ -114,6 +114,29 @@ export const WINTER_ISLAND_KEYS = {
   lantern: 'winter-lantern-v3c',
 } as const
 
+/** 阶段 3D · 建筑小矮人圣诞装修队 24 帧图集 + 18 件独立圣诞彩灯、环岛温润提灯与节日布景 PNG。 */
+export const DECORATOR_CREW_ATLAS = 'art-v2-decorator-crew-v3d'
+export const XMAS_ISLAND_KEYS = {
+  snowmanPrep: 'xmas-snowman-prep-v3d',
+  snowmanFull: 'xmas-snowman-full-v3d',
+  ladder: 'xmas-ladder-v3d',
+  decorCrate: 'xmas-decor-crate-v3d',
+  outdoorTree: 'xmas-outdoor-tree-v3d',
+  doorWreath: 'xmas-door-wreath-v3d',
+  lampBow: 'xmas-lamp-bow-v3d',
+  pierPost: 'xmas-pier-post-v3d',
+  giftSled: 'xmas-gift-sled-v3d',
+  oakStar: 'xmas-oak-star-v3d',
+  eavesGarlandFull: 'xmas-eaves-garland-full-v3d',
+  eavesGarlandPrep: 'xmas-eaves-garland-prep-v3d',
+  gableGarland: 'xmas-gable-garland-v3d',
+  archGarland: 'xmas-arch-garland-v3d',
+  towerGarland: 'xmas-tower-garland-v3d',
+  shoreLantern: 'xmas-shore-lantern-v3d',
+  snowLantern: 'xmas-snow-lantern-v3d',
+  hollyBush: 'xmas-holly-bush-v3d',
+} as const
+
 /** 阶段 2.5D · 海风花圃 16-bit 纤细花卉与 1:1 双帧蝴蝶图集（74 帧）+ 9 件独立园艺道具与绣球灌木。 */
 export const GARDEN_FLOWERS_ATLAS = 'art-v2-garden-flowers'
 export const GARDEN_ART_KEYS = {
@@ -252,6 +275,31 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(WINTER_ISLAND_KEYS.mailbox, '/art-v2/winter/mailbox-winter.png')
   scene.load.image(WINTER_ISLAND_KEYS.bench, '/art-v2/winter/bench-winter.png')
   scene.load.image(WINTER_ISLAND_KEYS.lantern, '/art-v2/winter/lantern-winter.png')
+
+  // Phase 3D · Builder Dwarf Crew 24-frame atlas + 18 standalone festive garland & shoreline PNGs
+  scene.load.atlas(
+    DECORATOR_CREW_ATLAS,
+    '/art-v2/winter/decorator-crew-atlas.png',
+    '/art-v2/winter/decorator-crew-atlas.json',
+  )
+  scene.load.image(XMAS_ISLAND_KEYS.snowmanPrep, '/art-v2/winter/xmas-snowman-prep.png')
+  scene.load.image(XMAS_ISLAND_KEYS.snowmanFull, '/art-v2/winter/xmas-snowman-full.png')
+  scene.load.image(XMAS_ISLAND_KEYS.ladder, '/art-v2/winter/xmas-ladder.png')
+  scene.load.image(XMAS_ISLAND_KEYS.decorCrate, '/art-v2/winter/xmas-decor-crate.png')
+  scene.load.image(XMAS_ISLAND_KEYS.outdoorTree, '/art-v2/winter/xmas-outdoor-tree.png')
+  scene.load.image(XMAS_ISLAND_KEYS.doorWreath, '/art-v2/winter/xmas-door-wreath.png')
+  scene.load.image(XMAS_ISLAND_KEYS.lampBow, '/art-v2/winter/xmas-lamp-bow.png')
+  scene.load.image(XMAS_ISLAND_KEYS.pierPost, '/art-v2/winter/xmas-pier-post.png')
+  scene.load.image(XMAS_ISLAND_KEYS.giftSled, '/art-v2/winter/xmas-gift-sled.png')
+  scene.load.image(XMAS_ISLAND_KEYS.oakStar, '/art-v2/winter/xmas-oak-star.png')
+  scene.load.image(XMAS_ISLAND_KEYS.eavesGarlandFull, '/art-v2/winter/xmas-eaves-garland-full.png')
+  scene.load.image(XMAS_ISLAND_KEYS.eavesGarlandPrep, '/art-v2/winter/xmas-eaves-garland-prep.png')
+  scene.load.image(XMAS_ISLAND_KEYS.gableGarland, '/art-v2/winter/xmas-gable-garland.png')
+  scene.load.image(XMAS_ISLAND_KEYS.archGarland, '/art-v2/winter/xmas-arch-garland.png')
+  scene.load.image(XMAS_ISLAND_KEYS.towerGarland, '/art-v2/winter/xmas-tower-garland.png')
+  scene.load.image(XMAS_ISLAND_KEYS.shoreLantern, '/art-v2/winter/xmas-shore-lantern.png')
+  scene.load.image(XMAS_ISLAND_KEYS.snowLantern, '/art-v2/winter/xmas-snow-lantern.png')
+  scene.load.image(XMAS_ISLAND_KEYS.hollyBush, '/art-v2/winter/xmas-holly-bush.png')
 
   // Phase 2.5D · GardenScene 16-bit flowers/butterflies atlas + 9 props & coastal hydrangeas
   scene.load.atlas(

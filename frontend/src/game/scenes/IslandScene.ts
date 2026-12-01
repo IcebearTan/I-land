@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { worldZoom } from '../../visual/layout'
 import { CHARACTER_ORIGIN, CHARACTER_FOOT, GARDEN_FLOWERS_ATLAS, PROP_KEYS, WINTER_ISLAND_KEYS, actorFrame, characterAtlasKey, pickFacing, type Facing } from '../../visual/artV2'
-import { isWinterSeason, onSeasonChange } from '../../visual/season'
+import { getActiveSeason, isWinterSeason, onSeasonChange, type SeasonMode } from '../../visual/season'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type Phase, type IslandIdentity, type IslandEntry, type SceneState, type LighthouseSignal } from '../EventBus'
 import { makeTexture } from '../pixels'
@@ -12,7 +12,9 @@ import { butterflyFrameName, miniFlowerFrameName, type ButterflyColor } from '..
 import type { GardenState } from '../../garden/types'
 import type { CapsuleFieldTrace } from '../../capsules/types'
 import { COTTAGE_KEY, COTTAGE_META } from '../art/cottage'
-import { IslandLighting } from '../art/islandLighting'
+import { IslandLighting, islandLampStrength } from '../art/islandLighting'
+import { IslandFestivalDecor } from '../art/islandFestivalDecor'
+import { IslandDecoratorCrew } from '../art/islandDecoratorCrew'
 import { WinterSnowWeather } from '../art/winterWeather'
 import { nightWeight } from '../../audio/types'
 
@@ -82,8 +84,11 @@ export class IslandScene extends Phaser.Scene {
   private noticedCapsuleTrees = new Set<string>()
   private windLeaves: WindLeaf[] = []
   private chimneySmoke: SmokePuff[] = []
+  private season: SeasonMode = 'default'
   private winter = false
   private winterWeather: WinterSnowWeather | null = null
+  private festivalDecor: IslandFestivalDecor | null = null
+  private decoratorCrew: IslandDecoratorCrew | null = null
   private interactables: Interactable[] = [
     { ...MAIL, label: '小屋信箱', event: 'mailbox' },
     { x: TOWER.x, y: TOWER.y + 8, label: '灯塔 · 灯语信号', event: 'lighthouse' },
@@ -114,8 +119,11 @@ export class IslandScene extends Phaser.Scene {
     this.sceneLabelFrames = []
     this.panelOpen = false; this.tapTarget = null; this.secondTimer = 0; this.audioTimer = 0
     this.ripples = []; this.windLeaves = []; this.chimneySmoke = []; this.gardenPlotsSprites = []; this.gardenButterflies = []; this.gardenHasBlooms = false; this.waveFrame = 0
-    this.winter = isWinterSeason()
+    this.season = getActiveSeason()
+    this.winter = isWinterSeason(this.season)
     this.winterWeather = null
+    this.festivalDecor = null
+    this.decoratorCrew = null
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height)
     this.physics.world.setBounds(0, 0, WORLD.width, WORLD.height)
     createIslandArt(this, this.winter)
@@ -252,7 +260,7 @@ export class IslandScene extends Phaser.Scene {
     eventBus.on('CAPSULE_FIELD_UPDATED', onCapsuleField)
     const offSeason = onSeasonChange(() => {
       if (this.leaving || !this.scene.isActive()) return
-      if (isWinterSeason() !== this.winter) {
+      if (getActiveSeason() !== this.season) {
         this.scene.restart({
           ...this.identity,
           returnPoint: { x: this.player.x, y: this.player.y },
@@ -267,6 +275,10 @@ export class IslandScene extends Phaser.Scene {
       offSeason()
       this.winterWeather?.destroy()
       this.winterWeather = null
+      this.festivalDecor?.destroy()
+      this.festivalDecor = null
+      this.decoratorCrew?.destroy()
+      this.decoratorCrew = null
       eventBus.off('PANEL_OPENED', onOpen); eventBus.off('PANEL_CLOSED', onClose)
       eventBus.off('IDENTITY_CHANGED', onIdentity); eventBus.off('SCENE_CHANGED', onScene)
       eventBus.off('LIGHTHOUSE_UPDATED', onLighthouse)
@@ -313,6 +325,7 @@ export class IslandScene extends Phaser.Scene {
     this.cameras.main.setZoom(worldZoom(width, height))
     const scale = screenTextScale(this.cameras.main.zoom)
     this.prompt?.setScale(scale); this.sceneLabels.forEach(label => label.setScale(scale))
+    this.decoratorCrew?.syncZoom(this.cameras.main.zoom)
     this.syncLabelFrames(scale)
   }
 
@@ -392,8 +405,13 @@ export class IslandScene extends Phaser.Scene {
         if (!this.scene.isActive()) return
         this.sceneLabels.forEach((lbl) => lbl.setFontFamily(PIXEL_FONT_FAMILY))
         this.syncLabelFrames()
+        this.decoratorCrew?.syncZoom(this.cameras.main.zoom)
         this.promptText?.setFontFamily(PIXEL_FONT_FAMILY)
       }).catch(() => {})
+    }
+    if (this.season !== 'default') {
+      this.festivalDecor = new IslandFestivalDecor(this, this.season)
+      this.decoratorCrew = new IslandDecoratorCrew(this, this.season)
     }
     makeTexture(this, 'ripple-v4-0', ['....ww......', '..ww..ww....', 'ww......wwww'], { w: '#b4d7df' })
     makeTexture(this, 'ripple-v4-1', ['..ww....ww..', '....wwww....', '..ww........'], { w: '#d6ebf0' })
@@ -407,7 +425,7 @@ export class IslandScene extends Phaser.Scene {
   }
 
   private setupLights(): void {
-    this.lighting = new IslandLighting(this, this.towerColor, this.winter)
+    this.lighting = new IslandLighting(this, this.towerColor, this.season)
   }
 
   private applyLighthouseColor(hex: string): void {
@@ -559,6 +577,8 @@ export class IslandScene extends Phaser.Scene {
       for (const bf of this.gardenButterflies) bf.img.setAlpha(0)
     }
     this.winterWeather?.update(time, delta, this.currentHour, this.reducedMotion.matches)
+    this.festivalDecor?.update(time, islandLampStrength(this.currentHour), this.reducedMotion.matches)
+    this.decoratorCrew?.update(time, this.player.x, this.player.y, this.reducedMotion.matches)
     this.syncLighting(time)
     this.updatePrompt()
     if (Phaser.Input.Keyboard.JustDown(this.keys.E) || Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) this.tryInteract()
