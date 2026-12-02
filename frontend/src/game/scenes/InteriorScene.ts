@@ -391,7 +391,11 @@ export class InteriorScene extends Phaser.Scene {
     this.members = snapshot.members
     this.confirmedSeat = self.seat
     this.television = snapshot.television.powered; this.channel = snapshot.television.channel
-    this.decor.setSnapshotData(snapshot.placements, snapshot.pending_parcels, snapshot.fixtures)
+    if (isDecorEnabled()) {
+      this.decor.setSnapshotData(snapshot.placements, snapshot.pending_parcels, snapshot.fixtures)
+    } else {
+      this.decor.setSnapshotData([], [], {})
+    }
     if (previous !== this.confirmedSeat) this.applyConfirmedSeat(!resuming && !this.panelOpen && !this.reducedMotion.matches, previous)
     this.drawRemotes(); this.drawTV(); this.publish(); this.updatePrompt(true)
   }

@@ -409,7 +409,7 @@ export class IslandScene extends Phaser.Scene {
         this.promptText?.setFontFamily(PIXEL_FONT_FAMILY)
       }).catch(() => {})
     }
-    if (this.season !== 'default') {
+    if (this.season === 'winter_prep' || this.season === 'christmas') {
       this.festivalDecor = new IslandFestivalDecor(this, this.season)
       this.decoratorCrew = new IslandDecoratorCrew(this, this.season)
     }

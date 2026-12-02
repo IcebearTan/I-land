@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
 import { CHARACTER_ORIGIN, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
-import { onSeasonChange } from '../../visual/season'
+import { isDecorEnabled, onSeasonChange } from '../../visual/season'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type GameEvents, type IslandIdentity, type LighthouseSignal, type Phase } from '../EventBus'
 import { InteriorDecorRenderer } from '../art/interiorDecor'
@@ -652,7 +652,11 @@ export class StudyScene extends Phaser.Scene {
     this.timers = { bear: { ...snapshot.timers.bear }, her: { ...snapshot.timers.her } }
     this.latestMessageId = Math.max(this.latestMessageId, snapshot.latest_message_id)
     this.lastNudge = snapshot.last_nudge
-    this.decor.setSnapshotData(snapshot.placements, undefined, snapshot.fixtures)
+    if (isDecorEnabled()) {
+      this.decor.setSnapshotData(snapshot.placements, undefined, snapshot.fixtures)
+    } else {
+      this.decor.setSnapshotData([], undefined, {})
+    }
 
     const myPhase = this.timers[this.account()].phase
     const focusingNow = myPhase === 'focusing' || myPhase === 'stopwatch'

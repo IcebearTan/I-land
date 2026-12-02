@@ -101,7 +101,7 @@ export class IslandDecoratorCrew {
   private dwarfs: LiveDwarf[] = []
 
   constructor(private scene: Phaser.Scene, season: SeasonMode) {
-    if (season === 'default') return
+    if (season !== 'winter_prep' && season !== 'christmas') return
     const specs = season === 'winter_prep' ? PREP_CREW : XMAS_CREW
     for (const spec of specs) {
       this.spawnDwarf(spec)

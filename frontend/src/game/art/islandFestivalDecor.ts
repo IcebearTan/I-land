@@ -58,7 +58,7 @@ const TWINKLE_COLORS = [0xfff0b2, 0xf26c64, 0x8ce09a, 0xfff8dc, 0x9cd8f4] as con
 
 /** Static lightmap & bloom pools contributed by Phase 3D festive decorations at dusk/night. */
 export function getFestivalLightSpecs(season: SeasonMode): FestivalLightPoint[] {
-  if (season === 'default') return []
+  if (season !== 'winter_prep' && season !== 'christmas') return []
   if (season === 'winter_prep') {
     // Only the finished left half of cottage eaves + garden pergola glow softly while decorating
     return [
@@ -102,7 +102,7 @@ export class IslandFestivalDecor {
   private twinkles: TwinkleDot[] = []
 
   constructor(private scene: Phaser.Scene, private season: SeasonMode) {
-    if (season === 'default') return
+    if (season !== 'winter_prep' && season !== 'christmas') return
     this.build()
   }
 

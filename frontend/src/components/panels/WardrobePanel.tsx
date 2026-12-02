@@ -63,7 +63,8 @@ export function WardrobePanel({
           setCurrent(normalizeOutfit(res.current_outfit))
           setCompanionOutfit(normalizeOutfit(res.companion_outfit))
           if (Array.isArray(res.unlocked_outfits) && res.unlocked_outfits.length > 0) {
-            setUnlockedOutfits(res.unlocked_outfits)
+            const clientAllowed = getUnlockedOutfits()
+            setUnlockedOutfits(res.unlocked_outfits.filter((o) => clientAllowed.includes(o)))
           }
         })
         .catch(() => {})
