@@ -7,6 +7,7 @@ import { eventBus, type DayTick, type Phase } from '../game/EventBus'
 import { useIslanders } from '../islanders'
 import { formatStudyClock } from '../study/StudyTimerReadout'
 import type { Meta, User } from '../types'
+import { isDecorEnabled, onFeaturesChange } from '../visual/season'
 import { CharacterPortrait } from './CharacterPortrait'
 import { PixelIcon, type PixelIconName } from './PixelIcon'
 import './hud.css'
@@ -111,6 +112,7 @@ export function Hud({
   studyLit?: boolean
 }) {
   const [meta, setMeta] = useState<Meta | null>(null)
+  const [decorEnabled, setDecorEnabled] = useState(() => isDecorEnabled())
   const [presence, setPresence] = useState<Visit | null | undefined>(undefined)
   const [presenceError, setPresenceError] = useState(false)
   const [presenceOpen, setPresenceOpen] = useState(false)
@@ -132,7 +134,9 @@ export function Hud({
     eventBus.on('DAY_TICK', onTick)
     eventBus.on('PANEL_OPENED', onPanelOpened)
     const tipTimer = window.setTimeout(() => setShowTip(false), 5500)
+    const unsubFeatures = onFeaturesChange((f) => setDecorEnabled(f.decorEnabled))
     return () => {
+      unsubFeatures()
       eventBus.off('DAY_TICK', onTick)
       eventBus.off('PANEL_OPENED', onPanelOpened)
       window.clearTimeout(tipTimer)
@@ -311,15 +315,17 @@ export function Hud({
                 <PixelIcon name="spark" size={18} />
                 <span className="hud-menu-label">岛屿衣橱</span>
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="hud-menu-item"
-                onClick={() => runMenuAction(() => eventBus.emit('OPEN_WAREHOUSE', {}))}
-              >
-                <PixelIcon name="gift" size={18} />
-                <span className="hud-menu-label">共享仓库</span>
-              </button>
+              {decorEnabled && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="hud-menu-item"
+                  onClick={() => runMenuAction(() => eventBus.emit('OPEN_WAREHOUSE', {}))}
+                >
+                  <PixelIcon name="gift" size={18} />
+                  <span className="hud-menu-label">共享仓库</span>
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"

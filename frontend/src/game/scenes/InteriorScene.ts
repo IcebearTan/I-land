@@ -12,7 +12,7 @@ import { ATTIC_LADDER, DOOR_PARCEL, WARDROBE_RACK, WAREHOUSE_CHEST, applyHomeFix
 import { InteriorDecorRenderer } from '../art/interiorDecor'
 import { InteriorLighting } from '../art/interiorLighting'
 import { SubsceneSnowLayer } from '../art/subsceneSnow'
-import { isWinterSeason, onSeasonChange } from '../../visual/season'
+import { isDecorEnabled, isWinterSeason, onSeasonChange } from '../../visual/season'
 
 const WALL_CALENDAR = { visual: { x: 200, y: 41, w: 26, h: 30 }, stand: { x: 213, y: 122 } } as const
 type Interaction = { point: Point; label: string; kind: 'fireplace' | 'tv' | 'sofa' | 'door' | 'calendar' | 'study' | 'wardrobe' | 'warehouse' | 'parcel'; seat?: 0 | 1; parcelId?: number }
@@ -323,8 +323,8 @@ export class InteriorScene extends Phaser.Scene {
     if (contains(ATTIC_LADDER.visual, point)) return { kind: 'study', point: ATTIC_LADDER.stand, label: '上阁楼 · 双人自习室' }
     if (contains(WALL_CALENDAR.visual, point)) return { kind: 'calendar', point: WALL_CALENDAR.stand, label: '挂历 · 记忆日历' }
     if (contains(WARDROBE_RACK.visual, point)) return { kind: 'wardrobe', point: WARDROBE_RACK.stand, label: '衣帽架 · 换身衣服' }
-    if (contains(WAREHOUSE_CHEST.visual, point)) return { kind: 'warehouse', point: WAREHOUSE_CHEST.stand, label: '储物箱 · 共享仓库' }
-    const pending = this.decor.topPendingParcel
+    if (isDecorEnabled() && contains(WAREHOUSE_CHEST.visual, point)) return { kind: 'warehouse', point: WAREHOUSE_CHEST.stand, label: '储物箱 · 共享仓库' }
+    const pending = isDecorEnabled() ? this.decor.topPendingParcel : null
     if (pending && contains(DOOR_PARCEL.visual, point)) {
       return { kind: 'parcel', point: DOOR_PARCEL.stand, parcelId: pending.id, label: '圣诞快递 · 拆开看看' }
     }
@@ -464,8 +464,10 @@ export class InteriorScene extends Phaser.Scene {
       { kind: 'tv', point: HOME_LAYOUT.tv, label: this.television ? '电视 · 关掉' : '电视 · 打开' },
       { kind: 'calendar', point: WALL_CALENDAR.stand, label: '挂历 · 记忆日历' },
       { kind: 'wardrobe', point: WARDROBE_RACK.stand, label: '衣帽架 · 换身衣服' },
-      { kind: 'warehouse', point: WAREHOUSE_CHEST.stand, label: '储物箱 · 共享仓库' },
-      ...(this.decor.topPendingParcel
+      ...(isDecorEnabled()
+        ? [{ kind: 'warehouse' as const, point: WAREHOUSE_CHEST.stand, label: '储物箱 · 共享仓库' }]
+        : []),
+      ...(isDecorEnabled() && this.decor.topPendingParcel
         ? [{ kind: 'parcel' as const, point: DOOR_PARCEL.stand, parcelId: this.decor.topPendingParcel.id, label: '圣诞快递 · 拆开看看' }]
         : []),
       { kind: 'sofa', seat: 0, point: HOME_LAYOUT.standPoints[0], label: '沙发 · 坐一会儿' },

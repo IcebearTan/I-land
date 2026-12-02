@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session, delete, select
 
+from ..config import is_decor_enabled
 from ..db import get_db
 from ..deps import get_current_user
 from ..fixture_catalog import FIXTURE_SLOTS, FIXTURE_STYLES
@@ -25,7 +26,17 @@ from ..warehouse_service import (
     validate_placements,
 )
 
-router = APIRouter(prefix="/api/warehouse", tags=["warehouse"], dependencies=[Depends(get_current_user)])
+
+def require_decor_enabled() -> None:
+    if not is_decor_enabled():
+        raise HTTPException(403, "共享仓库、圣诞快递与全屋装修系统将在第二波（圣诞筹备季）开放哦")
+
+
+router = APIRouter(
+    prefix="/api/warehouse",
+    tags=["warehouse"],
+    dependencies=[Depends(get_current_user), Depends(require_decor_enabled)],
+)
 
 
 class ParcelItemIn(BaseModel):

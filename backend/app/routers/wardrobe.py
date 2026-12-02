@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from ..config import ACTIVE_SEASON
+from ..config import get_active_season, get_unlocked_outfits
 from ..db import get_db
 from ..deps import get_current_user
 from ..models import User
@@ -56,17 +56,20 @@ def normalize_outfit(value: str | None) -> str:
 
 
 def build_wardrobe_state(db: Session, user: User) -> dict:
+    season = get_active_season()
+    unlocked = get_unlocked_outfits(season)
     users = db.exec(select(User).where(User.name.in_(["bear", "her"]))).all()
     by_acc = {row.name: normalize_outfit(row.outfit) for row in users}
     by_acc.setdefault("bear", "default")
     by_acc.setdefault("her", "default")
     comp_acc = "her" if user.name == "bear" else ("bear" if user.name == "her" else None)
     return {
-        "season": ACTIVE_SEASON,
+        "season": season,
+        "unlocked_outfits": list(unlocked),
         "current_outfit": normalize_outfit(user.outfit),
         "companion_outfit": by_acc.get(comp_acc, "default") if comp_acc else "default",
         "members": by_acc,
-        "outfits": OUTFIT_CATALOG,
+        "outfits": [item for item in OUTFIT_CATALOG if item["id"] in unlocked],
     }
 
 
@@ -84,9 +87,13 @@ def update_outfit(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    season = get_active_season()
+    unlocked = get_unlocked_outfits(season)
     target = (body.outfit or "").strip().lower()
     if target not in VALID_OUTFITS:
-        raise HTTPException(422, f"衣橱里还没有这套衣服哦（可选：{', '.join(VALID_OUTFITS)}）")
+        raise HTTPException(422, f"衣橱里还没有这套衣服哦（可选：{', '.join(unlocked)}）")
+    if target not in unlocked:
+        raise HTTPException(403, "圣诞欢聚毛衣将在圣诞筹备季解锁，先试试暖冬围巾大衣吧")
     user.outfit = target
     db.add(user)
     db.commit()

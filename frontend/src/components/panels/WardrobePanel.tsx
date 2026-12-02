@@ -4,12 +4,14 @@ import { characterId, normalizeOutfit, OUTFIT_CATALOG, type OutfitId } from '../
 import { eventBus } from '../../game/EventBus'
 import { useIslanders } from '../../islanders'
 import type { User } from '../../types'
+import { getUnlockedOutfits, onFeaturesChange } from '../../visual/season'
 import { CharacterPortrait } from '../CharacterPortrait'
 import { PixelIcon } from '../PixelIcon'
 import './wardrobe.css'
 
 interface WardrobeResponse {
   season: string
+  unlocked_outfits?: OutfitId[]
   current_outfit: OutfitId
   companion_outfit: OutfitId
   members: { bear: OutfitId; her: OutfitId }
@@ -26,6 +28,7 @@ export function WardrobePanel({
   const [open, setOpen] = useState(false)
   const [current, setCurrent] = useState<OutfitId>(normalizeOutfit(user.outfit))
   const [companionOutfit, setCompanionOutfit] = useState<OutfitId>('default')
+  const [unlockedOutfits, setUnlockedOutfits] = useState<OutfitId[]>(() => getUnlockedOutfits())
   const [saving, setSaving] = useState<OutfitId | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -37,6 +40,10 @@ export function WardrobePanel({
   useEffect(() => {
     setCurrent(normalizeOutfit(user.outfit))
   }, [user.outfit])
+
+  useEffect(() => {
+    return onFeaturesChange((f) => setUnlockedOutfits(f.unlockedOutfits))
+  }, [])
 
   const close = useCallback(() => {
     setOpen(false)
@@ -55,6 +62,9 @@ export function WardrobePanel({
         .then((res) => {
           setCurrent(normalizeOutfit(res.current_outfit))
           setCompanionOutfit(normalizeOutfit(res.companion_outfit))
+          if (Array.isArray(res.unlocked_outfits) && res.unlocked_outfits.length > 0) {
+            setUnlockedOutfits(res.unlocked_outfits)
+          }
         })
         .catch(() => {})
     }
@@ -148,7 +158,7 @@ export function WardrobePanel({
         </div>
 
         <div className="wardrobe-grid" role="list">
-          {OUTFIT_CATALOG.map((item) => {
+          {OUTFIT_CATALOG.filter((item) => unlockedOutfits.includes(item.id)).map((item) => {
             const active = item.id === current
             const busy = saving === item.id
             const desc = me === 'bear' ? item.bearDesc : item.herDesc

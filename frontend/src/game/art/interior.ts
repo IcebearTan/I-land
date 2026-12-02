@@ -1,5 +1,6 @@
 import type Phaser from 'phaser'
 import { FIXTURE_ART_KEYS, HOME_ATLAS, HOME_PROP_KEYS } from '../../visual/artV2'
+import { isDecorEnabled } from '../../visual/season'
 import { PixelArt } from './island'
 import { HOME_WINDOW_KEY, paintInteriorWindow } from './interiorWindow'
 
@@ -144,9 +145,11 @@ export function createInteriorArt(scene: Phaser.Scene): HomeFixtureImages {
   scene.add.image(ATTIC_LADDER.x, ATTIC_LADDER.y, HOME_PROP_KEYS.atticLadder).setOrigin(0).setDepth(3.5)
   scene.add.ellipse(WARDROBE_RACK.x + 12, WARDROBE_RACK.y + 40, 18, 6, 0x3b2117, 0.24).setDepth(1.5)
   scene.add.image(WARDROBE_RACK.x, WARDROBE_RACK.y, HOME_PROP_KEYS.wardrobe).setOrigin(0).setDepth(186)
-  // 共享储物箱及贴地橡木阴影（避免浮空）
-  const chestShadow = scene.add.graphics().setDepth(1.6)
-  chestShadow.fillStyle(0x3b2117, 0.30).fillRoundedRect(WAREHOUSE_CHEST.x + 2, WAREHOUSE_CHEST.y + 20, 29, 6, 2)
-  scene.add.image(WAREHOUSE_CHEST.x, WAREHOUSE_CHEST.y, HOME_PROP_KEYS.warehouseChest).setOrigin(0).setDepth(210)
+  // 共享储物箱及贴地橡木阴影（仅在第二/三波开放装修仓库时展示）
+  if (isDecorEnabled()) {
+    const chestShadow = scene.add.graphics().setDepth(1.6)
+    chestShadow.fillStyle(0x3b2117, 0.30).fillRoundedRect(WAREHOUSE_CHEST.x + 2, WAREHOUSE_CHEST.y + 20, 29, 6, 2)
+    scene.add.image(WAREHOUSE_CHEST.x, WAREHOUSE_CHEST.y, HOME_PROP_KEYS.warehouseChest).setOrigin(0).setDepth(210)
+  }
   return fixtures
 }

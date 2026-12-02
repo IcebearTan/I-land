@@ -1,6 +1,10 @@
 param(
     [string]$CloudHost = "root@43.139.111.113",
     [string]$PublicUrl = "https://icebear-yearning.fun/island/",
+    [ValidateSet("", "default", "winter", "winter_prep", "christmas")]
+    [string]$Season = "",
+    [ValidateSet("", "0", "1")]
+    [string]$DecorEnabled = "",
     [switch]$WaitForIdle,
     [int]$WaitTimeoutMinutes = 30,
     [switch]$ForceRestart,
@@ -122,7 +126,7 @@ Remove-Item $bundle -Force -ErrorAction SilentlyContinue
 if (-not $uploaded) { throw "Failed to upload iland-release.tar.gz to cloud server." }
 
 Write-Host "=== [4/5] WAL-safe pre-deploy DB backup + atomic staged deploy + auto-rollback ===" -ForegroundColor Cyan
-$remoteScript = @'
+$remoteScript = "TARGET_SEASON=$Season`nTARGET_DECOR=$DecorEnabled`n" + @'
 set -euo pipefail
 tar -tzf /tmp/iland-release.tar.gz >/dev/null
 
@@ -189,7 +193,26 @@ if [ -d /opt/couple-space/iland-next/openclaw-skills ] && [ -f /opt/couple-space
   su - donut -c 'python3 /opt/couple-space/iland-next/scripts/sync_openclaw_skills.py --source /opt/couple-space/iland-next/openclaw-skills --source-tag iland --workspace /home/donut/.openclaw/workspace --workspace /home/donut/.openclaw/workspace-her'
 fi
 
-# 7. Atomic swap (keep iland-prev for instant rollback) + minimal restart
+# 7. Atomic swap (keep iland-prev for instant rollback) + optional systemd stage drop-in
+DROPIN_DIR="/etc/systemd/system/couple-iland.service.d"
+DROPIN_FILE="$DROPIN_DIR/phase3-stage.conf"
+DROPIN_BAK="/tmp/iland-stage-dropin-${STAMP}.bak"
+HAD_DROPIN=0
+if [ -n "$TARGET_SEASON" ] || [ -n "$TARGET_DECOR" ]; then
+  mkdir -p "$DROPIN_DIR"
+  if [ -f "$DROPIN_FILE" ]; then
+    cp "$DROPIN_FILE" "$DROPIN_BAK"
+    HAD_DROPIN=1
+  fi
+  {
+    echo "[Service]"
+    [ -n "$TARGET_SEASON" ] && echo "Environment=ILAND_SEASON=$TARGET_SEASON"
+    [ -n "$TARGET_DECOR" ] && echo "Environment=ILAND_DECOR_ENABLED=$TARGET_DECOR"
+  } > "$DROPIN_FILE"
+  systemctl daemon-reload
+  echo "[stage] Updated $DROPIN_FILE (season=${TARGET_SEASON:-<keep>} decor=${TARGET_DECOR:-<auto>})"
+fi
+
 rm -rf /opt/couple-space/iland-prev
 if [ -d /opt/couple-space/iland ]; then
   mv /opt/couple-space/iland /opt/couple-space/iland-prev
@@ -203,8 +226,16 @@ rollback() {
   if [ -d /opt/couple-space/iland-prev ]; then
     mv /opt/couple-space/iland-prev /opt/couple-space/iland
   fi
+  if [ -n "$TARGET_SEASON" ] || [ -n "$TARGET_DECOR" ]; then
+    if [ "$HAD_DROPIN" = "1" ] && [ -f "$DROPIN_BAK" ]; then
+      mv "$DROPIN_BAK" "$DROPIN_FILE"
+    else
+      rm -f "$DROPIN_FILE"
+    fi
+    systemctl daemon-reload || true
+  fi
   systemctl restart couple-iland.service || true
-  rm -f /tmp/iland-release.tar.gz "$BASELINE_JSON"
+  rm -f /tmp/iland-release.tar.gz "$BASELINE_JSON" "$DROPIN_BAK"
   exit 1
 }
 
@@ -213,15 +244,30 @@ sleep 2
 systemctl is-active --quiet couple-iland.service || rollback
 HOME_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/ || echo 000)"
 AUTH_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/auth/me || echo 000)"
-echo "ILAND_HEALTH home=$HOME_CODE auth_guard=$AUTH_CODE"
+META_JSON="$(curl -sS http://127.0.0.1:8000/api/meta || echo '{}')"
+echo "ILAND_HEALTH home=$HOME_CODE auth_guard=$AUTH_CODE meta=$META_JSON"
 [ "$HOME_CODE" = "200" ] && [ "$AUTH_CODE" = "401" ] || rollback
+if [ -n "$TARGET_SEASON" ]; then
+  python3 - "$META_JSON" "$TARGET_SEASON" <<'PY' || rollback
+import json, sys
+meta = json.loads(sys.argv[1])
+expected = sys.argv[2]
+if meta.get("season") != expected:
+    raise RuntimeError(f"Expected season={expected}, got {meta.get('season')}")
+print(f"[stage] Verified /api/meta season={meta['season']} features={meta.get('features')}")
+PY
+fi
 
 # 8. Post-deploy DB integrity & zero-data-loss verification
 python3 - /var/lib/couple-space/iland/iland.db "$BASELINE_JSON" <<'PY' || rollback
 import json, pathlib, sqlite3, sys
 db_path, base_path = sys.argv[1], sys.argv[2]
 before = json.loads(pathlib.Path(base_path).read_text(encoding="utf-8"))
-guard_tables = ["user", "gardenplot", "gardenbouquet", "gardendiscovery", "memory", "letter", "anniversary", "treecapsule", "studysession", "studymessage"]
+guard_tables = [
+    "user", "gardenplot", "gardenbouquet", "gardendiscovery",
+    "memory", "letter", "anniversary", "treecapsule", "studysession", "studymessage",
+    "warehouseitem", "homeplacement", "homefixture", "homeparcel",
+]
 with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=15) as c:
     chk = c.execute("PRAGMA integrity_check").fetchone()
     if not chk or chk[0] != "ok":
@@ -233,7 +279,7 @@ for t, prev_cnt in before.items():
 print("[verify] DB integrity ok; core tables preserved:", ", ".join(f"{k}={v}" for k, v in after.items()))
 PY
 
-rm -f /tmp/iland-release.tar.gz "$BASELINE_JSON"
+rm -f /tmp/iland-release.tar.gz "$BASELINE_JSON" "$DROPIN_BAK"
 '@
 
 $deployRc = Invoke-CloudBash -Script $remoteScript -Retries 3

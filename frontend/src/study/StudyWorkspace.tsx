@@ -8,6 +8,7 @@ import { eventBus, type DecorateModeState } from '../game/EventBus'
 import type { WarehousePayload } from '../interior/decorCatalog'
 import { useIslanders } from '../islanders'
 import type { User } from '../types'
+import { isDecorEnabled, onFeaturesChange } from '../visual/season'
 import { StudyChatPanel } from './StudyChatPanel'
 import { StudyPomodoroBar, type TimerCommandPayload } from './StudyPomodoroBar'
 import { playStudyChime } from './StudyRoomClient'
@@ -88,9 +89,12 @@ export function StudyWorkspace({
   const [roamNotice, setRoamNotice] = useState<string | null>(null)
   const [decorating, setDecorating] = useState(false)
   const [decorLoading, setDecorLoading] = useState(false)
+  const [decorEnabled, setDecorEnabled] = useState(() => isDecorEnabled())
   const roamNoticeTimer = useRef<number | null>(null)
   const wakeRef = useRef<{ release: () => Promise<void> } | null>(null)
   const prevPhaseRef = useRef<StudyPhase>('idle')
+
+  useEffect(() => onFeaturesChange((f) => setDecorEnabled(f.decorEnabled)), [])
 
   useEffect(() => {
     const onDecorState = (st: DecorateModeState) => {
@@ -328,14 +332,16 @@ export function StudyWorkspace({
           >
             {localPose === 'seated' ? '起身走走' : '坐回书桌'}
           </button>
-          <button
-            type="button"
-            className={`study-top-chip${decorating ? ' is-active' : ''}`}
-            disabled={transitioning || decorLoading}
-            onClick={() => void openStudyDecorate()}
-          >
-            {decorating ? '退出装修' : decorLoading ? '打开中…' : '装修阁楼'}
-          </button>
+          {decorEnabled && (
+            <button
+              type="button"
+              className={`study-top-chip${decorating ? ' is-active' : ''}`}
+              disabled={transitioning || decorLoading}
+              onClick={() => void openStudyDecorate()}
+            >
+              {decorating ? '退出装修' : decorLoading ? '打开中…' : '装修阁楼'}
+            </button>
+          )}
         </div>
 
         <div className="study-audio-group" role="group" aria-label="书房环境音切换">

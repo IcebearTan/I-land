@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
+from .config import is_decor_enabled
 from .fixture_catalog import (
     FIXTURE_ITEM_BY_ID,
     FIXTURE_SLOT_MAP,
@@ -390,6 +391,12 @@ def serialize_placement(row: HomePlacement) -> dict[str, Any]:
 
 def build_interior_decor_snapshot(db: Session) -> dict[str, Any]:
     """供客厅 RoomRuntime 广播的实时装饰、大件家具款式与门口待签快递快照（零剧透）。"""
+    if not is_decor_enabled():
+        return {
+            "placements": [],
+            "fixtures": default_fixtures_by_scene()["home"],
+            "pending_parcels": [],
+        }
     placements = [
         serialize_placement(row)
         for row in db.exec(
@@ -423,6 +430,11 @@ def build_interior_decor_snapshot(db: Session) -> dict[str, Any]:
 
 def build_study_decor_snapshot(db: Session) -> dict[str, Any]:
     """供阁楼 Study RoomRuntime 广播的实时装饰与大件/桌面装备款式快照。"""
+    if not is_decor_enabled():
+        return {
+            "placements": [],
+            "fixtures": default_fixtures_by_scene()["study"],
+        }
     placements = [
         serialize_placement(row)
         for row in db.exec(
@@ -492,12 +504,18 @@ def build_keepsakes(db: Session) -> dict[str, list[dict[str, Any]]]:
 
 def build_warehouse_digest(db: Session, viewer: str) -> dict[str, Any]:
     """供 /api/agent/digest 使用的零剧透仓库与快递摘要。"""
+    if not is_decor_enabled():
+        return {
+            "enabled": False,
+            "notice": "共享仓库、圣诞快递与全屋装修系统将在第二波（圣诞筹备季）开放",
+        }
     inv = db.exec(select(WarehouseItem)).all()
     placements = db.exec(select(HomePlacement)).all()
     pending = db.exec(select(HomeParcel).where(HomeParcel.signed_at.is_(None))).all()
     keepsakes = build_keepsakes(db)
     fixtures = get_fixtures_by_scene(db)
     return {
+        "enabled": True,
         "decor_types_owned": sum(1 for row in inv if row.quantity > 0),
         "decor_total_qty": sum(row.quantity for row in inv),
         "placed_count": sum(1 for p in placements if (p.scene or "home") == "home"),

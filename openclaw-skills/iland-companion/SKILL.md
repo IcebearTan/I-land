@@ -50,7 +50,7 @@ description: I-land 双人像素小岛官方技能。当用户想查看小岛动
 ## 4. 记忆日历（纪念日 + 每日记忆卡）
 
 ```bash
-# 纪念日（repeat: yearly | monthly | once）
+# 纪念日（repeat: yearly | monthly | once；圣诞特装支持 --icon christmas-tree/holly/bell/candy-cane --color christmas --style christmas）
 /home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py anniversaries list
 /home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py anniversaries upcoming --days 30
 /home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py anniversaries add \
@@ -110,16 +110,16 @@ description: I-land 双人像素小岛官方技能。当用户想查看小岛动
 ## 8. 双人衣橱（全岛 6 场景实时换装）
 
 ```bash
-# 查看两人当前穿搭、岛屿季节状态与可用服装目录（default / summer_cat / winter / christmas）
+# 查看两人当前穿搭、岛屿季节状态与当前版本已解锁服装目录（第一波纯冬态开放 default / summer_cat / winter；第二/三波解锁 christmas）
 /home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py wardrobe show
 
 # 切换当前账号的岛上穿搭（保存后全岛 6 场景与在线同屋伙伴实时同步）
 /home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py wardrobe wear winter
 ```
 
-> 换装边界：仅当用户明确要求换衣服时调用 `wardrobe wear`，不要擅自替用户改穿搭。
+> 换装与波次边界：仅当用户明确要求换衣服时调用 `wardrobe wear`，不要擅自替用户改穿搭。第一波纯冬态（`season=winter`）尚未解锁 `christmas` 圣诞毛衣，调用前请先看 `digest` 中的 `wardrobe.unlocked_outfits`。
 
-## 9. 双人共享仓库与手工圣诞快递（严格零剧透）
+## 9. 双人共享仓库与手工圣诞快递（第二/三波开放 · 严格零剧透）
 
 ```bash
 # 查看共享装饰仓、客厅当前摆放、门口待签快递（收件人视角未拆前零剧透）与岛屿纪念馆
@@ -135,9 +135,9 @@ description: I-land 双人像素小岛官方技能。当用户想查看小岛动
   --scene study --slot desk_gear_bear --style laptop
 ```
 
-> 仪式感边界：收件人未签收快递前，仅提醒“小屋门口有一个圣诞快递等你拆箱”，**绝不提前剧透礼盒里的装饰清单或贺卡正文**；也不代替用户签收或擅自改客厅摆放。
+> 波次与仪式感边界：先检查 `digest` 中的 `island.features.decor_enabled`（或 `warehouse.enabled`）；第一波纯冬态下仓库/快递/全屋装修尚未开放（返回 403），**不要向另一半提前剧透未开放的圣诞快递或小矮人装修队计划**。第二/三波开放后，收件人未签收快递前仅提醒“小屋门口有一个圣诞快递等你拆箱”，绝不剧透礼盒清单或贺卡正文，也不代签或擅自改动摆放。
 
-## 9. 仪式感与安全红线
+## 10. 仪式感与安全红线
 
 1. **保护未拆封火漆**：查到对方发来的未读信时，只告知**标题与信封寄语**并邀请用户亲自上岛拆信；**绝不静默调用 `letters mark-read` 或擅自加 `--reveal` 剧透正文**，除非用户明确说“帮我直接读内容 / 标为已读”。
 2. **写信先展示草稿**：执行 `letters send` 前，必须先向用户展示标题、日期、寄语和正文草稿，获得确认后再投递。

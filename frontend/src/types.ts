@@ -1,5 +1,5 @@
 import type { OutfitId } from './characters'
-import type { SeasonMode } from './visual/season'
+import type { RawMetaFeatures, SeasonMode } from './visual/season'
 
 export interface User {
   id: number
@@ -28,5 +28,6 @@ export interface Meta {
   site_title: string
   start_date: string
   season?: SeasonMode
+  features?: RawMetaFeatures
   outfits?: { bear?: OutfitId; her?: OutfitId }
 }

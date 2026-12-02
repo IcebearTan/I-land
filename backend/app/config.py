@@ -21,9 +21,53 @@ AGENT_TOKENS_RAW = os.getenv("ILAND_AGENT_TOKENS", "").strip()
 # HTTPS 反向代理（如 Caddy/Nginx TLS）部署时设 ILAND_COOKIE_SECURE=1，
 # 本地 http 开发保持默认，两种环境同一份代码。
 COOKIE_SECURE = os.getenv("ILAND_COOKIE_SECURE", "") == "1"
-# 全局季节主题（发布端统一控制，不自动按日期切肤）：default | winter_prep | christmas
-_RAW_SEASON = os.getenv("ILAND_SEASON", "default").strip().lower()
-ACTIVE_SEASON = _RAW_SEASON if _RAW_SEASON in {"default", "winter_prep", "christmas"} else "default"
+# 全局季节主题（发布端统一控制，不自动按日期切肤）：
+# default（日常）| winter（第一波纯初雪冬态，无装修队/无圣诞灯饰）| winter_prep（第二波圣诞筹备装修队）| christmas（第三波圣诞盛装亮灯）
+VALID_SEASONS = ("default", "winter", "winter_prep", "christmas")
+
+
+def get_active_season() -> str:
+    raw = os.getenv("ILAND_SEASON", "default").strip().lower()
+    return raw if raw in VALID_SEASONS else "default"
+
+
+def _parse_bool_env(name: str) -> bool | None:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return None
+    low = raw.strip().lower()
+    if low in {"1", "true", "yes", "on"}:
+        return True
+    if low in {"0", "false", "no", "off"}:
+        return False
+    return None
+
+
+def is_decor_enabled(season: str | None = None) -> bool:
+    """共享仓库、圣诞快递与全屋室内装修开关：第一波纯冬态默认关闭，第二/三波默认开启；支持 ILAND_DECOR_ENABLED 显式覆盖。"""
+    explicit = _parse_bool_env("ILAND_DECOR_ENABLED")
+    if explicit is not None:
+        return explicit
+    s = season or get_active_season()
+    return s != "winter"
+
+
+def is_christmas_outfit_enabled(season: str | None = None) -> bool:
+    """衣橱第四套圣诞盛装开关：第一波纯冬态默认关闭（仅开冬装及前两套），第二/三波默认开启；支持显式覆盖。"""
+    explicit = _parse_bool_env("ILAND_CHRISTMAS_OUTFIT_ENABLED")
+    if explicit is not None:
+        return explicit
+    s = season or get_active_season()
+    return s != "winter"
+
+
+def get_unlocked_outfits(season: str | None = None) -> tuple[str, ...]:
+    if is_christmas_outfit_enabled(season):
+        return ("default", "summer_cat", "winter", "christmas")
+    return ("default", "summer_cat", "winter")
+
+
+ACTIVE_SEASON = get_active_season()
 
 
 def parse_agent_tokens(raw: str | None = None) -> dict[str, str]:

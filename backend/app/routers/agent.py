@@ -7,7 +7,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session, select
 
-from ..config import ACTIVE_SEASON
+from ..config import (
+    get_active_season,
+    get_unlocked_outfits,
+    is_christmas_outfit_enabled,
+    is_decor_enabled,
+)
 from ..db import get_db
 from ..deps import get_current_user
 from ..models import Anniversary, Letter, Memory, User, Visit, WorldState, jload
@@ -177,6 +182,11 @@ def get_agent_digest(
         "week": summarize_sessions_range(db, week_start, today_iso),
     }
 
+    season = get_active_season()
+    decor_enabled = is_decor_enabled(season)
+    christmas_outfit_enabled = is_christmas_outfit_enabled(season)
+    unlocked_outfits = list(get_unlocked_outfits(season))
+
     return {
         "actor": {"account": user.name, "display": user.display or user.name, "outfit": user.outfit or "default"},
         "companion": (
@@ -184,9 +194,18 @@ def get_agent_digest(
             if companion_user
             else None
         ),
-        "island": {**_island_meta(db, today), "season": ACTIVE_SEASON},
+        "island": {
+            **_island_meta(db, today),
+            "season": season,
+            "features": {
+                "decor_enabled": decor_enabled,
+                "christmas_outfit_enabled": christmas_outfit_enabled,
+                "unlocked_outfits": unlocked_outfits,
+            },
+        },
         "wardrobe": {
-            "season": ACTIVE_SEASON,
+            "season": season,
+            "unlocked_outfits": unlocked_outfits,
             "bear": (user.outfit if user.name == "bear" else (companion_user.outfit if companion_user and companion_user.name == "bear" else "default")) or "default",
             "her": (user.outfit if user.name == "her" else (companion_user.outfit if companion_user and companion_user.name == "her" else "default")) or "default",
         },

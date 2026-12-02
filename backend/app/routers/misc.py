@@ -5,7 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from ..config import ACTIVE_SEASON
+from ..config import (
+    get_active_season,
+    get_unlocked_outfits,
+    is_christmas_outfit_enabled,
+    is_decor_enabled,
+)
 from ..db import get_db
 from ..deps import get_current_user, require_human_session
 from ..models import User, Visit, jdump, jload
@@ -27,11 +32,27 @@ def meta(db: Session = Depends(get_db)):
     data = jload(world.data_json, {}) if world else {}
     users = db.query(User).filter(User.name.in_(["bear", "her"])).all()
     displays = {row.name: row.display for row in users}
-    outfits = {row.name: (row.outfit or "default") for row in users}
+    season = get_active_season()
+    decor_enabled = is_decor_enabled(season)
+    christmas_outfit_enabled = is_christmas_outfit_enabled(season)
+    unlocked_outfits = get_unlocked_outfits(season)
+
+    def _visible_outfit(val: str | None) -> str:
+        o = (val or "default").strip().lower()
+        if o == "christmas" and not christmas_outfit_enabled:
+            return "winter"
+        return o if o in unlocked_outfits else "default"
+
+    outfits = {row.name: _visible_outfit(row.outfit) for row in users}
     return {
         "site_title": data.get("site_title", "I-land"),
         "start_date": data.get("start_date", ""),
-        "season": ACTIVE_SEASON,
+        "season": season,
+        "features": {
+            "decor_enabled": decor_enabled,
+            "christmas_outfit_enabled": christmas_outfit_enabled,
+            "unlocked_outfits": list(unlocked_outfits),
+        },
         # 岛民昵称与当前穿搭（登录页、头像与各面板共用）
         "names": {"bear": displays.get("bear") or "小熊", "her": displays.get("her") or "她"},
         "outfits": {"bear": outfits.get("bear") or "default", "her": outfits.get("her") or "default"},

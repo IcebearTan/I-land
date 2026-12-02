@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { characterId, normalizeOutfit } from './characters'
 import { api } from './api/client'
 import { eventBus, type IslandIdentity, type SceneState } from './game/EventBus'
-import { setActiveSeason } from './visual/season'
+import { isDecorEnabled, onFeaturesChange, setActiveSeason } from './visual/season'
 import type { StudyOverview } from './study/types'
 import { fetchGarden, type GardenState } from './garden/types'
 import { fetchCapsuleField, type CapsuleFieldTrace } from './capsules/types'
@@ -96,6 +96,7 @@ export default function App() {
   const [gameReady, setGameReady] = useState(false)
   const [stage, setStage] = useState<JourneyStage>('embark')
   const [scene, setScene] = useState<SceneState>({ scene: 'login', transitioning: false })
+  const [decorEnabled, setDecorEnabled] = useState(() => isDecorEnabled())
   const [embedded] = useState(isEmbeddedInPortal)
   const [wantMuted, setWantMuted] = useState(false)
   const [studyLit, setStudyLit] = useState(false)
@@ -118,8 +119,9 @@ export default function App() {
       .then((r) => setUser(r.user))
       .catch(() => setUser(null))
     api<Meta>('/api/meta')
-      .then((m) => setActiveSeason(m.season))
+      .then((m) => setActiveSeason(m.season, m.features))
       .catch(() => setActiveSeason('default'))
+    return onFeaturesChange((f) => setDecorEnabled(f.decorEnabled))
   }, [])
 
   useEffect(() => {
@@ -408,7 +410,9 @@ export default function App() {
           {scene.scene === 'seaside' && <SeasideControls transitioning={scene.transitioning} />}
           {scene.scene === 'grove' && <GroveControls transitioning={scene.transitioning} />}
           {scene.scene === 'interior' && <InteriorControls transitioning={scene.transitioning} />}
-          {(scene.scene === 'interior' || scene.scene === 'study') && !scene.transitioning && <InteriorDecorateBar />}
+          {decorEnabled && (scene.scene === 'interior' || scene.scene === 'study') && !scene.transitioning && (
+            <InteriorDecorateBar />
+          )}
           {scene.scene === 'garden' && <GardenControls transitioning={scene.transitioning} />}
           {scene.scene === 'study' && (
             <StudyWorkspace user={user} audio={audio} transitioning={scene.transitioning} />
@@ -428,9 +432,9 @@ export default function App() {
           <ComingSoonPanel />
           <CalendarFeature />
           <WardrobePanel user={user} onUserChange={setUser} />
-          <WarehousePanel currentScene={scene.scene} />
-          <ParcelSignModal user={user} />
-          <ParcelSendModal />
+          {decorEnabled && <WarehousePanel currentScene={scene.scene} />}
+          {decorEnabled && <ParcelSignModal user={user} />}
+          {decorEnabled && <ParcelSendModal />}
           <SettingsPanel
             user={user}
             onUserChange={setUser}
