@@ -1,0 +1,376 @@
+/* 记忆日历 · 右侧双层联动栏（实体撕页倒数卡 + 圣诞特装 + 选中日手账本页） */
+
+.calendar-side-journal {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+/* 倒数模式切换页签（冬季/圣诞季：圣诞倒计时 ↔ 我们的期待） */
+.countdown-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.countdown-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 2px solid var(--px-border);
+  background: var(--px-cream-hi);
+  color: var(--px-ink-soft);
+  font-family: var(--px-font);
+  font-size: 14px;
+  box-shadow: var(--ui-shadow-control);
+}
+.countdown-mode-tab:hover { background: #fae8be; color: var(--px-ink); }
+.countdown-mode-tab.is-active {
+  border-color: #2b1710;
+  background: var(--px-accent);
+  color: #fffaf0;
+  text-shadow: 0 1px 0 #1c383e;
+}
+.countdown-mode-tab.is-active.is-christmas {
+  background: #8f2432;
+  text-shadow: 0 1px 0 #591c27;
+}
+
+/* ── 实体撕页倒数卡 ────────────────────────────────────────── */
+.tearoff-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 2px solid #2b1710;
+  background: var(--holiday-paper);
+  color: var(--px-ink);
+  box-shadow: 4px 4px 0 rgba(59, 33, 23, 0.24);
+  text-align: left;
+}
+.tearoff-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--holiday-accent);
+  border-bottom: 2px dashed #2b1710;
+  color: #fffaf0;
+  font-size: 12px;
+}
+.tearoff-holes {
+  display: inline-flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.tearoff-holes i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  background: #2b1710;
+  border: 1px solid #fff4da;
+}
+.tearoff-header-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tearoff-month-chip {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border: 1px solid #2b1710;
+  background: #fff4da;
+  color: #3b2117;
+  font-size: 12px;
+}
+
+.tearoff-body {
+  position: relative;
+  padding: 11px 13px 10px;
+}
+
+/* 5 种撕页纸面皮肤 */
+.countdown-card--letter .tearoff-body::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(145deg, transparent 62%, var(--holiday-soft) 62%);
+  opacity: 0.7;
+}
+.countdown-card--ticket { border-style: dashed; background: var(--holiday-soft); }
+.countdown-card--garden .tearoff-body {
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 19px, var(--holiday-soft) 19px 20px),
+    repeating-linear-gradient(90deg, transparent 0 19px, var(--holiday-soft) 19px 20px);
+}
+.countdown-card--starry {
+  color: var(--px-accent-ink);
+  background: #26203b;
+  border-color: var(--holiday-accent);
+}
+.countdown-card--starry .tearoff-header { background: #372d59; border-bottom-color: var(--holiday-accent); }
+.countdown-card--starry .tearoff-body::before {
+  content: '✧   ·   ✦       ·   ✧';
+  position: absolute;
+  inset: 10px;
+  z-index: -1;
+  line-height: 4;
+  letter-spacing: 8px;
+  color: var(--holiday-accent);
+  opacity: 0.7;
+}
+.countdown-card--christmas,
+.tearoff-card--christmas {
+  background: #fff7ee;
+  border-color: #591c27;
+  box-shadow: inset 0 0 0 2px #d9a44c, 4px 4px 0 rgba(89, 28, 39, 0.28);
+}
+.countdown-card--christmas .tearoff-header,
+.tearoff-card--christmas .tearoff-header {
+  background: #8f2432;
+  border-bottom: 2px dashed #e6bd64;
+}
+.countdown-card--christmas .tearoff-body,
+.tearoff-card--christmas .tearoff-body {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 14px,
+    rgba(37, 70, 50, 0.05) 14px 16px
+  );
+}
+
+.countdown-decor {
+  position: absolute;
+  z-index: -1;
+  right: 6px;
+  top: 26px;
+  opacity: 0.14;
+  pointer-events: none;
+}
+.tearoff-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.holiday-stamp {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: var(--holiday-soft);
+  color: var(--holiday-ink);
+  border: 2px solid var(--holiday-accent);
+}
+.tearoff-title-copy { min-width: 0; flex: 1; }
+.tearoff-title-copy h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.tearoff-target-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--px-ink-soft);
+}
+.countdown-card--starry .tearoff-target-sub { color: #dfe2ef; }
+
+.countdown-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px 8px;
+  margin: 8px 0 6px;
+  padding: 6px;
+  border-top: 2px solid var(--holiday-soft);
+  border-bottom: 2px solid var(--holiday-soft);
+  color: var(--holiday-ink);
+}
+.countdown-card--starry .countdown-number {
+  border-color: rgba(255, 250, 240, 0.2);
+  color: var(--px-accent-ink);
+}
+.tearoff-card--christmas .countdown-number {
+  background: rgba(255, 244, 218, 0.72);
+  border-color: #d9a44c;
+  color: #8f2432;
+}
+.countdown-number > span { font-size: 14px; }
+.countdown-number strong {
+  font-family: var(--px-font);
+  font-size: 48px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+}
+.countdown-number .countdown-today {
+  font-family: var(--px-font);
+  font-size: 24px;
+  margin: 4px 0;
+}
+
+.countdown-caption {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--px-ink-soft);
+  text-align: center;
+}
+.countdown-card--starry .countdown-caption { color: #dfe2ef; }
+
+.countdown-footer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 2px dashed var(--holiday-accent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.tearoff-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--holiday-accent);
+  background: var(--holiday-soft);
+  color: var(--holiday-ink);
+  font-family: var(--px-font);
+  font-size: 12px;
+}
+.tearoff-jump:hover { background: #fae8be; }
+.tearoff-footer-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--px-ink-soft);
+}
+.countdown-card--starry .tearoff-footer-tag { color: #ffd98a; }
+
+/* 撕页下方紧凑工具条与折叠约定抽屉 */
+.tearoff-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.tearoff-hint-meta { font-size: 12px; color: var(--px-ink-soft); }
+
+.countdown-empty {
+  padding: 18px 14px;
+  border: 2px solid var(--px-divider);
+  background: var(--px-cream-hi);
+  text-align: center;
+  color: var(--px-ink);
+}
+.countdown-empty h4 { margin: 8px 0 4px; font-size: 16px; font-weight: 400; }
+.countdown-empty p { margin: 0 0 12px; color: var(--px-ink-soft); font-size: 14px; line-height: 1.6; }
+
+.upcoming-drawer {
+  margin-top: 8px;
+  padding: 10px;
+  border: 2px solid var(--px-border);
+  background: var(--px-cream-deep);
+  max-height: 220px;
+  overflow: auto;
+}
+.upcoming-list { display: grid; gap: 6px; }
+.upcoming-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 8px;
+  border: 2px solid var(--px-border);
+  background: var(--px-cream-hi);
+  box-shadow: var(--ui-shadow-control);
+  color: var(--px-ink);
+  text-align: left;
+}
+.upcoming-item:hover { background: #fae8be; border-color: var(--px-wood-dark); }
+.upcoming-item > span:nth-child(2) { flex: 1; min-width: 0; }
+.upcoming-item strong { font-size: 14px; font-weight: 400; display: block; overflow-wrap: anywhere; }
+.upcoming-item small { display: block; margin-top: 2px; font-size: 12px; color: var(--px-ink-soft); }
+.upcoming-item b { color: var(--holiday-ink); font-size: 14px; font-weight: 400; white-space: nowrap; }
+
+.all-holidays { margin-top: 10px; padding-top: 8px; border-top: 2px solid var(--px-divider); display: grid; gap: 6px; }
+.all-holidays h4 { margin: 0; font-size: 14px; font-weight: 400; color: var(--px-ink); }
+.all-holidays button { display: flex; justify-content: space-between; width: 100%; text-align: left; }
+
+/* ── 下区：选中日手账本页（横线暖羊皮纸便签） ────────────────── */
+.day-journal-page {
+  padding: 14px;
+  border: 2px solid #3b2117;
+  border-top-width: 4px;
+  background: #fff8e8;
+  box-shadow: 4px 4px 0 rgba(59, 33, 23, 0.2);
+}
+.day-journal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 2px dashed var(--px-divider);
+}
+.day-journal-date { display: flex; align-items: center; gap: 10px; }
+.day-journal-num {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 6px;
+  border: 2px solid #2b1710;
+  background: #fae8be;
+  font-size: 24px;
+  color: #3b2117;
+  box-shadow: 2px 2px 0 rgba(59, 33, 23, 0.25);
+}
+.calendar-panel--winter .day-journal-num {
+  background: #8f2432;
+  color: #fffaf0;
+}
+.day-journal-date h4 { margin: 0; font-size: 16px; font-weight: 400; color: var(--px-ink); }
+.day-journal-sub { display: block; margin-top: 2px; font-size: 12px; color: var(--px-ink-soft); }
+
+.day-entry-btn { min-height: 34px; padding: 4px 10px; font-size: 12px; }
+
+.day-christmas-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 2px solid #8f2432;
+  background: #f9e6df;
+  color: #8f2432;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.day-journal-section-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #dfc18a;
+  font-size: 12px;
+  color: var(--px-ink-soft);
+}

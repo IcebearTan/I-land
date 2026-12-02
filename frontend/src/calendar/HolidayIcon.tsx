@@ -20,6 +20,10 @@ const HOLIDAY_PIXEL_ICON: Record<IconId, PixelIconName> = {
   flag: 'flag',
   leaf: 'leaf',
   letter: 'letter',
+  'christmas-tree': 'christmas-tree',
+  holly: 'holly',
+  bell: 'bell',
+  'candy-cane': 'candy-cane',
 }
 
 /** 全岛统一 16×16 像素纪念日贴纸图标（取代旧版圆弧矢量线稿）。 */

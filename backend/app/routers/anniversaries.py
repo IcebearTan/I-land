@@ -11,9 +11,13 @@ from ..deps import get_current_user
 from ..models import Anniversary
 
 router = APIRouter(prefix="/api/anniversaries", tags=["anniversaries"], dependencies=[Depends(get_current_user)])
-COLORS = {"rose", "peach", "honey", "leaf", "sea", "lavender", "cocoa", "slate"}
-ICONS = {"heart", "cake", "flower", "star", "moon", "gift", "plane", "camera", "home", "ring", "coffee", "music", "sun", "book", "sparkles", "flag", "leaf", "letter"}
-STYLES = {"letter", "ticket", "garden", "starry"}
+COLORS = {"rose", "peach", "honey", "leaf", "sea", "lavender", "cocoa", "slate", "christmas"}
+ICONS = {
+    "heart", "cake", "flower", "star", "moon", "gift", "plane", "camera", "home",
+    "ring", "coffee", "music", "sun", "book", "sparkles", "flag", "leaf", "letter",
+    "christmas-tree", "holly", "bell", "candy-cane",
+}
+STYLES = {"letter", "ticket", "garden", "starry", "christmas"}
 
 
 class AnniversaryIn(BaseModel):

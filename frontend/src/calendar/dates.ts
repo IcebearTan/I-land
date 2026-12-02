@@ -47,3 +47,21 @@ export function monthCells(monthKey: string): string[] {
   const start = Date.UTC(year, month - 1, 1), offset = (new Date(start).getUTCDay() + 6) % 7
   return Array.from({ length: 42 }, (_, i) => new Date(start + (i - offset) * DAY).toISOString().slice(0, 10))
 }
+const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'] as const
+export function weekdayLabel(key: string): string {
+  const [y, m, d] = dateParts(key)
+  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
+}
+export function isWeekend(key: string): boolean {
+  const [y, m, d] = dateParts(key)
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+  return day === 0 || day === 6
+}
+export function isChristmasDay(key: string): boolean {
+  return key.endsWith('-12-25')
+}
+export function nextChristmasKey(today: string): string {
+  const [y] = dateParts(today)
+  const target = dateKey(y, 12, 25)
+  return today <= target ? target : dateKey(y + 1, 12, 25)
+}

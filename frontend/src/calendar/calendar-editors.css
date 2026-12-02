@@ -184,6 +184,15 @@
 .style-swatch--garden { background: repeating-linear-gradient(0deg, transparent 0 7px, #c8d5af 7px 8px), repeating-linear-gradient(90deg, #f5f8ec 0 7px, #c8d5af 7px 8px); }
 .style-swatch--starry { background: #26203b; }
 .style-swatch--starry::after { content: '✦ · ✧'; color: #ffd98a; line-height: 30px; }
+.style-swatch--christmas {
+  background: linear-gradient(180deg, #8f2432 0 11px, #e6bd64 11px 13px, #fff7ee 13px);
+  border-color: #591c27;
+}
+.editor-preview-eyebrow {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--px-ink-soft);
+}
 
 .cal-pin { display: flex; align-items: flex-start; gap: 10px; margin: 18px 0 8px; padding: 10px 12px; border: 2px solid var(--px-border); background: var(--px-cream-hi); font-size: 14px; font-weight: 400; }
 .cal-pin input { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--px-accent); }
@@ -294,17 +303,17 @@
 .memory-trash-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--px-ink-soft); }
 
 @media (max-width: 960px) {
-  .calendar-layout, .holiday-editor { grid-template-columns: minmax(0, 1fr) 256px; gap: 16px; }
+  .calendar-layout { grid-template-columns: minmax(0, 1fr) 316px; gap: 14px; }
+  .holiday-editor { grid-template-columns: minmax(0, 1fr) 256px; gap: 16px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 780px) {
   .calendar-mask { padding: 8px; }
   .calendar-panel { width: 100%; max-height: calc(100dvh - 16px); }
   .calendar-header { padding: 8px 12px 10px; }
-  .calendar-intro { padding: 14px 12px 12px; }
-  .calendar-layout, .holiday-editor { grid-template-columns: minmax(0, 1fr); padding: 0 12px 16px; gap: 16px; }
+  .calendar-layout, .holiday-editor { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 14px; }
   .holiday-editor, .memory-editor, .memory-trash { padding-inline: 12px; }
   .calendar-notice, .calendar-error, .calendar-loading { margin-inline: 12px; }
-  .calendar-month { padding: 10px; }
+  .wall-month-banner { padding: 14px 10px 10px; }
   .cal-field-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .cal-field input, .cal-field select, .cal-field textarea { font-size: 16px; }
   .editor-preview { position: static; }

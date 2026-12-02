@@ -44,6 +44,10 @@ export type PixelIconName =
   | 'leaf'
   | 'letter'
   | 'sparkles'
+  | 'christmas-tree'
+  | 'holly'
+  | 'bell'
+  | 'candy-cane'
   // Memory weather pixel badges (6)
   | 'weather-sunny'
   | 'weather-cloudy'

@@ -7,19 +7,21 @@ import { CountdownCard } from './CountdownCard'
 import { HolidayIcon } from './HolidayIcon'
 import { HolidayDateField } from './HolidayDateField'
 import { PixelIcon } from '../components/PixelIcon'
+import { getActiveSeason, isWinterSeason, onSeasonChange, type SeasonMode } from '../visual/season'
 import { ICONS, PRESETS, REPEATS, STYLES, THEMES, themeVars } from './design'
 import type { Holiday, HolidayDraft, IconId, StyleId, ThemeId } from './design'
-import { dateParts, daysBetween, localDateKey, monthCells, nextOccurrence, occursOn, shiftMonth, validDate } from './dates'
+import { isChristmasDay, localDateKey, monthCells, nextOccurrence, occursOn, validDate } from './dates'
 import type { Repeat } from './dates'
 import { MemoryEditor } from './MemoryEditor'
-import { MemoryCards, PhotoViewer } from './MemoryCards'
+import { PhotoViewer } from './MemoryCards'
 import { MemoryTrash } from './MemoryTrash'
-import { fileUrl, MAX_PHOTOS, memoryTitle } from './memories'
+import { WallCalendarMonth } from './WallCalendarMonth'
+import { CalendarSideJournal } from './CalendarSideJournal'
+import { fileUrl, MAX_PHOTOS } from './memories'
 import type { AttachmentInfo, MemoryDraft, MemoryRecord } from './memories'
 import './calendar.css'
 
 function blank(date: string): HolidayDraft { return { name: '', date, repeat: 'yearly', note: '', icon: 'heart', color: 'rose', style: 'letter', pinned: false } }
-function readableDate(key: string) { const [y, m, d] = dateParts(key); return `${y} 年 ${m} 月 ${d} 日` }
 function photoSnapshot(draft: MemoryDraft): string {
   return JSON.stringify(draft.photos.map(photo => [photo.key, photo.attachmentId]))
 }
@@ -54,6 +56,11 @@ export function CalendarFeature() {
   const [discard, setDiscard] = useState<'close' | 'view' | null>(null)
   const [notice, setNotice] = useState('')
   const [highlightId, setHighlightId] = useState<number | null>(null)
+  const [season, setSeason] = useState<SeasonMode>(() => getActiveSeason())
+  const winterMode = isWinterSeason(season)
+  const [countdownMode, setCountdownMode] = useState<'christmas' | 'holiday'>(() =>
+    isWinterSeason(getActiveSeason()) ? 'christmas' : 'holiday',
+  )
   const dirty = editor && JSON.stringify(draft) !== initialDraft.current
 
   // ── 每日记忆 ────────────────────────────────────────────────
@@ -111,6 +118,13 @@ export function CalendarFeature() {
 
   const dialog = useDialogFocus(open, close, Boolean(discard || viewer))
   const confirmDialog = useDialogFocus(Boolean(discard), () => setDiscard(null))
+  useEffect(() => {
+    return onSeasonChange((next) => {
+      setSeason(next)
+      if (isWinterSeason(next)) setCountdownMode('christmas')
+      else setCountdownMode('holiday')
+    })
+  }, [])
   useEffect(() => {
     const show = () => {
       setOpen(true); setRevision(value => value + 1)
@@ -187,14 +201,18 @@ export function CalendarFeature() {
   const featured = upcoming.find(({ item }) => item.pinned) ?? upcoming[0]
   const selectedItems = items.filter(item => occursOn(item, selectedDay))
   const highlighted = items.find(item => item.id === highlightId) ?? selectedItems[0] ?? featured?.item
-  const [year, monthNumber] = dateParts(month)
-  const monthItems = items.filter(item => monthCells(month).some(key => key.slice(0, 7) === month.slice(0, 7) && occursOn(item, key)))
   const selectedMemories = monthMemories.filter(item => item.date === selectedDay)
   const viewerMemory = viewer ? monthMemories.find(item => item.id === viewer.memoryId) : null
 
   function selectDay(key: string) {
     if (!validDate(key)) return
     setSelectedDay(key); setMonth(key.slice(0, 7) + '-01'); setHighlightId(null); setDeleteId(null); setDeletingMemory(null); setActionError('')
+    const hasCustomHoliday = items.some(item => occursOn(item, key))
+    if (winterMode && isChristmasDay(key) && !hasCustomHoliday) {
+      setCountdownMode('christmas')
+    } else if (hasCustomHoliday) {
+      setCountdownMode('holiday')
+    }
   }
   function startEdit(item?: Holiday) {
     const next = item ? { name: item.name, date: item.date, repeat: item.repeat, note: item.note,
@@ -217,7 +235,7 @@ export function CalendarFeature() {
       setRevision(value => value + 1)
       setItems(previous => [...previous.filter(item => item.id !== anniversary.id).map(item => anniversary.pinned ? { ...item, pinned: false } : item), anniversary])
       const day = nextOccurrence(anniversary, today) ?? anniversary.date
-      setSelectedDay(day); setMonth(day.slice(0, 7) + '-01'); setHighlightId(anniversary.id)
+      setSelectedDay(day); setMonth(day.slice(0, 7) + '-01'); setHighlightId(anniversary.id); setCountdownMode('holiday')
       setEditor(false); setNotice(editId ? '已更新这个特别的日子。' : '新的期待，已经记进日历。')
     } catch (error) { setActionError(error instanceof Error ? error.message : '保存失败，编辑内容已保留，请重试。') }
     finally { setBusy(false) }
@@ -407,14 +425,17 @@ export function CalendarFeature() {
       {featured && !loadError ? <CountdownCard holiday={featured.item} today={today} compact /> : <><HolidayIcon icon="book" size={22} /><span>记忆日历<small>{loadError ? '轻点重试，找回小日子' : '留住日子，也收藏期待'}</small></span><span aria-hidden="true">↗</span></>}
     </button>}
     {open && <div className="modal-mask calendar-mask" onClick={close}>
-      <div ref={dialog} className="wood-panel calendar-panel px-pop" role="dialog" aria-modal="true" aria-labelledby="calendar-title" onClick={event => event.stopPropagation()}>
+      <div ref={dialog} className={`wood-panel calendar-panel px-pop ${winterMode ? 'calendar-panel--winter' : ''}`} role="dialog" aria-modal="true" aria-labelledby="calendar-title" onClick={event => event.stopPropagation()}>
         <header className="calendar-header">
           <div className="px-ribbon" id="calendar-title">
-            <PixelIcon name="calendar" size={18} />
-            <span>{memoryEditing ? (memoryEditing.id ? '编辑这条记忆' : '记下这一天') : editor ? editId ? '编辑特别的日子' : '收藏特别的日子' : view === 'trash' ? '最近删除' : '记忆日历'}</span>
+            <PixelIcon name={winterMode ? 'holly' : 'calendar'} size={18} />
+            <span>{memoryEditing ? (memoryEditing.id ? '编辑这条记忆' : '记下这一天') : editor ? editId ? '编辑特别的日子' : '收藏特别的日子' : view === 'trash' ? '最近删除' : '小屋挂历'}</span>
           </div>
           <div className="calendar-head-actions">
-            {view === 'calendar' && !editor && !memoryEditing && <button type="button" className="px-btn px-btn-sm calendar-trash-entry" onClick={() => setView('trash')}><span>最近删除</span></button>}
+            {view === 'calendar' && !editor && !memoryEditing && <>
+              <button type="button" className="cal-primary calendar-head-new" onClick={() => startEdit()}><span>＋ 新建节日</span></button>
+              <button type="button" className="px-btn px-btn-sm calendar-trash-entry" onClick={() => setView('trash')}><span>最近删除</span></button>
+            </>}
             <button type="button" className="px-slot calendar-close" onClick={close} disabled={busy || memoryBusy} aria-label="关闭记忆日历"><PixelIcon name="close" size={18} /></button>
           </div>
         </header>
@@ -451,7 +472,7 @@ export function CalendarFeature() {
             <div className="style-picker" aria-label="倒数卡样式">{Object.entries(STYLES).map(([key, label]) => <button type="button" key={key} aria-pressed={draft.style === key} onClick={() => setDraft(value => ({ ...value, style: key as StyleId }))}><span className={`style-swatch style-swatch--${key}`} />{label}</button>)}</div>
             <label className="cal-pin"><input type="checkbox" checked={draft.pinned} onChange={e => setDraft(value => ({ ...value, pinned: e.target.checked }))} /><span>把这一天放在岛上倒数面板<small>只置顶一个日子；不置顶时显示最近的节日。</small></span></label>
           </fieldset>
-          <aside className="editor-preview"><p className="panel-eyebrow">A DAY TO LOOK FORWARD TO</p><h3>我们的期待，长这样</h3><CountdownCard holiday={draft} today={today} /><p className="preview-note">配色和图标也会同步到月历里的这一天。</p></aside>
+          <aside className="editor-preview"><p className="editor-preview-eyebrow">撕页倒数预览</p><h3>我们的期待，长这样</h3><CountdownCard holiday={draft} today={today} /><p className="preview-note">配色和图标也会同步到挂历里的这一天。</p></aside>
           <footer className="editor-footer">{actionError && <p className="form-error" role="alert">{actionError}</p>}<button type="button" className="cal-secondary" onClick={cancelEdit} disabled={busy}>返回月历</button><button type="submit" className="cal-primary" disabled={busy}>{busy ? '正在保存…' : editId ? '保存修改' : '把这一天记下来'}</button></footer>
         </form> : view === 'trash' ? <MemoryTrash
           items={trashItems}
@@ -463,72 +484,52 @@ export function CalendarFeature() {
           onRestore={restoreMemory}
           onBack={() => setView('calendar')}
         /> : <>
-          <div className="calendar-intro"><div><h3>每个小日子，都值得期待。</h3><p>记下属于我们的节日，把平凡的一天变特别。</p></div><button className="cal-primary" onClick={() => startEdit()}><span aria-hidden="true">＋</span> 新建节日</button></div>
           {notice && <p className="calendar-notice" role="status">{notice}</p>}
           {loadError && <div className="calendar-error" role="alert">{loadError}<button onClick={() => setRevision(value => value + 1)} className="text-button">重新读取</button></div>}
-          {loading && <p className="calendar-loading" role="status">正在翻开日历…</p>}
+          {loading && <p className="calendar-loading" role="status">正在翻开挂历…</p>}
           <div className="calendar-layout">
-            <section className="calendar-month" aria-label="节日与记忆月历">
-              <div className="month-heading"><div><span className="month-year num">{year}</span><h3>{monthNumber} 月 <small>{monthItems.length} 个特别日子</small></h3></div>
-                <div className="month-nav"><button aria-label="上个月" disabled={month <= '1900-01-01'} onClick={() => setMonth(shiftMonth(month, -1))}>‹</button><button onClick={() => selectDay(today)}>今天</button><button aria-label="下个月" disabled={month >= '2199-12-01'} onClick={() => setMonth(shiftMonth(month, 1))}>›</button></div></div>
-              <div className="calendar-grid-scroll" role="region" aria-label="月份日期表，窄屏可左右滑动" tabIndex={0}>
-              <div className="calendar-week" aria-hidden="true">{['一', '二', '三', '四', '五', '六', '日'].map(day => <span key={day}>{day}</span>)}</div>
-              <div className="calendar-grid">{cells.map(key => {
-                const events = items.filter(item => occursOn(item, key)), inMonth = key.slice(0, 7) === month.slice(0, 7)
-                const dayMemories = monthMemories.filter(item => item.date === key)
-                const cover = dayMemories.find(item => item.attachments.length > 0)
-                return <button key={key} className={`calendar-day ${!inMonth ? 'calendar-day--outside' : ''} ${key === today ? 'calendar-day--today' : ''} ${key === selectedDay ? 'calendar-day--selected' : ''}`} disabled={!validDate(key)} aria-pressed={key === selectedDay} aria-current={key === today ? 'date' : undefined} aria-label={`${readableDate(key)}${events.length ? '，' + events.map(item => item.name).join('、') : ''}${dayMemories.length ? `，${dayMemories.length} 条记忆` : ''}`} onClick={() => selectDay(key)}>
-                  <span className="day-number num">{dateParts(key)[2]}</span>
-                  <span className="day-stickers">
-                    {cover && <span className="day-memory-sticker" title="这一天的记忆"><img src={fileUrl(cover.attachments[0], 'thumb')} alt="" loading="lazy" /></span>}
-                    {dayMemories.length > 0 && <span className="day-memory-count num" title={`${dayMemories.length} 条记忆`}>{dayMemories.length}</span>}
-                    {events.slice(0, cover ? 1 : 2).map(item => <span key={item.id} className="day-sticker" style={themeVars(item.color)} title={item.name}><HolidayIcon icon={item.icon} size={14} /></span>)}
-                    {events.length > (cover ? 1 : 2) && <small>+{events.length - (cover ? 1 : 2)}</small>}
-                  </span>
-                  {events[0] && <span className="day-event-name">{events[0].name}</span>}
-                </button>
-              })}</div>
-              </div>
-              {memoriesError && <div className="calendar-error" role="alert">{memoriesError}<button className="text-button" onClick={() => setRevision(value => value + 1)}>重新读取</button></div>}
-              <div className="calendar-legend"><span><i />今天</span><span>照片与数字 = 这一天的记忆</span><span>轻点日期查看与添加</span></div>
-              <section className="day-detail"><div className="day-detail-heading"><h4>{readableDate(selectedDay)}</h4><div className="day-detail-entry">
-                <button className="text-button" onClick={() => startMemoryEdit()}><span aria-hidden="true">＋</span> 添加记忆</button>
-                <button className="text-button" onClick={() => startEdit()}>＋ 记下这一天</button>
-              </div></div>
-                {selectedMemories.length > 0 && <MemoryCards
-                  memories={selectedMemories}
-                  busy={memoryBusy}
-                  onEdit={memory => startMemoryEdit(memory)}
-                  onDelete={memory => { setDeletingMemory(memory); setActionError('') }}
-                  onOpenPhoto={(memory, index) => setViewer({ memoryId: memory.id, index })}
-                />}
-                {selectedMemories.length === 0 && <p className="day-memory-empty">这一天还没有记忆。拍下的照片、路过的心情，都可以放进来。</p>}
-                {deletingMemory && <div className="delete-confirm" role="alert">
-                  <p>删除「{memoryTitle(deletingMemory)}」？它会进「最近删除」，30 天内都能找回，照片不会被清掉。</p>
-                  <button className="cal-secondary" disabled={memoryBusy} onClick={() => setDeletingMemory(null)}>保留</button>
-                  <button className="cal-danger" disabled={memoryBusy} onClick={() => removeMemory(deletingMemory)}>{memoryBusy ? '正在删除…' : '确认删除'}</button>
-                </div>}
-                {actionError && <p className="form-error" role="alert">{actionError}</p>}
-                <div className="day-detail-divider" aria-hidden="true">纪念日在下面 ↓</div>
-                {!selectedItems.length ? <p className="day-empty">这一天还是一张空白信纸，写下一个属于你们的约定吧。</p> : selectedItems.map(item => <article className="day-event" key={item.id} style={themeVars(item.color)}>
-                  <span className="event-icon"><HolidayIcon icon={item.icon} /></span><div className="day-event-copy"><h4>{item.name}</h4><span>{REPEATS[item.repeat]} · 从 {item.date} 开始{item.pinned ? ' · 岛上置顶' : ''}</span>{item.note && <p>{item.note}</p>}
-                  {deleteId === item.id ? <div className="delete-confirm" role="alert"><p>删除「{item.name}」？这个节日的重复提醒也会一起移除。</p><button className="cal-secondary" disabled={busy} onClick={() => setDeleteId(null)}>保留</button><button className="cal-danger" disabled={busy} onClick={() => remove(item.id)}>{busy ? '正在删除…' : '确认删除'}</button></div> : <div className="day-event-actions"><button onClick={() => setHighlightId(item.id)} className="text-button">查看倒数</button><button onClick={() => startEdit(item)} className="text-button">编辑</button><button onClick={() => { setDeleteId(item.id); setActionError('') }} className="text-button">删除</button></div>}
-                  </div></article>)}
-              </section>
-            </section>
-            <aside className="calendar-countdowns"><div className="countdown-heading"><span className="panel-eyebrow">COUNTING LITTLE JOYS</span><h3>下一份小期待</h3></div>
-              {highlighted ? <CountdownCard holiday={highlighted} today={today} /> : <div className="countdown-empty"><HolidayIcon icon="sparkles" size={44} /><h4>把期待放在这里</h4><p>添一个节日，小岛就会开始为你们倒数。</p><button className="cal-secondary" onClick={() => startEdit()}>添加第一个节日</button></div>}
-              {highlighted && <button className="text-button countdown-edit" onClick={() => startEdit(highlighted)}>调整这张倒数卡 ↗</button>}
-              <div className="upcoming-heading"><h4>即将到来</h4><span>{upcoming.length} 个约定</span></div>
-              <div className="upcoming-list">{upcoming.slice(0, 8).map(({ item, next }) => <button key={item.id} className="upcoming-item" style={themeVars(item.color)} onClick={() => { selectDay(next); setHighlightId(item.id) }}>
-                <span className="event-icon"><HolidayIcon icon={item.icon} size={20} /></span><span><strong>{item.name}</strong><small>{next}{item.pinned ? ' · 置顶' : ''}</small></span><b className="num">{daysBetween(today, next) === 0 ? '今天' : `${daysBetween(today, next)} 天`}</b>
-              </button>)}</div>
-              {!upcoming.length && items.length > 0 && <p className="day-empty">过去的日子仍在月历里。添一个新约定，继续期待吧。</p>}
-              <div className="all-holidays"><h4>全部收藏 · {items.length}</h4>{items.map(item => <button key={item.id} className="text-button" onClick={() => { const day = nextOccurrence(item, today) ?? item.date; selectDay(day); setHighlightId(item.id) }}>{item.name}<span>{REPEATS[item.repeat]} ↗</span></button>)}</div>
-            </aside>
+            <WallCalendarMonth
+              month={month}
+              today={today}
+              selectedDay={selectedDay}
+              cells={cells}
+              items={items}
+              monthMemories={monthMemories}
+              memoriesError={memoriesError}
+              winterMode={winterMode}
+              onChangeMonth={setMonth}
+              onSelectDay={selectDay}
+              onRetryMemories={() => setRevision(value => value + 1)}
+            />
+            <CalendarSideJournal
+              today={today}
+              selectedDay={selectedDay}
+              winterMode={winterMode}
+              countdownMode={countdownMode}
+              onCountdownMode={setCountdownMode}
+              highlighted={highlighted}
+              upcoming={upcoming}
+              allItems={items}
+              selectedItems={selectedItems}
+              selectedMemories={selectedMemories}
+              busy={busy}
+              memoryBusy={memoryBusy}
+              deleteId={deleteId}
+              deletingMemory={deletingMemory}
+              actionError={actionError}
+              onSelectDay={selectDay}
+              onFocusHoliday={id => setHighlightId(id)}
+              onStartEditHoliday={startEdit}
+              onDeleteHolidayPrompt={id => { setDeleteId(id); setActionError('') }}
+              onDeleteHolidayConfirm={remove}
+              onStartEditMemory={startMemoryEdit}
+              onDeleteMemoryPrompt={memory => { setDeletingMemory(memory); setActionError('') }}
+              onDeleteMemoryConfirm={removeMemory}
+              onOpenPhoto={(memory, index) => setViewer({ memoryId: memory.id, index })}
+            />
           </div>
         </>}
-        <div className="calendar-colophon"><span>只属于我们的日历</span><PixelIcon name="sparkles" size={14} /><span>把日子慢慢过成喜欢的样子</span></div>
+        <div className="calendar-colophon"><span>小屋墙上的双人挂历</span><PixelIcon name={winterMode ? 'holly' : 'sparkles'} size={16} /><span>把日子一页页过成喜欢的样子</span></div>
       </div>
     </div>}
     {open && discard && <div className="modal-mask calendar-confirm-mask" onClick={() => setDiscard(null)}>

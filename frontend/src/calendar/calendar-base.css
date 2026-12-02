@@ -1,8 +1,8 @@
-/* 记忆日历 · 主视图、月历网格与倒数卡（统一 2px 橡木像素边框 + 0 圆角羊皮纸规范） */
-.calendar-mask { padding: 16px; z-index: 20; }
+/* 记忆日历 · 实体像素挂历外壳、顶部装订环、月眉画幅与连体印制网格（零圆角 + 纯 ArkPixel） */
+.calendar-mask { padding: 14px; z-index: 20; }
 .calendar-panel {
-  width: min(1080px, 96vw);
-  max-height: calc(100dvh - 32px);
+  width: min(1140px, 96vw);
+  max-height: calc(100dvh - 28px);
   overflow: auto;
   overscroll-behavior: contain;
   color: var(--px-ink);
@@ -14,25 +14,27 @@
 .calendar-header {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 10px 16px 12px;
+  padding: 10px 16px;
   background: var(--px-cream);
-  border-bottom: 2px solid var(--px-divider);
+  border-bottom: 2px solid var(--px-wood-dark);
 }
 .calendar-head-actions {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
 }
+.calendar-head-new { min-height: 36px; padding: 5px 12px; }
 .calendar-close { flex-shrink: 0; }
 
-/* 像素日历主次按钮（0 圆角、2px 实线木框/松石绿主色） */
+/* 像素主次按钮 */
 .cal-primary,
 .cal-secondary,
 .cal-danger {
@@ -47,6 +49,7 @@
   border-radius: 0;
   font-family: var(--px-font);
   font-size: 14px;
+  font-weight: 400;
   line-height: 1.35;
   box-shadow: var(--ui-shadow-control);
 }
@@ -62,221 +65,393 @@
   border-color: var(--px-border);
   color: var(--px-ink);
 }
-.cal-secondary:hover:not(:disabled) {
-  background: #fae8be;
-  border-color: var(--px-wood-dark);
-}
-.cal-danger {
-  background: var(--px-danger);
-  border-color: #591c27;
-  color: var(--px-accent-ink);
-}
+.cal-secondary:hover:not(:disabled) { background: #fae8be; border-color: var(--px-wood-dark); }
+.cal-danger { background: var(--px-danger); border-color: #591c27; color: var(--px-accent-ink); }
 .cal-danger:hover:not(:disabled) { background: #922e40; }
-
-.calendar-intro {
-  padding: 18px 20px 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.calendar-intro h3 { margin: 0 0 6px; font-size: 16px; font-weight: 400; color: var(--px-ink); }
-.calendar-intro p { margin: 0; font-size: 14px; line-height: 1.65; color: var(--px-ink-soft); }
-.calendar-intro > button { flex-shrink: 0; }
 
 .calendar-notice,
 .calendar-error,
 .calendar-loading {
-  margin: 0 20px 14px;
-  padding: 9px 12px;
+  margin: 12px 18px 0;
+  padding: 8px 12px;
   border: 2px solid var(--px-border);
   font-size: 14px;
   line-height: 1.55;
 }
 .calendar-notice { background: var(--ui-accent-soft); border-color: var(--px-accent); color: var(--px-ink); }
-.calendar-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: var(--ui-danger-soft); border-color: var(--px-danger); color: var(--px-danger); }
-.calendar-loading { border: 0; padding-inline: 0; background: transparent; color: var(--px-ink-soft); }
-
-.calendar-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 20px;
-  padding: 0 20px 20px;
-}
-
-.calendar-month {
-  min-width: 0;
-  padding: 16px;
-  background: var(--px-cream-hi);
-  border: 2px solid var(--px-border);
-  box-shadow: var(--ui-shadow-control);
-}
-.month-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-.month-year { font-size: 12px; letter-spacing: 0.12em; color: var(--px-ink-soft); display: block; }
-.month-heading h3 { margin: 2px 0 0; font-family: var(--px-font); font-size: 24px; font-weight: 400; line-height: 1.2; color: var(--px-ink); }
-.month-heading h3 small { font: 400 12px/1.4 var(--px-font); color: var(--px-ink-soft); margin-left: 8px; }
-
-.month-nav { display: inline-flex; gap: 6px; }
-.month-nav button {
-  min-width: 40px;
-  min-height: 38px;
-  padding: 4px 10px;
-  border: 2px solid var(--px-border);
-  background: var(--px-cream);
-  box-shadow: var(--ui-shadow-control);
-  font-family: var(--px-font);
-  font-size: 14px;
-  color: var(--px-ink);
-}
-.month-nav button:hover:not(:disabled) { background: #fae8be; border-color: var(--px-wood-dark); }
-
-.calendar-grid-scroll { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; padding-block: 2px; }
-.calendar-week,
-.calendar-grid {
-  display: grid;
-  min-width: 322px;
-  grid-template-columns: repeat(7, minmax(44px, 1fr));
-}
-.calendar-week {
-  padding-bottom: 8px;
-  text-align: center;
-  font-family: var(--px-font);
-  font-size: 12px;
-  color: var(--px-ink-soft);
-}
-.calendar-week span:nth-last-child(-n+2) { color: var(--px-danger); }
-
-.calendar-grid { gap: 4px; }
-.calendar-day {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 0;
-  min-height: 80px;
-  padding: 5px 3px;
-  border: 2px solid #dfc18a;
-  background: var(--px-cream-input);
-  color: var(--px-ink);
-}
-.calendar-day:hover:not(:disabled) { border-color: var(--px-border); background: #fae8be; }
-.calendar-day--outside { background: rgba(238, 211, 161, 0.38); border-color: rgba(138, 90, 56, 0.25); color: var(--px-ink-soft); }
-.calendar-day--selected {
-  border-color: var(--px-wood-dark);
-  background: #f5dba4;
-  box-shadow: inset 0 0 0 2px var(--px-accent);
-}
-.day-number {
-  display: grid;
-  place-items: center;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 3px;
-  font-size: 14px;
-}
-.calendar-day--today .day-number {
-  background: var(--px-accent);
-  color: var(--px-accent-ink);
-  border: 1px solid #1c383e;
-}
-.day-stickers { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; min-height: 20px; margin-top: 2px; max-width: 100%; }
-.day-sticker { display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--holiday-accent); background: var(--holiday-soft); color: var(--holiday-ink); }
-.day-memory-sticker { display: block; width: 20px; height: 20px; overflow: hidden; border: 1px solid var(--px-border); background: var(--px-cream-deep); }
-.day-memory-sticker img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.day-memory-count { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; background: var(--px-accent); color: var(--px-accent-ink); font-size: 12px; }
-.day-stickers > small { font-size: 12px; color: var(--px-ink-soft); }
-.day-event-name { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--px-ink); }
-
-.calendar-legend {
-  margin: 12px 0 16px;
+.calendar-error {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  background: var(--ui-danger-soft);
+  border-color: var(--px-danger);
+  color: var(--px-danger);
+}
+.calendar-loading { border: 0; padding-inline: 0; background: transparent; color: var(--px-ink-soft); }
+
+/* 双页联动总布局：左纯挂历 + 右撕页倒数与当日手账 */
+.calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  gap: 18px;
+  align-items: start;
+  padding: 16px 18px 18px;
+}
+
+/* ── 左侧：实体壁挂月历本体 ───────────────────────────────── */
+.wall-calendar { min-width: 0; position: relative; }
+
+.wall-binder {
+  position: relative;
+  height: 24px;
+  margin: 0 12px -12px;
+  z-index: 3;
+}
+.wall-binder-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 10px;
+  background: linear-gradient(180deg, #96613b 0 4px, #68371d 4px 10px);
+  border: 2px solid #2b1710;
+  box-shadow: 0 2px 0 rgba(43, 23, 16, 0.35);
+}
+.wall-binder-rings {
+  position: relative;
+  display: flex;
+  justify-content: space-around;
+  padding: 0 26px;
+}
+.wall-ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 14px;
+}
+.wall-ring-hoop {
+  display: block;
+  width: 8px;
+  height: 18px;
+  border: 2px solid #2b1710;
+  background: linear-gradient(90deg, #fff2b8 0 2px, #ba8935 2px 4px);
+}
+.wall-ring-hole {
+  display: block;
+  width: 10px;
+  height: 6px;
+  margin-top: -3px;
+  background: #2b1710;
+  border: 1px solid #f3e5c7;
+}
+
+/* 纸页主体 */
+.wall-sheet {
+  position: relative;
+  border: 2px solid #3b2117;
+  background: #fff8e8;
+  box-shadow: 4px 4px 0 rgba(59, 33, 23, 0.22);
+  overflow: hidden;
+}
+
+/* 季节印制月眉色带 */
+.wall-month-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 18px 14px 12px;
+  background: #326c62;
+  border-bottom: 2px solid #2b1710;
+  color: #fffaf0;
+  box-shadow: inset 0 -2px 0 #1c383e;
+}
+.wall-calendar--winter .wall-month-banner {
+  background: #8f2432;
+  box-shadow: inset 0 -2px 0 #591c27, inset 0 2px 0 #b53442;
+}
+.wall-month-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wall-month-emblem {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 2px solid #2b1710;
+  background: #fff4da;
+  box-shadow: 0 2px 0 rgba(43, 23, 16, 0.35);
+}
+.wall-month-eyebrow {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: #ffd98a;
+}
+.wall-month-title h3 {
+  margin: 2px 0 0;
+  font-family: var(--px-font);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.15;
+  color: #fffaf0;
+  text-shadow: 0 1px 0 #2b1710;
+}
+.wall-month-title h3 small {
+  margin-left: 10px;
+  font-family: var(--px-font);
+  font-size: 12px;
+  font-weight: 400;
+  color: #f3e5c7;
+  text-shadow: none;
+}
+
+.wall-month-controls { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wall-banner-xmas {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 2px solid #2b1710;
+  background: #254632;
+  color: #fffaf0;
+  font-family: var(--px-font);
+  font-size: 12px;
+  box-shadow: 0 2px 0 rgba(43, 23, 16, 0.35);
+}
+.wall-banner-xmas:hover { background: #335d3c; }
+
+.month-nav { display: inline-flex; gap: 4px; }
+.month-nav button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 2px solid #2b1710;
+  background: #fff4da;
+  box-shadow: 0 2px 0 rgba(43, 23, 16, 0.3);
+  font-family: var(--px-font);
+  font-size: 14px;
+  color: var(--px-ink);
+}
+.month-nav button:hover:not(:disabled) { background: #fae8be; }
+
+/* 连体印制网格（真实挂历表格感） */
+.calendar-grid-scroll { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+.calendar-week,
+.calendar-grid {
+  display: grid;
+  min-width: 350px;
+  grid-template-columns: repeat(7, minmax(48px, 1fr));
+}
+.calendar-week {
+  background: #f3e2bc;
+  border-bottom: 2px solid #68371d;
+  text-align: center;
+  font-family: var(--px-font);
+  font-size: 12px;
+  color: var(--px-ink);
+}
+.calendar-week span {
+  padding: 7px 2px;
+  border-right: 1px solid #d4bc94;
+}
+.calendar-week span:last-child { border-right: 0; }
+.calendar-week .calendar-week--weekend {
+  background: #f7dfd9;
+  color: #9c2b3b;
+}
+
+.calendar-grid { gap: 0; background: #fff8e8; }
+.calendar-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 74px;
+  padding: 5px 5px 4px;
+  border: 0;
+  border-right: 1px solid #dcc292;
+  border-bottom: 1px solid #dcc292;
+  background: #fff9ec;
+  color: var(--px-ink);
+  text-align: left;
+}
+.calendar-day:nth-child(7n) { border-right: 0; }
+.calendar-day--weekend { background: #fdf1eb; }
+.calendar-day:hover:not(:disabled) { background: #fae8be; }
+.calendar-day--outside {
+  background: #f0dfbd;
+  color: #967452;
+}
+.calendar-day--outside.calendar-day--weekend { background: #efd9ce; }
+.calendar-day--outside .day-number { opacity: 0.65; }
+
+/* 圣诞倒数轨迹：12 月今日至 12/25 淡淡雪点 */
+.calendar-day--xmas-trail { background: #faf6eb; }
+.calendar-day--xmas-trail.calendar-day--weekend { background: #fbf0ec; }
+.day-snow-dot {
+  width: 6px;
+  height: 6px;
+  background: #c9624f;
+  opacity: 0.45;
+  margin-top: 3px;
+}
+
+/* 12 月 25 日圣诞高光格 */
+.calendar-day--christmas {
+  background: #f9e6df;
+  box-shadow: inset 0 0 0 2px #b53442;
+}
+.calendar-day--christmas:hover:not(:disabled) { background: #f6d7cc; }
+
+/* 今天印章 */
+.calendar-day--today {
+  background: #eef6ec;
+}
+.calendar-day--today .day-number {
+  color: #254632;
+}
+.day-today-tag {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 2px;
+  background: #326c62;
+  border: 1px solid #1c383e;
+  color: #fffaf0;
+  font-size: 12px;
+  line-height: 1;
+}
+.wall-calendar--winter .day-today-tag {
+  background: #8f2432;
+  border-color: #591c27;
+}
+
+/* 选中日书签框 */
+.calendar-day--selected {
+  background: #f6dfa8;
+  box-shadow: inset 0 0 0 2px #2b1710, inset 0 0 0 4px #326c62;
+  z-index: 1;
+}
+.wall-calendar--winter .calendar-day--selected {
+  box-shadow: inset 0 0 0 2px #2b1710, inset 0 0 0 4px #b53442;
+}
+
+.day-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  min-height: 20px;
+}
+.day-number {
+  font-size: 14px;
+  line-height: 1.1;
+}
+.calendar-day--weekend:not(.calendar-day--outside) .day-number { color: #9c2b3b; }
+.day-xmas-stamp { display: inline-flex; align-items: center; }
+
+.day-stickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  min-height: 22px;
+  margin-top: 4px;
+  max-width: 100%;
+}
+.day-sticker {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--holiday-accent);
+  background: var(--holiday-soft);
+  color: var(--holiday-ink);
+}
+.day-memory-sticker {
+  display: block;
+  width: 22px;
+  height: 22px;
+  padding: 1px;
+  overflow: hidden;
+  border: 1px solid #3b2117;
+  background: #fffaf0;
+  box-shadow: 1px 1px 0 rgba(59, 33, 23, 0.25);
+}
+.day-memory-sticker img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.day-memory-count {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  background: var(--px-accent);
+  color: var(--px-accent-ink);
+  font-size: 12px;
+}
+.day-stickers > small { font-size: 12px; color: var(--px-ink-soft); }
+
+.day-event-name {
+  display: block;
+  margin-top: auto;
+  padding-top: 2px;
+  font-size: 12px;
+  line-height: 1.25;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--px-ink);
+}
+.day-event-name--christmas { color: #8f2432; }
+
+.wall-sheet-error { margin: 10px 12px 0; }
+
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 9px 28px 10px 12px;
+  background: #f5e6c5;
+  border-top: 1px solid #d4bc94;
   font-size: 12px;
   color: var(--px-ink-soft);
 }
-.calendar-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; background: var(--px-accent); border: 1px solid #1c383e; }
+.legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.legend-swatch { display: inline-block; width: 10px; height: 10px; border: 1px solid #2b1710; }
+.legend-swatch--today { background: #326c62; }
+.wall-calendar--winter .legend-swatch--today { background: #8f2432; }
+.legend-swatch--photo { background: #fffaf0; }
+.legend-tip { margin-left: auto; }
 
-/* 倒数卡与右侧栏 */
-.calendar-countdowns { min-width: 0; }
-.countdown-heading { padding: 0 0 10px; }
-.countdown-heading h3 { margin: 0; font-family: var(--px-font); font-size: 16px; font-weight: 400; color: var(--px-ink); }
-
-.countdown-card {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: 18px;
-  border: 2px solid var(--holiday-accent);
-  background: var(--holiday-paper);
-  color: var(--px-ink);
-  box-shadow: var(--ui-shadow-control);
-  text-align: left;
+/* 挂历右下角像素翻页折角 + 多层叠纸边 */
+.wall-page-fold {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  background: linear-gradient(135deg, #e5cca0 0 50%, #c8a269 50% 54%, #cfa76e 54%);
+  border-top: 2px solid #8a5a38;
+  border-left: 2px solid #8a5a38;
+  pointer-events: none;
 }
-.countdown-card--letter::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(145deg, transparent 65%, var(--holiday-soft) 65%); opacity: 0.65; }
-.countdown-card--ticket { border-style: dashed; background: var(--holiday-soft); }
-.countdown-card--ticket::after { content: ''; position: absolute; left: 0; right: 0; top: 54px; border-top: 2px dashed var(--holiday-ink); opacity: 0.25; }
-.countdown-card--garden { background-image: repeating-linear-gradient(0deg, transparent 0 19px, var(--holiday-soft) 19px 20px), repeating-linear-gradient(90deg, transparent 0 19px, var(--holiday-soft) 19px 20px); }
-.countdown-card--starry { color: var(--px-accent-ink); background: #26203b; border-color: var(--holiday-accent); }
-.countdown-card--starry::before { content: '✧   ·   ✦       ·   ✧'; position: absolute; inset: 14px; z-index: -1; line-height: 4.5; letter-spacing: 8px; color: var(--holiday-accent); opacity: 0.75; }
-.countdown-decor { position: absolute; z-index: -1; right: -12px; top: 58px; color: var(--holiday-accent); opacity: 0.16; }
-.countdown-top { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 400; }
-.holiday-stamp { display: grid; place-items: center; width: 34px; height: 34px; background: var(--holiday-soft); color: var(--holiday-ink); border: 2px solid var(--holiday-accent); }
-.countdown-spark { margin-left: auto; color: var(--holiday-accent); }
-.countdown-card h3 { margin: 14px 0 10px; font-size: 16px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
-.countdown-number { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--holiday-ink); }
-.countdown-card--starry .countdown-number { color: var(--px-accent-ink); }
-.countdown-number > span { font-size: 14px; }
-.countdown-number strong { font-family: var(--px-font); font-size: 48px; font-weight: 400; line-height: 1.05; letter-spacing: 0.02em; }
-.countdown-number .countdown-today { font-family: var(--px-font); font-size: 24px; margin: 6px 0; }
-.countdown-footer { margin-top: 14px; padding-top: 10px; border-top: 2px solid var(--holiday-accent); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 12px; }
-.countdown-caption { margin: 10px 0 0; font-size: 14px; line-height: 1.6; }
-.countdown-edit { display: inline-flex; margin: 8px 0 16px auto; }
-
-.countdown-empty {
-  padding: 22px 16px;
-  border: 2px solid var(--px-divider);
-  background: var(--px-cream-hi);
-  text-align: center;
-  color: var(--px-ink);
+.wall-sheet-stack { padding: 0 6px; }
+.wall-stack-layer {
+  display: block;
+  height: 4px;
+  border: 2px solid #3b2117;
+  border-top: 0;
 }
-.countdown-empty h4 { margin: 10px 0 6px; font-size: 16px; font-weight: 400; }
-.countdown-empty p { margin: 0 0 14px; color: var(--px-ink-soft); font-size: 14px; line-height: 1.65; }
-
-.upcoming-heading { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 8px; }
-.upcoming-heading h4, .all-holidays h4 { margin: 0 0 6px; font-family: var(--px-font); font-size: 16px; font-weight: 400; color: var(--px-ink); }
-.upcoming-heading > span { font-size: 12px; color: var(--px-ink-soft); }
-.upcoming-list { display: grid; gap: 6px; }
-.upcoming-item {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 9px 10px;
-  border: 2px solid var(--px-border);
-  background: var(--px-cream-hi);
-  box-shadow: var(--ui-shadow-control);
-  color: var(--px-ink);
-  text-align: left;
-}
-.upcoming-item:hover { background: #fae8be; border-color: var(--px-wood-dark); }
-.upcoming-item > span:nth-child(2) { flex: 1; min-width: 0; }
-.upcoming-item strong { font-size: 14px; font-weight: 400; display: block; overflow-wrap: anywhere; }
-.upcoming-item small { display: block; margin-top: 2px; font-size: 12px; color: var(--px-ink-soft); }
-.upcoming-item b { color: var(--holiday-ink); font-size: 14px; font-weight: 400; white-space: nowrap; }
-
-.all-holidays { margin-top: 18px; padding-top: 12px; border-top: 2px solid var(--px-divider); display: grid; gap: 6px; }
-.all-holidays button { display: flex; flex-wrap: wrap; justify-content: space-between; width: 100%; text-align: left; }
-.all-holidays button span { font-size: 12px; color: var(--px-ink-soft); }
+.wall-stack-layer--1 { background: #f2dfb9; margin: 0 2px; }
+.wall-stack-layer--2 { background: #e3c898; margin: 0 8px; }
 
 .calendar-colophon {
   display: flex;
@@ -284,7 +459,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 12px 16px;
+  padding: 10px 16px;
   border-top: 2px solid var(--px-divider);
   font-size: 12px;
   color: var(--px-ink-soft);
