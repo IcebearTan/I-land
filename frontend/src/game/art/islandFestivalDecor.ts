@@ -32,19 +32,19 @@ const SHORE_LANTERNS: ReadonlyArray<readonly [number, number, boolean, boolean]>
 ]
 
 /** Low Nordic snow-ball candle lanterns & fairy-lit frosted holly bushes weaving the winter shore. */
-const SHORE_LOW_ACCENTS: ReadonlyArray<readonly [number, number, 'snow' | 'holly']> = [
-  [282, 366, 'snow'],
-  [228, 366, 'holly'],
-  [184, 354, 'snow'],
-  [142, 332, 'holly'],
-  [128, 236, 'snow'],
-  [286, 134, 'snow'],
-  [332, 134, 'holly'],
-  [468, 168, 'snow'],
-  [508, 224, 'holly'],
-  [504, 286, 'snow'],
-  [464, 342, 'holly'],
-  [382, 366, 'snow'],
+const SHORE_LOW_ACCENTS: ReadonlyArray<readonly [number, number, 'snow' | 'holly', boolean]> = [
+  [282, 366, 'snow', true],
+  [228, 366, 'holly', true],
+  [184, 354, 'snow', false],
+  [142, 332, 'holly', false],
+  [128, 236, 'snow', true],
+  [286, 134, 'snow', false],
+  [332, 134, 'holly', false],
+  [468, 168, 'snow', false],
+  [508, 224, 'holly', true],
+  [504, 286, 'snow', false],
+  [464, 342, 'holly', false],
+  [382, 366, 'snow', true],
 ]
 
 const OAK_STAR_SPOTS: ReadonlyArray<readonly [number, number]> = [
@@ -60,11 +60,29 @@ const TWINKLE_COLORS = [0xfff0b2, 0xf26c64, 0x8ce09a, 0xfff8dc, 0x9cd8f4] as con
 export function getFestivalLightSpecs(season: SeasonMode): FestivalLightPoint[] {
   if (season !== 'winter_prep' && season !== 'christmas') return []
   if (season === 'winter_prep') {
-    // Only the finished left half of cottage eaves + garden pergola glow softly while decorating
-    return [
+    // 筹备过渡态：小屋左半屋檐、花圃拱门、2 盏先试亮的环岛弯钩灯、2 盏雪球灯与古树首颗星星透出柔和微光
+    const prepLights: FestivalLightPoint[] = [
       { x: HOME.x - 24, y: HOME.y - 38, rx: 34, ry: 22, bloomR: 12, strength: 0.45 },
       { x: GARDEN_ARCH.x, y: GARDEN_ARCH.y - 16, rx: 28, ry: 18, bloomR: 10, strength: 0.42 },
+      { x: OAK_STAR_SPOTS[0][0], y: OAK_STAR_SPOTS[0][1] + 5, rx: 20, ry: 14, bloomR: 7, strength: 0.36 },
     ]
+    let litCrooks = 0
+    for (const [rx, ry, inPrep, flip] of SHORE_LANTERNS) {
+      if (!inPrep) continue
+      if (litCrooks < 2) {
+        prepLights.push({ x: rx + (flip ? -3 : 3), y: ry - 11, rx: 20, ry: 14, bloomR: 7, strength: 0.44 })
+        litCrooks++
+      }
+    }
+    let litSnow = 0
+    for (const [ax, ay, kind, inPrep] of SHORE_LOW_ACCENTS) {
+      if (!inPrep || kind !== 'snow') continue
+      if (litSnow < 2) {
+        prepLights.push({ x: ax, y: ay - 5, rx: 15, ry: 11, bloomR: 6, strength: 0.36 })
+        litSnow++
+      }
+    }
+    return prepLights
   }
   const lights: FestivalLightPoint[] = [
     { x: HOME.x, y: HOME.y - 38, rx: 56, ry: 30, bloomR: 18, strength: 0.72 },
@@ -140,13 +158,17 @@ export class IslandFestivalDecor {
     this.placeImg(HOME.x, HOME.y - 33, XMAS_ISLAND_KEYS.doorWreath, HOME.y + 2, 0.5, 0.5)
     this.placeImg(GARDEN_ARCH.x, GARDEN_ARCH.y - 20, XMAS_ISLAND_KEYS.archGarland, GARDEN_ARCH.y + 2, 0.5, 0)
 
-    // Shoreline crook lanterns (half installed during winter_prep, all 8 glowing in christmas)
+    // Shoreline crook lanterns (4 installed in winter_prep with 2 softly test-lit; all 8 glowing in christmas)
+    let prepLitCrooks = 0
     SHORE_LANTERNS.forEach(([rx, ry, inPrep, flip], i) => {
       if (this.season === 'christmas' || inPrep) {
         this.addShadow(rx + 1, ry + 1, 12, 4)
         this.placeImg(rx, ry, XMAS_ISLAND_KEYS.shoreLantern, ry, 0.5, 1, flip)
         if (this.season === 'christmas') {
           this.addTwinkle(rx + (flip ? -3 : 3), ry - 11, ry + 0.5, 0, 0.88)
+        } else if (prepLitCrooks < 2) {
+          this.addTwinkle(rx + (flip ? -3 : 3), ry - 11, ry + 0.5, 0, 0.64)
+          prepLitCrooks++
         }
       }
       void i
@@ -160,6 +182,36 @@ export class IslandFestivalDecor {
       this.placeImg(HOME.x - 42, HOME.y + 13, XMAS_ISLAND_KEYS.decorCrate, HOME.y + 13)
       this.addShadow(290, 319, 18, 6)
       this.placeImg(290, 319, XMAS_ISLAND_KEYS.snowmanPrep, 319)
+
+      // 过渡态码头左侧先立好一根灯柱（尚未接电），圣诞再双柱齐亮
+      this.addShadow(298, 366, 13, 5)
+      this.placeImg(298, 366, XMAS_ISLAND_KEYS.pierPost, 366)
+
+      // 过渡态古树先挂起 2 颗星（首颗试亮微光，第二颗待接电）
+      OAK_STAR_SPOTS.slice(0, 2).forEach(([sx, sy], idx) => {
+        this.placeImg(sx, sy, XMAS_ISLAND_KEYS.oakStar, ANCIENT_TREE.y + 25, 0.5, 0.2)
+        if (idx === 0) {
+          this.addTwinkle(sx, sy + 5, ANCIENT_TREE.y + 26, 0, 0.66)
+        }
+      })
+
+      // 过渡态岸线先铺设 5 处雪球烛灯/冬青簇（其中 2 盏雪球灯先试亮微光）
+      let prepLitSnow = 0
+      SHORE_LOW_ACCENTS.forEach(([ax, ay, kind, inPrep]) => {
+        if (!inPrep) return
+        if (kind === 'snow') {
+          this.addShadow(ax + 1, ay + 1, 11, 4)
+          this.placeImg(ax, ay, XMAS_ISLAND_KEYS.snowLantern, ay)
+          if (prepLitSnow < 2) {
+            this.addTwinkle(ax, ay - 5, ay + 0.5, 0, 0.62)
+            prepLitSnow++
+          }
+        } else {
+          this.addShadow(ax + 1, ay + 1, 16, 5)
+          this.placeImg(ax, ay, XMAS_ISLAND_KEYS.hollyBush, ay)
+        }
+      })
+
       // Subtle twinkle only on the already-hung left half of cottage eaves
       for (let i = 0; i < 6; i++) {
         this.addTwinkle(HOME.x - 48 + i * 11, eaveY + 8, HOME.y + 4, i, 0.82)

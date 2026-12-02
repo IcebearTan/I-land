@@ -239,16 +239,17 @@ export function createGroveEffects(scene: Phaser.Scene): GroveEffectsController 
         canopyTopCap.setVisible(false)
       }
 
-      // 圣诞期古树星光吊饰（锚定在叶幕下缘，随风微摆，夜晚亮暖金）
-      const showStars = season === 'christmas'
-      for (const st of starOrnaments) {
-        st.img.setVisible(showStars)
-        if (!showStars) continue
+      // 古树星光吊饰：筹备过渡态先挂出 2 颗柔光星，圣诞盛装期全部挂满齐亮
+      const starLimit = season === 'christmas' ? starOrnaments.length : season === 'winter_prep' ? 2 : 0
+      starOrnaments.forEach((st, idx) => {
+        const visible = idx < starLimit
+        st.img.setVisible(visible)
+        if (!visible) return
         const swing = reducedMotion ? 0 : Math.round(Math.sin(elapsed * 0.0014 + st.phase) * 1)
         st.img
           .setPosition(Math.round(layout.center + st.dx + canopySway + swing), canopyY + st.dy)
-          .setTint(nightGlow > 0.25 ? 0xfff6d8 : tints.props)
-      }
+          .setTint(nightGlow > 0.25 ? (season === 'christmas' ? 0xfff6d8 : 0xe9d8b4) : tints.props)
+      })
 
       if (winter) {
         winterSnow.setBounds({ x: 0, y: 0, w: width, h: height })
