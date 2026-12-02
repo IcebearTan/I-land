@@ -1,4 +1,5 @@
 import type { OutfitId } from '../characters'
+import type { HomePlacement } from '../interior/decorCatalog'
 import type { RoomConnectionState } from '../seaside/types'
 
 export type StudyAccount = 'bear' | 'her'
@@ -45,6 +46,8 @@ export interface StudySnapshot {
   timers: { bear: StudyTimer; her: StudyTimer }
   latest_message_id: number
   last_nudge: StudyNudgeEvent | null
+  placements?: HomePlacement[]
+  fixtures?: Record<string, string>
   members: StudyMember[]
 }
 

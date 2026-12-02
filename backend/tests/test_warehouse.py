@@ -151,3 +151,108 @@ def test_warehouse_parcel_lifecycle_and_zero_spoiler():
         finally:
             if lease_h:
                 her.post("/api/rooms/interior/leave", json={"lease_id": lease_h})
+
+
+def test_study_decor_and_whole_house_fixtures():
+    """阶段 3F 测试：一楼/二楼大件换款、书本↔电脑独立切换、阁楼桌面/侧边摆放及跨场景库存核算。"""
+    with TestClient(app) as bear, TestClient(app) as her:
+        _login(bear, "bear")
+        _login(her, "her")
+        lease_study = None
+        try:
+            # 1. 未解锁款式前禁止换款 (403)
+            r_locked = bear.put(
+                "/api/warehouse/fixtures",
+                json={"scene": "home", "fixtures": {"sofa": "winter_hearth"}},
+            )
+            assert r_locked.status_code == 403
+
+            # 2. 小熊寄送一批包含新家具款式、笔记本电脑与阁楼桌面小物的快递
+            r_send = bear.post(
+                "/api/warehouse/parcels",
+                json={
+                    "box_style": "pine_gold",
+                    "card_title": "暖冬全屋焕新礼盒",
+                    "card_body": "把客厅沙发、阁楼书桌、笔记本电脑和桌面小物一起寄来啦！",
+                    "items": [
+                        {"item_id": "fixture_home_sofa_winter", "qty": 1},
+                        {"item_id": "fixture_study_desk_winter", "qty": 1},
+                        {"item_id": "fixture_study_laptop", "qty": 1},
+                        {"item_id": "desk_mini_tree", "qty": 1},
+                        {"item_id": "desk_cocoa", "qty": 1},
+                        {"item_id": "snowglobe_stand", "qty": 1},
+                    ],
+                },
+            )
+            assert r_send.status_code == 201, r_send.text
+            pid = r_send.json()["parcel"]["id"]
+            assert her.post(f"/api/warehouse/parcels/{pid}/sign").status_code == 200
+
+            # 3. 切换 1F 沙发款式 & 2F 书桌 + 仅小熊切换笔记本电脑（她保持书本）
+            r_f1 = bear.put(
+                "/api/warehouse/fixtures",
+                json={"scene": "home", "fixtures": {"sofa": "winter_hearth"}},
+            )
+            assert r_f1.status_code == 200
+            assert r_f1.json()["fixtures"]["sofa"] == "winter_hearth"
+
+            r_f2 = her.put(
+                "/api/warehouse/fixtures",
+                json={"scene": "study", "fixtures": {"desk": "winter_hearth", "desk_gear_bear": "laptop"}},
+            )
+            assert r_f2.status_code == 200
+            assert r_f2.json()["fixtures"]["desk"] == "winter_hearth"
+            assert r_f2.json()["fixtures"]["desk_gear_bear"] == "laptop"
+            assert r_f2.json()["fixtures"]["desk_gear_her"] == "classic"
+
+            # 4. 阁楼桌面摆放：挡住左侧台灯 (x=88) 应被拒 (422)
+            r_lamp = her.put(
+                "/api/warehouse/placements",
+                json={"scene": "study", "placements": [{"item_id": "desk_mini_tree", "x": 88, "y": 144, "flipped": False}]},
+            )
+            assert r_lamp.status_code == 422
+
+            # 5. 阁楼合法摆放：桌面小物 + 左侧地面水晶球保存成功，且进入阁楼房间快照
+            r_study_ok = her.put(
+                "/api/warehouse/placements",
+                json={
+                    "scene": "study",
+                    "placements": [
+                        {"item_id": "desk_mini_tree", "x": 112, "y": 144, "flipped": False},
+                        {"item_id": "desk_cocoa", "x": 168, "y": 152, "flipped": False},
+                        {"item_id": "snowglobe_stand", "x": 24, "y": 196, "flipped": False},
+                    ],
+                },
+            )
+            assert r_study_ok.status_code == 200, r_study_ok.text
+            assert len(r_study_ok.json()["placements"]) == 3
+
+            # 6. 跨场景库存共享核算：水晶球仅 1 个且已在阁楼摆出，此时客厅再摆必须被拒 (422)
+            r_dup = bear.put(
+                "/api/warehouse/placements",
+                json={"scene": "home", "placements": [{"item_id": "snowglobe_stand", "x": 80, "y": 120, "flipped": False}]},
+            )
+            assert r_dup.status_code == 422
+
+            # 7. 加入阁楼房间检查实时快照同时携带 placements 与 fixtures
+            join = her.post(
+                "/api/rooms/study/join",
+                json={"client_id": str(uuid4()), "page_id": str(uuid4()), "entry_generation": 1},
+            )
+            assert join.status_code == 200
+            lease_study = join.json()["lease_id"]
+            snap = join.json()["snapshot"]
+            assert len(snap["placements"]) == 3
+            assert snap["fixtures"]["desk"] == "winter_hearth"
+            assert snap["fixtures"]["desk_gear_bear"] == "laptop"
+
+            # 8. 切回 classic 书本永远可用
+            r_back = bear.put(
+                "/api/warehouse/fixtures",
+                json={"scene": "study", "fixtures": {"desk_gear_bear": "classic"}},
+            )
+            assert r_back.status_code == 200
+            assert r_back.json()["fixtures"]["desk_gear_bear"] == "classic"
+        finally:
+            if lease_study:
+                her.post("/api/rooms/study/leave", json={"lease_id": lease_study})

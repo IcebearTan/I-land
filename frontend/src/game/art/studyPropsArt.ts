@@ -1,5 +1,5 @@
 import type Phaser from 'phaser'
-import { HOME_PROP_KEYS, STUDY_ART_KEYS, STUDY_PROPS_ATLAS, WINTER_SUBSCENE_KEYS } from '../../visual/artV2'
+import { FIXTURE_ART_KEYS, HOME_PROP_KEYS, STUDY_ART_KEYS, STUDY_PROPS_ATLAS, WINTER_SUBSCENE_KEYS } from '../../visual/artV2'
 import { getActiveSeason, isWinterSeason } from '../../visual/season'
 import { STUDY_LAYOUT, studyNightFactor, type StudyDynamicParams } from './studyLayout'
 import { paintStudyWindow, STUDY_WINDOW_KEY } from './studyWindow'
@@ -21,12 +21,21 @@ interface SeatPropSprites {
  * - Zero-scale native 1:1 atlas frames for cat, vase, lamps, open/closed journals, mugs, steam & chairs
  */
 export class StudyPropsLayer {
+  private readonly rugImg: Phaser.GameObjects.Image
+  private readonly deskImg: Phaser.GameObjects.Image
   private readonly catImg: Phaser.GameObjects.Image
   private readonly vaseImg: Phaser.GameObjects.Image
   private readonly seatProps: [SeatPropSprites, SeatPropSprites]
   private readonly windowSnow: SubsceneSnowLayer
   private readonly xmasGarland?: Phaser.GameObjects.Image
   private readonly allObjects: Phaser.GameObjects.GameObject[] = []
+  private fixtures: Record<string, string> = {
+    desk: 'classic',
+    chair: 'classic',
+    rug: 'classic',
+    desk_gear_bear: 'classic',
+    desk_gear_her: 'classic',
+  }
   private lastWindowKey = ''
 
   constructor(private readonly scene: Phaser.Scene) {
@@ -35,8 +44,8 @@ export class StudyPropsLayer {
       return obj
     }
 
-    // 1. Static carved-oak room fixtures (depths 1..6)
-    add(scene.add.image(53, 186, STUDY_ART_KEYS.rug).setOrigin(0).setDepth(1))
+    // 1. Static carved-oak room fixtures (depths 1..6; swappable via applyFixtures)
+    this.rugImg = add(scene.add.image(53, 186, STUDY_ART_KEYS.rug).setOrigin(0).setDepth(1))
     add(scene.add.image(267, 230, STUDY_ART_KEYS.hatch).setOrigin(0).setDepth(1))
     add(scene.add.image(13, 68, STUDY_ART_KEYS.bookshelf).setOrigin(0).setDepth(2))
     add(scene.add.image(256, 84, STUDY_ART_KEYS.clock).setOrigin(0).setDepth(2))
@@ -63,8 +72,8 @@ export class StudyPropsLayer {
       scene.add.image(185, 129, STUDY_PROPS_ATLAS, 'cat-0').setOrigin(0).setDepth(5).setVisible(false),
     )
 
-    // 4. Dual-person carved-oak study desk
-    add(scene.add.image(75, 158, STUDY_ART_KEYS.desk).setOrigin(0).setDepth(6))
+    // 4. Dual-person carved-oak study desk (swappable via applyFixtures)
+    this.deskImg = add(scene.add.image(75, 158, STUDY_ART_KEYS.desk).setOrigin(0).setDepth(6))
 
     // 5. Center glazed ceramic vase (+ blooming crimson rose when together)
     this.vaseImg = add(
@@ -112,6 +121,35 @@ export class StudyPropsLayer {
     this.seatProps = [makeSeat(0), makeSeat(1)]
   }
 
+  applyFixtures(fixtures: Record<string, string>): void {
+    this.fixtures = { ...this.fixtures, ...fixtures }
+    const rugKey =
+      this.fixtures.rug === 'winter_hearth' && this.scene.textures.exists(FIXTURE_ART_KEYS.studyRugWinter)
+        ? FIXTURE_ART_KEYS.studyRugWinter
+        : STUDY_ART_KEYS.rug
+    this.rugImg.setTexture(rugKey)
+
+    const deskKey =
+      this.fixtures.desk === 'winter_hearth' && this.scene.textures.exists(FIXTURE_ART_KEYS.studyDeskWinter)
+        ? FIXTURE_ART_KEYS.studyDeskWinter
+        : STUDY_ART_KEYS.desk
+    this.deskImg.setTexture(deskKey)
+
+    const winterChair =
+      this.fixtures.chair === 'winter_hearth' &&
+      this.scene.textures.exists(FIXTURE_ART_KEYS.studyChairEmptyWinter) &&
+      this.scene.textures.exists(FIXTURE_ART_KEYS.studyChairFrontWinter)
+    for (const sp of this.seatProps) {
+      if (winterChair) {
+        sp.chairEmpty.setTexture(FIXTURE_ART_KEYS.studyChairEmptyWinter)
+        sp.chairFront.setTexture(FIXTURE_ART_KEYS.studyChairFrontWinter)
+      } else {
+        sp.chairEmpty.setTexture(STUDY_PROPS_ATLAS, 'chair-empty')
+        sp.chairFront.setTexture(STUDY_PROPS_ATLAS, 'chair-front')
+      }
+    }
+  }
+
   update(params: StudyDynamicParams): void {
     // Refresh 128x82 4x4 Bayer sea window only when quantized hour/beat/beacon/season changes
     const season = getActiveSeason()
@@ -147,10 +185,22 @@ export class StudyPropsLayer {
       const lampFrame = focusing ? 'lamp-focus' : seat.present && night > 0.25 ? 'lamp-soft' : 'lamp-off'
       sp.lamp.setFrame(lampFrame)
 
-      if (focusing) {
-        sp.book.setPosition(sx - 10, 161).setFrame(`book-open-${(params.beat + idx) % 2}`)
+      const gearKey = idx === 0 ? 'desk_gear_bear' : 'desk_gear_her'
+      const useLaptop =
+        this.fixtures[gearKey] === 'laptop' &&
+        this.scene.textures.exists(FIXTURE_ART_KEYS.studyLaptopClosed) &&
+        this.scene.textures.exists(FIXTURE_ART_KEYS.studyLaptopOpen0)
+      if (useLaptop) {
+        if (focusing) {
+          const openKey = (params.beat + idx) % 2 === 0 ? FIXTURE_ART_KEYS.studyLaptopOpen0 : FIXTURE_ART_KEYS.studyLaptopOpen1
+          sp.book.setPosition(sx - 10, 158).setTexture(openKey)
+        } else {
+          sp.book.setPosition(sx - 9, 161).setTexture(FIXTURE_ART_KEYS.studyLaptopClosed)
+        }
+      } else if (focusing) {
+        sp.book.setPosition(sx - 10, 161).setTexture(STUDY_PROPS_ATLAS, `book-open-${(params.beat + idx) % 2}`)
       } else {
-        sp.book.setPosition(sx - 8, 161).setFrame(idx === 0 ? 'book-closed-bear' : 'book-closed-her')
+        sp.book.setPosition(sx - 8, 161).setTexture(STUDY_PROPS_ATLAS, idx === 0 ? 'book-closed-bear' : 'book-closed-her')
       }
 
       if (resting) {

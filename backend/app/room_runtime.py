@@ -25,7 +25,7 @@ from .study_service import (
     serialize_timer,
     settle_study_timers,
 )
-from .warehouse_service import build_interior_decor_snapshot
+from .warehouse_service import build_interior_decor_snapshot, build_study_decor_snapshot
 
 LEASE_SECONDS = 30
 SWEEP_SECONDS = 2
@@ -180,7 +180,10 @@ class RoomRuntime:
             }
         elif self.room == "study":
             online_accounts = {member.account for member in self.members.values()}
-            state = build_study_room_extra(db, self.utc_ms(), online_accounts, self.last_nudge)
+            state = {
+                **build_study_room_extra(db, self.utc_ms(), online_accounts, self.last_nudge),
+                **build_study_decor_snapshot(db),
+            }
         else:
             state = {}
         return {

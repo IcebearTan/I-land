@@ -5,6 +5,7 @@ import {
   type DecorId,
   type WarehousePayload,
 } from '../../interior/decorCatalog'
+import { FIXTURE_STYLES, type DecorScene } from '../../interior/fixtureCatalog'
 import { eventBus, type SceneId } from '../../game/EventBus'
 import { PixelIcon } from '../PixelIcon'
 import { KeepsakesTab } from './KeepsakesTab'
@@ -64,11 +65,22 @@ export function WarehousePanel({ currentScene }: { currentScene: SceneId }) {
 
   function startDecorate(initialItem?: DecorId | null) {
     if (!data) return
+    const targetScene: DecorScene = currentScene === 'study' ? 'study' : 'home'
+    const otherScene: DecorScene = targetScene === 'study' ? 'home' : 'study'
+    const targetPlacements = data.placements_by_scene?.[targetScene] ?? (targetScene === 'home' ? data.placements : [])
+    const otherPlacements = data.placements_by_scene?.[otherScene] ?? []
+    const otherUsed: Record<string, number> = {}
+    for (const p of otherPlacements) {
+      otherUsed[p.item_id] = (otherUsed[p.item_id] ?? 0) + 1
+    }
     setOpen(false)
     eventBus.emit('PANEL_CLOSED', { panel: 'warehouse' })
     eventBus.emit('INTERIOR_DECORATE_START', {
+      scene: targetScene,
       inventory: data.inventory,
-      placements: data.placements,
+      otherUsed,
+      placements: targetPlacements,
+      fixtures: data.fixtures?.[targetScene],
       initialItem: initialItem ?? null,
     })
   }
@@ -77,9 +89,15 @@ export function WarehousePanel({ currentScene }: { currentScene: SceneId }) {
 
   const pendingParcels = data?.parcels.filter((p) => !p.signed_at) ?? []
   const placedById: Record<string, number> = {}
-  for (const p of data?.placements ?? []) {
+  const allPlacements = [
+    ...(data?.placements_by_scene?.home ?? data?.placements ?? []),
+    ...(data?.placements_by_scene?.study ?? []),
+  ]
+  for (const p of allPlacements) {
     placedById[p.item_id] = (placedById[p.item_id] ?? 0) + 1
   }
+  const canDecorateHere = currentScene === 'interior' || currentScene === 'study'
+  const activeDecorScene: DecorScene = currentScene === 'study' ? 'study' : 'home'
   const totalOwned = Object.values(data?.inventory ?? {}).reduce((a, b) => a + b, 0)
 
   return (
@@ -173,11 +191,13 @@ export function WarehousePanel({ currentScene }: { currentScene: SceneId }) {
 
         {data && tab === 'decor' && (
           <>
+            <p className="wh-section-title">自由摆件（客厅与阁楼通用 · 桌面小物专配阁楼书桌）</p>
             <div className="wh-decor-grid">
               {DECOR_CATALOG.map((spec) => {
                 const owned = data.inventory[spec.id] ?? 0
                 const placed = placedById[spec.id] ?? 0
                 const avail = Math.max(0, owned - placed)
+                const fitsHere = canDecorateHere && spec.scenes.includes(activeDecorScene)
                 return (
                   <div key={spec.id} className={`wh-decor-card${owned === 0 ? ' is-locked' : ''}`}>
                     <div className="wh-sprite-box">
@@ -191,14 +211,14 @@ export function WarehousePanel({ currentScene }: { currentScene: SceneId }) {
                         </span>
                       </div>
                       <p className="wh-desc">{spec.desc}</p>
-                      {currentScene === 'interior' && avail > 0 && (
+                      {fitsHere && avail > 0 && (
                         <div>
                           <button
                             type="button"
                             className="px-btn"
                             onClick={() => startDecorate(spec.id)}
                           >
-                            <span>拿去客厅摆</span>
+                            <span>{activeDecorScene === 'study' ? '拿去阁楼摆' : '拿去客厅摆'}</span>
                           </button>
                         </div>
                       )}
@@ -208,19 +228,41 @@ export function WarehousePanel({ currentScene }: { currentScene: SceneId }) {
               })}
             </div>
 
+            <p className="wh-section-title">可更换家具与书房装备款式（拆箱永久解锁）</p>
+            <div className="wh-decor-grid">
+              {FIXTURE_STYLES.map((st) => {
+                const unlocked = (data.inventory[st.item_id] ?? 0) > 0
+                return (
+                  <div key={st.item_id} className={`wh-decor-card${unlocked ? '' : ' is-locked'}`}>
+                    <div className="wh-sprite-box">
+                      <img src={st.previewUrl} alt={st.name} className="wh-sprite-img" />
+                    </div>
+                    <div className="wh-decor-meta">
+                      <div className="wh-decor-name-row">
+                        <span>{st.name}</span>
+                        <span className={`wh-badge${unlocked ? ' is-owned' : ''}`}>
+                          {unlocked ? `已解锁 · ${st.scene === 'study' ? '2F 阁楼' : '1F 客厅'}` : '等待快递'}
+                        </span>
+                      </div>
+                      <p className="wh-desc">{st.desc}</p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
             <div className="wh-actions">
-              {currentScene === 'interior' ? (
+              {canDecorateHere ? (
                 <button
                   type="button"
                   className="px-btn px-btn-accent"
-                  disabled={totalOwned === 0}
                   onClick={() => startDecorate(null)}
                 >
                   <PixelIcon name="sparkles" size={16} />
-                  <span>{totalOwned > 0 ? '进入客厅布置模式' : '拆开圣诞快递后即可布置'}</span>
+                  <span>{currentScene === 'study' ? '进入阁楼装修模式' : '进入客厅装修模式'}</span>
                 </button>
               ) : (
-                <span className="wh-desc">走进温馨小屋客厅即可自由摆放这些圣诞装饰。</span>
+                <span className="wh-desc">走进温馨小屋客厅或二楼阁楼即可自由摆放与更换家具。</span>
               )}
             </div>
           </>

@@ -8,6 +8,7 @@ import {
   type HomePlacement,
   type PendingParcelSummary,
 } from '../../interior/decorCatalog'
+import { defaultFixturesForScene, type DecorScene } from '../../interior/fixtureCatalog'
 import { HOME_PROP_KEYS } from '../../visual/artV2'
 import { eventBus } from '../EventBus'
 import { DOOR_PARCEL } from './interior'
@@ -20,9 +21,10 @@ interface RenderedDecor {
   glow?: Phaser.GameObjects.Image
 }
 
-/** 客厅装饰物、贴地/贴墙独立阴影、夜晚暖光晕、门口待签快递与 8px 自由摆放控制器。 */
+/** 1F 客厅 & 2F 阁楼共用的自由摆放装饰、贴地/贴桌阴影、夜晚暖光晕与大件换款预览控制器。 */
 export class InteriorDecorRenderer {
   private livePlacements: HomePlacement[] = []
+  private liveFixtures: Record<string, string>
   private pendingParcels: PendingParcelSummary[] = []
   private rendered: RenderedDecor[] = []
 
@@ -32,7 +34,9 @@ export class InteriorDecorRenderer {
 
   private decorating = false
   private inventory: Record<string, number> = {}
+  private otherUsed: Record<string, number> = {}
   private draft: HomePlacement[] = []
+  private draftFixtures: Record<string, string>
   private selectedIdx: number | null = null
   private placingItem: DecorId | null = null
   private placingFlipped = false
@@ -44,7 +48,13 @@ export class InteriorDecorRenderer {
   private hoverPos: { x: number; y: number } | null = null
   private lastNight = 0
 
-  constructor(private readonly scene: Phaser.Scene) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly sceneId: DecorScene = 'home',
+    private readonly onApplyFixtures?: (fixtures: Record<string, string>) => void,
+  ) {
+    this.liveFixtures = defaultFixturesForScene(sceneId)
+    this.draftFixtures = { ...this.liveFixtures }
     if (!scene.textures.exists(GLOW_TEX_KEY)) {
       const tex = scene.textures.createCanvas(GLOW_TEX_KEY, 96, 96)!
       tex.setFilter(Phaser.Textures.FilterMode.LINEAR)
@@ -73,32 +83,57 @@ export class InteriorDecorRenderer {
     return this.livePlacements
   }
 
-  setSnapshotData(placements: HomePlacement[] | undefined, pending: PendingParcelSummary[] | undefined): void {
+  get currentFixtures(): Record<string, string> {
+    return { ...this.liveFixtures }
+  }
+
+  setSnapshotData(
+    placements: HomePlacement[] | undefined,
+    pending?: PendingParcelSummary[] | undefined,
+    fixtures?: Record<string, string> | undefined,
+  ): void {
     if (placements) {
       this.livePlacements = placements.map((p) => ({ ...p }))
       if (!this.decorating) this.rebuildDecor(this.livePlacements)
     }
-    if (pending) {
+    if (fixtures) {
+      this.liveFixtures = { ...defaultFixturesForScene(this.sceneId), ...fixtures }
+      if (!this.decorating) this.onApplyFixtures?.(this.liveFixtures)
+    }
+    if (pending && this.sceneId === 'home') {
       this.pendingParcels = pending.map((p) => ({ ...p }))
       this.rebuildParcel()
     }
   }
 
-  startDecorate(inventory: Record<string, number>, placements: HomePlacement[], initialItem?: DecorId | null): void {
+  startDecorate(
+    inventory: Record<string, number>,
+    placements: HomePlacement[],
+    initialItem?: DecorId | null,
+    fixtures?: Record<string, string>,
+    otherUsed?: Record<string, number>,
+  ): void {
     this.decorating = true
     this.inventory = { ...inventory }
+    this.otherUsed = { ...(otherUsed ?? {}) }
     this.draft = (placements.length ? placements : this.livePlacements).map((p) => ({ ...p }))
+    this.draftFixtures = { ...this.liveFixtures, ...(fixtures ?? {}) }
+    this.onApplyFixtures?.(this.draftFixtures)
     this.selectedIdx = null
     this.placingItem = initialItem ?? null
     this.placingFlipped = false
-    this.hint = this.placingItem ? '移动鼠标选位置，点击客厅木地板或后墙摆放' : '点击下方仓库装饰摆放，或轻点客厅已有装饰移动/翻转'
+    const roomLabel = this.sceneId === 'study' ? '阁楼书桌或两侧区域' : '客厅木地板或后墙'
+    this.hint = this.placingItem
+      ? `移动鼠标选位置，点击${roomLabel}摆放`
+      : `选择下方摆件放入${roomLabel}，或切换到「换家具」一键换款`
     this.ensureOverlay()
     this.rebuildDecor(this.draft)
     this.emitDecorateState()
   }
 
-  stopDecorate(applied?: HomePlacement[]): void {
+  stopDecorate(applied?: HomePlacement[], appliedFixtures?: Record<string, string>): void {
     if (applied) this.livePlacements = applied.map((p) => ({ ...p }))
+    if (appliedFixtures) this.liveFixtures = { ...defaultFixturesForScene(this.sceneId), ...appliedFixtures }
     this.decorating = false
     this.selectedIdx = null
     this.placingItem = null
@@ -107,6 +142,7 @@ export class InteriorDecorRenderer {
     this.gridGfx?.setVisible(false)
     this.ghostSprite?.setVisible(false)
     this.ghostFrame?.clear().setVisible(false)
+    this.onApplyFixtures?.(this.liveFixtures)
     this.rebuildDecor(this.livePlacements)
     this.emitDecorateState()
   }
@@ -114,10 +150,11 @@ export class InteriorDecorRenderer {
   handleCommand(
     cmd:
       | { action: 'select-item'; itemId: DecorId | null }
+      | { action: 'set-fixture'; slot: string; styleId: string }
       | { action: 'flip' }
       | { action: 'remove-selected' }
       | { action: 'cancel' }
-      | { action: 'saved'; placements: HomePlacement[] },
+      | { action: 'saved'; placements: HomePlacement[]; fixtures?: Record<string, string> },
   ): void {
     if (!this.decorating) return
     if (cmd.action === 'cancel') {
@@ -125,14 +162,24 @@ export class InteriorDecorRenderer {
       return
     }
     if (cmd.action === 'saved') {
-      this.stopDecorate(cmd.placements)
+      this.stopDecorate(cmd.placements, cmd.fixtures)
+      return
+    }
+    if (cmd.action === 'set-fixture') {
+      this.draftFixtures = { ...this.draftFixtures, [cmd.slot]: cmd.styleId }
+      this.onApplyFixtures?.(this.draftFixtures)
+      this.hint = '已实时预览新款式，点击右侧「保存」即可同步生效'
+      this.emitDecorateState()
       return
     }
     if (cmd.action === 'select-item') {
       this.selectedIdx = null
       this.placingItem = cmd.itemId
       this.placingFlipped = false
-      this.hint = cmd.itemId ? `已选中「${DECOR_BY_ID[cmd.itemId]?.name ?? ''}」，点击客厅摆放` : '轻点客厅已有装饰可移动或收回'
+      const roomLabel = this.sceneId === 'study' ? '阁楼' : '客厅'
+      this.hint = cmd.itemId
+        ? `已选中「${DECOR_BY_ID[cmd.itemId]?.name ?? ''}」，点击${roomLabel}摆放`
+        : `轻点${roomLabel}已有装饰可移动或收回`
       this.updateGhost()
       this.emitDecorateState()
       return
@@ -176,15 +223,14 @@ export class InteriorDecorRenderer {
         this.emitDecorateState()
         return true
       }
-      const x = snap8(worldX - spec.w / 2)
-      const y = snap8(worldY - spec.h / 2)
-      const check = validatePlacementPos(spec, x, y)
+      const pos = this.snapPlacementCoords(spec, worldX, worldY)
+      const check = validatePlacementPos(spec, pos.x, pos.y, this.sceneId)
       if (!check.ok) {
         this.hint = check.reason
         this.emitDecorateState()
         return true
       }
-      this.draft.push({ item_id: this.placingItem, x, y, flipped: this.placingFlipped })
+      this.draft.push({ scene: this.sceneId, item_id: this.placingItem, x: pos.x, y: pos.y, flipped: this.placingFlipped })
       this.selectedIdx = this.draft.length - 1
       if (this.remainingCount(this.placingItem) <= 0) {
         this.placingItem = null
@@ -248,10 +294,20 @@ export class InteriorDecorRenderer {
     this.ghostFrame?.destroy()
   }
 
+  private snapPlacementCoords(spec: (typeof DECOR_BY_ID)[DecorId], worldX: number, worldY: number): { x: number; y: number } {
+    const x = snap8(worldX - spec.w / 2)
+    if (this.sceneId === 'study' && spec.surface === 'desk') {
+      // 桌面摆件自动贴齐双人书桌台面（底部落于 y=166），只需水平对准即可
+      return { x, y: 166 - spec.h }
+    }
+    return { x, y: snap8(worldY - spec.h / 2) }
+  }
+
   private remainingCount(itemId: DecorId): number {
     const owned = this.inventory[itemId] ?? 0
-    const used = this.draft.filter((d) => d.item_id === itemId).length
-    return Math.max(0, owned - used)
+    const usedHere = this.draft.filter((d) => d.item_id === itemId).length
+    const usedElsewhere = this.otherUsed[itemId] ?? 0
+    return Math.max(0, owned - usedHere - usedElsewhere)
   }
 
   private hitDraft(wx: number, wy: number): number | null {
@@ -275,14 +331,23 @@ export class InteriorDecorRenderer {
 
   private rebuildDecor(list: HomePlacement[]): void {
     this.clearDecor()
+    const glowDepth = this.sceneId === 'study' ? 27.5 : 421
     list.forEach((p, idx) => {
       const spec = DECOR_BY_ID[p.item_id]
       if (!spec) return
-      const depth = placementDepth(spec, p.x, p.y)
+      const depth = placementDepth(spec, p.x, p.y, this.sceneId)
 
-      // 1. 专属贴地 / 贴墙阴影渲染（杜绝浮空感）
+      // 1. 专属贴地 / 贴桌 / 贴墙阴影渲染（杜绝浮空感）
       let shadow: Phaser.GameObjects.GameObject
       const sh = spec.shadow
+      const shadowDepth =
+        spec.surface === 'desk'
+          ? 7.1
+          : spec.surface === 'rug'
+            ? this.sceneId === 'study'
+              ? 1.4
+              : 4.4
+            : 1.6
       if (sh.kind === 'wall') {
         shadow = this.scene.add
           .image(p.x + sh.ox, p.y + sh.oy, spec.textureKey)
@@ -292,13 +357,13 @@ export class InteriorDecorRenderer {
           .setAlpha(sh.alpha)
           .setDepth(depth - 0.1)
       } else if (sh.kind === 'rect') {
-        const g = this.scene.add.graphics().setDepth(spec.surface === 'rug' ? 4.4 : 1.6)
+        const g = this.scene.add.graphics().setDepth(shadowDepth)
         g.fillStyle(0x3b2117, sh.alpha).fillRoundedRect(p.x + sh.ox, p.y + sh.oy, sh.w, sh.h, 2)
         shadow = g
       } else {
         shadow = this.scene.add
           .ellipse(p.x + sh.ox + sh.w / 2, p.y + sh.oy + sh.h / 2, sh.w, sh.h, 0x3b2117, sh.alpha)
-          .setDepth(1.6)
+          .setDepth(shadowDepth)
       }
 
       // 2. 1:1 像素整数精灵本体
@@ -320,7 +385,7 @@ export class InteriorDecorRenderer {
           .image(gx, gy, GLOW_TEX_KEY)
           .setOrigin(0.5)
           .setDisplaySize(spec.glow.radius * 2, spec.glow.radius * 2)
-          .setDepth(421)
+          .setDepth(glowDepth)
           .setBlendMode(Phaser.BlendModes.ADD)
           .setAlpha(0.14 + this.lastNight * 0.56)
       }
@@ -351,16 +416,30 @@ export class InteriorDecorRenderer {
   private ensureOverlay(): void {
     if (!this.gridGfx) {
       this.gridGfx = this.scene.add.graphics().setDepth(440)
-      this.gridGfx.fillStyle(0xfdf6e9, 0.22)
-      for (let x = 24; x <= 296; x += 8) {
-        for (let y = 24; y <= 220; y += 8) {
-          this.gridGfx.fillRect(x, y, 1, 1)
+      this.gridGfx.fillStyle(0xfdf6e9, 0.24)
+      if (this.sceneId === 'study') {
+        // 阁楼两侧与地板 8px 点阵 + 书桌桌面可装饰高亮框 + 右侧墙面提示框
+        for (let x = 16; x <= 304; x += 8) {
+          for (let y = 184; y <= 248; y += 8) {
+            this.gridGfx.fillRect(x, y, 1, 1)
+          }
         }
+        this.gridGfx.lineStyle(1, 0x8fc364, 0.55)
+        this.gridGfx.strokeRect(76, 154, 168, 18)
+        this.gridGfx.strokeRect(240, 112, 68, 64)
+        this.gridGfx.fillStyle(0xc9624f, 0.14)
+        this.gridGfx.fillRect(260, 222, 48, 32)
+      } else {
+        for (let x = 24; x <= 296; x += 8) {
+          for (let y = 24; y <= 220; y += 8) {
+            this.gridGfx.fillRect(x, y, 1, 1)
+          }
+        }
+        // 柔和标出关键通道区域提示（大门、沙发、木梯口）
+        this.gridGfx.fillStyle(0xc9624f, 0.14)
+        this.gridGfx.fillRect(246, 192, 52, 36)
+        this.gridGfx.fillRect(110, 104, 26, 28)
       }
-      // 柔和标出关键通道区域提示（大门、沙发、木梯口）
-      this.gridGfx.fillStyle(0xc9624f, 0.14)
-      this.gridGfx.fillRect(246, 192, 52, 36)
-      this.gridGfx.fillRect(110, 104, 26, 28)
     }
     this.gridGfx.setVisible(true)
     if (!this.ghostFrame) {
@@ -376,9 +455,8 @@ export class InteriorDecorRenderer {
     }
     const spec = DECOR_BY_ID[this.placingItem]
     if (!spec) return
-    const x = snap8(this.hoverPos.x - spec.w / 2)
-    const y = snap8(this.hoverPos.y - spec.h / 2)
-    const check = validatePlacementPos(spec, x, y)
+    const { x, y } = this.snapPlacementCoords(spec, this.hoverPos.x, this.hoverPos.y)
+    const check = validatePlacementPos(spec, x, y, this.sceneId)
     if (!this.ghostSprite) {
       this.ghostSprite = this.scene.add.image(x, y, spec.textureKey).setOrigin(0).setDepth(445)
     }
@@ -399,8 +477,11 @@ export class InteriorDecorRenderer {
   private emitDecorateState(): void {
     eventBus.emit('INTERIOR_DECORATE_STATE', {
       active: this.decorating,
+      scene: this.sceneId,
       inventory: { ...this.inventory },
+      otherUsed: { ...this.otherUsed },
       draft: this.draft.map((d) => ({ ...d })),
+      fixtures: { ...this.draftFixtures },
       selectedIdx: this.selectedIdx,
       placingItem: this.placingItem,
       placingFlipped: this.placingFlipped,

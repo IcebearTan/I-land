@@ -4,7 +4,8 @@ import { homeRoute, homeWalkable, type Point } from '../../interior/navigation'
 import { CHARACTER_ORIGIN, actorFrame, characterAtlasKey, type Facing } from '../../visual/artV2'
 import { onSeasonChange } from '../../visual/season'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, SCREEN_LABEL_PX, screenTextScale } from '../../visual/screenText'
-import { eventBus, type IslandIdentity, type LighthouseSignal, type Phase } from '../EventBus'
+import { eventBus, type GameEvents, type IslandIdentity, type LighthouseSignal, type Phase } from '../EventBus'
+import { InteriorDecorRenderer } from '../art/interiorDecor'
 import {
   createStudyArt,
   STUDY_CORE,
@@ -90,6 +91,7 @@ export class StudyScene extends Phaser.Scene {
   private audioMode: StudyAudioMode = 'whitenoise'
   private lighthouseHex = '#ffd98a'
   private propsLayer!: StudyPropsLayer
+  private decor!: InteriorDecorRenderer
   private lighting!: StudyLighting
   private speechBubbles!: StudySpeechBubbles
   private actors = new Map<StudyAccount, Phaser.GameObjects.Image>()
@@ -169,6 +171,11 @@ export class StudyScene extends Phaser.Scene {
 
     this.add.image(0, 0, STUDY_ROOM_KEY).setOrigin(0).setDepth(0)
     this.propsLayer = new StudyPropsLayer(this)
+    this.decor = new InteriorDecorRenderer(this, 'study', (fixtures) => {
+      this.propsLayer.applyFixtures(fixtures)
+      this.dirty = true
+      this.paintScene()
+    })
 
     this.destination = this.add.graphics().setDepth(17).setVisible(false)
     this.destination.lineStyle(1, 0xfdf6e9, 0.92).strokeEllipse(0, 0, 12, 5)
@@ -230,6 +237,10 @@ export class StudyScene extends Phaser.Scene {
       const cam = this.cameras.main
       if (pointer.x < cam.x || pointer.x > cam.x + cam.width || pointer.y < cam.y || pointer.y > cam.y + cam.height) return
       const wp = cam.getWorldPoint(pointer.x, pointer.y)
+      if (this.decor.isDecorating) {
+        this.decor.onPointerDown(wp.x, wp.y)
+        return
+      }
       const hit = hitStudyObject(wp, this.actorPos, this.account(), this.localPose, this.isTogether())
       if (hit) {
         if (hit.kind === 'seat' && this.localPose === 'seated') {
@@ -246,8 +257,36 @@ export class StudyScene extends Phaser.Scene {
       this.goTo(clamped)
     }
 
+    const onPointerMove = (pointer: Phaser.Input.Pointer) => {
+      if (this.blocked() || !this.decor.isDecorating) return
+      const cam = this.cameras.main
+      const wp = cam.getWorldPoint(pointer.x, pointer.y)
+      this.decor.onPointerMove(wp.x, wp.y)
+    }
+
+    const onDecorateStart = (payload: GameEvents['INTERIOR_DECORATE_START']) => {
+      if (this.disposed || this.travelling || payload.scene !== 'study') return
+      this.clearMoveInputs()
+      this.cancelPath()
+      this.decor.startDecorate(payload.inventory, payload.placements, payload.initialItem, payload.fixtures, payload.otherUsed)
+      this.updateNearbyPrompt(true)
+    }
+
+    const onDecorateCmd = (cmd: GameEvents['INTERIOR_DECORATE_CMD']) => {
+      if (this.disposed || !this.decor.isDecorating) return
+      this.decor.handleCommand(cmd)
+      this.updateNearbyPrompt(true)
+    }
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (this.blocked() || inUI(e.target) || inUI(document.activeElement)) return
+      if (this.decor.isDecorating) {
+        if (e.repeat) return
+        if (e.code === 'Escape') this.decor.handleCommand({ action: 'cancel' })
+        else if (e.code === 'KeyF') this.decor.handleCommand({ action: 'flip' })
+        else if (e.code === 'Backspace' || e.code === 'Delete') this.decor.handleCommand({ action: 'remove-selected' })
+        return
+      }
       if (MOVE_KEYS.has(e.code)) {
         this.pressedKeys.add(e.code)
         this.cancelPath()
@@ -327,6 +366,7 @@ export class StudyScene extends Phaser.Scene {
     }
 
     this.input.on('pointerdown', onPointerDown)
+    this.input.on('pointermove', onPointerMove)
     this.input.keyboard!.on('keydown', onKeyDown)
     this.input.keyboard!.on('keyup', onKeyUp)
     this.game.events.on('blur', onBlur)
@@ -346,6 +386,8 @@ export class StudyScene extends Phaser.Scene {
     eventBus.on('MOVE_INPUT', onMove)
     eventBus.on('INTERACT', onInteract)
     eventBus.on('INTERACTION_REQUEST_STATE', onInteractionReq)
+    eventBus.on('INTERIOR_DECORATE_START', onDecorateStart)
+    eventBus.on('INTERIOR_DECORATE_CMD', onDecorateCmd)
     this.scale.on('resize', this.onResize, this)
     const offSeason = onSeasonChange(() => {
       if (!this.disposed) this.dirty = true
@@ -358,11 +400,13 @@ export class StudyScene extends Phaser.Scene {
       abort.abort()
       this.clearMoveInputs(); this.cancelPath()
       this.room?.dispose(); this.room = undefined
+      this.decor?.destroy()
       this.propsLayer?.destroy()
       this.speechBubbles?.destroy()
       this.actors.forEach((img) => img.destroy()); this.actors.clear()
       this.goalTags.forEach((txt) => txt.destroy()); this.goalTags.clear()
       this.input.off('pointerdown', onPointerDown)
+      this.input.off('pointermove', onPointerMove)
       this.input.keyboard?.off('keydown', onKeyDown)
       this.input.keyboard?.off('keyup', onKeyUp)
       this.game.events.off('blur', onBlur)
@@ -381,6 +425,8 @@ export class StudyScene extends Phaser.Scene {
       eventBus.off('MOVE_INPUT', onMove)
       eventBus.off('INTERACT', onInteract)
       eventBus.off('INTERACTION_REQUEST_STATE', onInteractionReq)
+      eventBus.off('INTERIOR_DECORATE_START', onDecorateStart)
+      eventBus.off('INTERIOR_DECORATE_CMD', onDecorateCmd)
       eventBus.emit('INTERACTION_CHANGED', { label: null })
       this.scale.off('resize', this.onResize, this)
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup)
@@ -602,6 +648,7 @@ export class StudyScene extends Phaser.Scene {
     this.timers = { bear: { ...snapshot.timers.bear }, her: { ...snapshot.timers.her } }
     this.latestMessageId = Math.max(this.latestMessageId, snapshot.latest_message_id)
     this.lastNudge = snapshot.last_nudge
+    this.decor.setSnapshotData(snapshot.placements, undefined, snapshot.fixtures)
 
     const myPhase = this.timers[this.account()].phase
     const focusingNow = myPhase === 'focusing' || myPhase === 'stopwatch'
@@ -848,7 +895,7 @@ export class StudyScene extends Phaser.Scene {
   }
 
   private updateNearbyPrompt(force = false): void {
-    const next = this.blocked() || this.localPose !== 'walking'
+    const next = this.blocked() || this.localPose !== 'walking' || this.decor?.isDecorating
       ? null
       : findNearbyStudyInteraction(this.actorPos, this.account(), this.isTogether())
     this.nearby = next
@@ -940,6 +987,7 @@ export class StudyScene extends Phaser.Scene {
       lampModes: this.lampModes(presentSet, night),
       reducedMotion: this.reducedMotion.matches,
     })
+    this.decor.updateLighting(night, this.elapsed, this.reducedMotion.matches)
 
     if (!this.reducedMotion.matches && this.beatTimer >= 900) {
       this.beatTimer = 0

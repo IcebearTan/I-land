@@ -4,7 +4,8 @@ import type { useIslandAudio } from '../audio/useIslandAudio'
 import { characterId } from '../characters'
 import { CharacterPortrait } from '../components/CharacterPortrait'
 import { PixelIcon } from '../components/PixelIcon'
-import { eventBus } from '../game/EventBus'
+import { eventBus, type DecorateModeState } from '../game/EventBus'
+import type { WarehousePayload } from '../interior/decorCatalog'
 import { useIslanders } from '../islanders'
 import type { User } from '../types'
 import { StudyChatPanel } from './StudyChatPanel'
@@ -85,9 +86,49 @@ export function StudyWorkspace({
   const [localPose, setLocalPose] = useState<'walking' | 'seated'>('walking')
   const [nearbyLabel, setNearbyLabel] = useState<string | null>(null)
   const [roamNotice, setRoamNotice] = useState<string | null>(null)
+  const [decorating, setDecorating] = useState(false)
+  const [decorLoading, setDecorLoading] = useState(false)
   const roamNoticeTimer = useRef<number | null>(null)
   const wakeRef = useRef<{ release: () => Promise<void> } | null>(null)
   const prevPhaseRef = useRef<StudyPhase>('idle')
+
+  useEffect(() => {
+    const onDecorState = (st: DecorateModeState) => {
+      setDecorating(st.active && st.scene === 'study')
+    }
+    eventBus.on('INTERIOR_DECORATE_STATE', onDecorState)
+    return () => {
+      eventBus.off('INTERIOR_DECORATE_STATE', onDecorState)
+    }
+  }, [])
+
+  const openStudyDecorate = useCallback(async () => {
+    if (decorLoading || transitioning) return
+    if (decorating) {
+      eventBus.emit('INTERIOR_DECORATE_CMD', { action: 'cancel' })
+      return
+    }
+    setDecorLoading(true)
+    try {
+      const data = await api<WarehousePayload>('/api/warehouse')
+      const homeUsed: Record<string, number> = {}
+      for (const p of data.placements_by_scene?.home ?? data.placements ?? []) {
+        homeUsed[p.item_id] = (homeUsed[p.item_id] ?? 0) + 1
+      }
+      eventBus.emit('INTERIOR_DECORATE_START', {
+        scene: 'study',
+        inventory: data.inventory,
+        otherUsed: homeUsed,
+        placements: data.placements_by_scene?.study ?? [],
+        fixtures: data.fixtures?.study,
+        initialItem: null,
+      })
+    } catch {
+      setRoamNotice('读取共享仓库失败，稍后再试试装修阁楼吧。')
+    } finally {
+      setDecorLoading(false)
+    }
+  }, [decorLoading, decorating, transitioning])
 
   const refreshOverview = useCallback(() => {
     api<StudyOverview>('/api/study/overview')
@@ -282,10 +323,18 @@ export function StudyWorkspace({
           <button
             type="button"
             className={`study-top-chip${localPose === 'seated' ? ' is-active' : ''}`}
-            disabled={transitioning}
+            disabled={transitioning || decorating}
             onClick={() => eventBus.emit('STUDY_POSE_REQUEST', { action: localPose === 'seated' ? 'stand' : 'sit' })}
           >
             {localPose === 'seated' ? '起身走走' : '坐回书桌'}
+          </button>
+          <button
+            type="button"
+            className={`study-top-chip${decorating ? ' is-active' : ''}`}
+            disabled={transitioning || decorLoading}
+            onClick={() => void openStudyDecorate()}
+          >
+            {decorating ? '退出装修' : decorLoading ? '打开中…' : '装修阁楼'}
           </button>
         </div>
 
@@ -335,7 +384,8 @@ export function StudyWorkspace({
         )}
       </div>
 
-      <aside className={`study-console${desktopCollapsed ? ' is-chat-collapsed' : ''}`}>
+      {!decorating && (
+        <aside className={`study-console${desktopCollapsed ? ' is-chat-collapsed' : ''}`}>
         {retryNeeded && (
           <div className="study-reconnect-bar px-panel-dark">
             <span>{sceneState.connection.message || '连接暂时断开'}</span>
@@ -418,7 +468,8 @@ export function StudyWorkspace({
           onUnreadChange={setUnreadChatCount}
           onSyncSnapshot={handleSyncSnapshot}
         />
-      </aside>
+        </aside>
+      )}
     </div>
   )
 }

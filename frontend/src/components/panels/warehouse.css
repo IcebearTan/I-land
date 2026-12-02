@@ -386,14 +386,14 @@
   color: #5e1d1d;
 }
 
-/* Living Room Decorate Mode Floating Bar */
+/* Living Room & Study Attic Decorate Mode Floating Bar */
 .decorate-bar {
   position: absolute;
   left: 50%;
   bottom: max(12px, var(--ui-inset-bottom));
   transform: translateX(-50%);
-  z-index: 8;
-  width: min(720px, calc(100vw - 20px));
+  z-index: 26;
+  width: min(760px, calc(100vw - 20px));
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -401,6 +401,77 @@
   font-family: var(--px-font);
   color: var(--px-ink);
   pointer-events: auto;
+}
+
+.decorate-mode-tabs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.decorate-hint {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--px-ink-soft);
+}
+
+.decorate-fixtures-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.decorate-fixture-group {
+  flex: 0 0 auto;
+  min-width: 132px;
+  padding: 6px 8px;
+  background: var(--px-cream-light);
+  border: 2px solid var(--px-wood-mid);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.decorate-fixture-label {
+  font-size: 12px;
+  color: var(--px-ink);
+}
+
+.decorate-fixture-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.decorate-style-chip {
+  padding: 4px 6px;
+  text-align: left;
+  font-family: var(--px-font);
+  font-size: 12px;
+  color: var(--px-ink);
+  background: var(--px-cream);
+  border: 2px solid var(--px-border);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.decorate-style-chip.is-active {
+  background: #d7eadc;
+  border-color: #335d3c;
+  color: #1d3c2b;
+}
+
+.decorate-style-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.wh-section-title {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--px-ink);
 }
 
 .decorate-bar-top {

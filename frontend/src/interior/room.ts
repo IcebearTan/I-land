@@ -17,6 +17,7 @@ export interface HomeSnapshot {
   room: 'interior'; epoch: string; revision: number; server_now_ms: number
   television: Television; members: HomeMember[]
   placements?: HomePlacement[]
+  fixtures?: Record<string, string>
   pending_parcels?: PendingParcelSummary[]
 }
 export type HomeView = SharedRoomView<HomeSnapshot>

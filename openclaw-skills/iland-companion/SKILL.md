@@ -125,10 +125,14 @@ description: I-land 双人像素小岛官方技能。当用户想查看小岛动
 # 查看共享装饰仓、客厅当前摆放、门口待签快递（收件人视角未拆前零剧透）与岛屿纪念馆
 /home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py warehouse show
 
-# 仅小熊可手工挑选圣诞装饰、写贺卡并寄送到小屋门口（支持多次 --item）
+# 仅小熊可手工挑选圣诞装饰、阁楼桌面小物或大件家具款式、写贺卡并寄送到小屋门口（支持多次 --item，最多 8 件）
 /home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py warehouse send-parcel \
-  --box-style kraft_red --title "第一份圣诞惊喜" --body "给你挑了圣诞树和铃铛花环，快去拆开摆摆看！" \
-  --item xmas_tree:1 --item holly_wreath:1
+  --box-style kraft_red --title "第一份暖冬家装惊喜" --body "挑了暖冬沙发、桌面热可可和笔记本电脑，快去拆开试试！" \
+  --item fixture_home_sofa_winter:1 --item fixture_study_laptop:1 --item desk_cocoa:1
+
+# 切换已解锁的一楼/二楼大件家具或书桌装备款式（如 desk_gear_bear 切换 classic/laptop）
+/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py warehouse set-fixture \
+  --scene study --slot desk_gear_bear --style laptop
 ```
 
 > 仪式感边界：收件人未签收快递前，仅提醒“小屋门口有一个圣诞快递等你拆箱”，**绝不提前剧透礼盒里的装饰清单或贺卡正文**；也不代替用户签收或擅自改客厅摆放。

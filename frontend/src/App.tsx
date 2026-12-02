@@ -408,7 +408,7 @@ export default function App() {
           {scene.scene === 'seaside' && <SeasideControls transitioning={scene.transitioning} />}
           {scene.scene === 'grove' && <GroveControls transitioning={scene.transitioning} />}
           {scene.scene === 'interior' && <InteriorControls transitioning={scene.transitioning} />}
-          {scene.scene === 'interior' && !scene.transitioning && <InteriorDecorateBar />}
+          {(scene.scene === 'interior' || scene.scene === 'study') && !scene.transitioning && <InteriorDecorateBar />}
           {scene.scene === 'garden' && <GardenControls transitioning={scene.transitioning} />}
           {scene.scene === 'study' && (
             <StudyWorkspace user={user} audio={audio} transitioning={scene.transitioning} />

@@ -55,8 +55,11 @@ export type PanelName =
 
 export interface DecorateModeState {
   active: boolean
+  scene: 'home' | 'study'
   inventory: Record<string, number>
+  otherUsed: Record<string, number>
   draft: HomePlacement[]
+  fixtures: Record<string, string>
   selectedIdx: number | null
   placingItem: DecorId | null
   placingFlipped: boolean
@@ -152,15 +155,23 @@ export type GameEvents = {
   OPEN_WAREHOUSE: { tab?: 'decor' | 'keepsakes' }
   OPEN_PARCEL_SIGN: { parcelId?: number }
   OPEN_PARCEL_SEND: Record<string, never>
-  INTERIOR_DECORATE_START: { inventory: Record<string, number>; placements: HomePlacement[]; initialItem?: DecorId | null }
+  INTERIOR_DECORATE_START: {
+    scene?: 'home' | 'study'
+    inventory: Record<string, number>
+    otherUsed?: Record<string, number>
+    placements: HomePlacement[]
+    fixtures?: Record<string, string>
+    initialItem?: DecorId | null
+  }
   INTERIOR_DECORATE_CMD:
     | { action: 'select-item'; itemId: DecorId | null }
+    | { action: 'set-fixture'; slot: string; styleId: string }
     | { action: 'flip' }
     | { action: 'remove-selected' }
     | { action: 'cancel' }
-    | { action: 'saved'; placements: HomePlacement[] }
+    | { action: 'saved'; placements: HomePlacement[]; fixtures?: Record<string, string> }
   INTERIOR_DECORATE_STATE: DecorateModeState
-  INTERIOR_DECOR_SYNC: { placements: HomePlacement[] }
+  INTERIOR_DECOR_SYNC: { scene?: 'home' | 'study'; placements: HomePlacement[]; fixtures?: Record<string, string> }
   /** 声音场景启动/重建后，UI 重发当前账号与偏好快照 */
   AUDIO_READY: Record<string, never>
   AUDIO_REQUEST_STATE: Record<string, never>

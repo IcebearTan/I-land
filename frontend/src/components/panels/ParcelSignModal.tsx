@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import {
   DECOR_BY_ID,
+  type DecorId,
   type HomeParcelDetail,
   type WarehousePayload,
 } from '../../interior/decorCatalog'
+import { FIXTURE_ITEM_BY_ID } from '../../interior/fixtureCatalog'
 import { eventBus } from '../../game/EventBus'
 import { useIslanders } from '../../islanders'
 import type { User } from '../../types'
@@ -18,6 +20,8 @@ export function ParcelSignModal({ user }: { user: User }) {
   const [unboxed, setUnboxed] = useState<HomeParcelDetail | null>(null)
   const [inventory, setInventory] = useState<Record<string, number>>({})
   const [placements, setPlacements] = useState<WarehousePayload['placements']>([])
+  const [fixtures, setFixtures] = useState<Record<string, string> | undefined>(undefined)
+  const [otherUsed, setOtherUsed] = useState<Record<string, number>>({})
   const [signing, setSigning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const islanders = useIslanders()
@@ -38,7 +42,13 @@ export function ParcelSignModal({ user }: { user: User }) {
       api<WarehousePayload>('/api/warehouse')
         .then((res) => {
           setInventory(res.inventory)
-          setPlacements(res.placements)
+          setPlacements(res.placements_by_scene?.home ?? res.placements)
+          setFixtures(res.fixtures?.home)
+          const studyUsed: Record<string, number> = {}
+          for (const p of res.placements_by_scene?.study ?? []) {
+            studyUsed[p.item_id] = (studyUsed[p.item_id] ?? 0) + 1
+          }
+          setOtherUsed(studyUsed)
           const pending = res.parcels.filter((p) => !p.signed_at)
           const target =
             (payload.parcelId ? pending.find((p) => p.id === payload.parcelId) : null) ??
@@ -87,14 +97,17 @@ export function ParcelSignModal({ user }: { user: User }) {
   }
 
   function handleDecorateNow() {
-    const firstItem = unboxed?.items[0]?.item_id ?? null
+    const firstDecor = unboxed?.items.find((it) => it.item_id in DECOR_BY_ID && DECOR_BY_ID[it.item_id as DecorId].scenes.includes('home'))
     setOpen(false)
     setUnboxed(null)
     eventBus.emit('PANEL_CLOSED', { panel: 'parcel' })
     eventBus.emit('INTERIOR_DECORATE_START', {
+      scene: 'home',
       inventory,
+      otherUsed,
       placements,
-      initialItem: firstItem,
+      fixtures,
+      initialItem: firstDecor ? (firstDecor.item_id as DecorId) : null,
     })
   }
 
@@ -170,14 +183,17 @@ export function ParcelSignModal({ user }: { user: User }) {
 
             <div className="parcel-unboxed-list">
               {unboxed.items.map((it) => {
-                const spec = DECOR_BY_ID[it.item_id]
+                const decorSpec = it.item_id in DECOR_BY_ID ? DECOR_BY_ID[it.item_id as DecorId] : undefined
+                const fixtureSpec = FIXTURE_ITEM_BY_ID[it.item_id]
+                const previewUrl = decorSpec?.previewUrl ?? fixtureSpec?.previewUrl
+                const label = decorSpec?.name ?? fixtureSpec?.name ?? it.item_id
                 return (
                   <div key={it.item_id} className="parcel-unboxed-chip">
-                    {spec && (
-                      <img src={spec.previewUrl} alt={spec.name} className="wh-sprite-img" width={28} height={28} />
+                    {previewUrl && (
+                      <img src={previewUrl} alt={label} className="wh-sprite-img" width={28} height={28} />
                     )}
                     <span>
-                      {spec?.name ?? it.item_id} ×{it.qty}
+                      {label} ×{it.qty}
                     </span>
                   </div>
                 )

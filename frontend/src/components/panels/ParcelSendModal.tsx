@@ -2,20 +2,21 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import {
   DECOR_CATALOG,
-  type DecorId,
   type ParcelBoxStyle,
 } from '../../interior/decorCatalog'
+import { FIXTURE_STYLES } from '../../interior/fixtureCatalog'
 import { eventBus } from '../../game/EventBus'
 import { PixelIcon } from '../PixelIcon'
 import './warehouse.css'
 
-/** 阶段 3B 小熊专属手工圣诞快递打包台：挑选 1–6 件装饰、选礼盒样式、手写贺卡并寄到小屋门口。 */
+/** 阶段 3B + 3F 小熊专属手工快递打包台：挑选 1–8 件摆件或家具换款、选礼盒样式、手写贺卡并寄到小屋门口。 */
 export function ParcelSendModal() {
   const [open, setOpen] = useState(false)
   const [boxStyle, setBoxStyle] = useState<ParcelBoxStyle>('kraft_red')
+  const [pickTab, setPickTab] = useState<'decor' | 'fixtures'>('decor')
   const [title, setTitle] = useState('给你的圣诞小快递')
   const [body, setBody] = useState('')
-  const [picked, setPicked] = useState<Partial<Record<DecorId, number>>>({})
+  const [picked, setPicked] = useState<Record<string, number>>({})
   const [sending, setSending] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -55,11 +56,11 @@ export function ParcelSendModal() {
 
   const totalCount = Object.values(picked).reduce((sum, n) => sum + (n ?? 0), 0)
 
-  function adjustQty(id: DecorId, delta: number) {
+  function adjustQty(id: string, delta: number, maxPerItem = 3) {
     setPicked((prev) => {
       const cur = prev[id] ?? 0
-      const next = Math.max(0, Math.min(3, cur + delta))
-      if (delta > 0 && totalCount >= 6) return prev
+      const next = Math.max(0, Math.min(maxPerItem, cur + delta))
+      if (delta > 0 && totalCount >= 8) return prev
       const copy = { ...prev }
       if (next === 0) delete copy[id]
       else copy[id] = next
@@ -140,40 +141,96 @@ export function ParcelSendModal() {
               </button>
             ))}
           </div>
-          <span className="wh-badge is-owned">已装入 {totalCount} / 6 件</span>
+          <span className="wh-badge is-owned">已装入 {totalCount} / 8 件</span>
+        </div>
+
+        <div className="wh-tab-group" role="tablist" aria-label="挑选快递品类">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pickTab === 'decor'}
+            className={`wh-tab${pickTab === 'decor' ? ' is-active' : ''}`}
+            onClick={() => setPickTab('decor')}
+          >
+            <PixelIcon name="gift" size={16} />
+            <span>客厅与桌面摆件 ({DECOR_CATALOG.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pickTab === 'fixtures'}
+            className={`wh-tab${pickTab === 'fixtures' ? ' is-active' : ''}`}
+            onClick={() => setPickTab('fixtures')}
+          >
+            <PixelIcon name="home" size={16} />
+            <span>大件家具与电脑 ({FIXTURE_STYLES.length})</span>
+          </button>
         </div>
 
         <div className="parcel-pick-grid">
-          {DECOR_CATALOG.map((spec) => {
-            const qty = picked[spec.id] ?? 0
-            return (
-              <div key={spec.id} className={`parcel-pick-row${qty > 0 ? ' is-picked' : ''}`}>
-                <img src={spec.previewUrl} alt={spec.name} className="wh-sprite-img" width={28} height={28} />
-                <span>{spec.name}</span>
-                <div className="parcel-qty-ctrl">
-                  <button
-                    type="button"
-                    className="parcel-qty-btn"
-                    aria-label={`减少 ${spec.name}`}
-                    disabled={qty === 0}
-                    onClick={() => adjustQty(spec.id, -1)}
-                  >
-                    -
-                  </button>
-                  <span>{qty}</span>
-                  <button
-                    type="button"
-                    className="parcel-qty-btn"
-                    aria-label={`增加 ${spec.name}`}
-                    disabled={totalCount >= 6 || qty >= 3}
-                    onClick={() => adjustQty(spec.id, 1)}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            )
-          })}
+          {pickTab === 'decor'
+            ? DECOR_CATALOG.map((spec) => {
+                const qty = picked[spec.id] ?? 0
+                return (
+                  <div key={spec.id} className={`parcel-pick-row${qty > 0 ? ' is-picked' : ''}`}>
+                    <img src={spec.previewUrl} alt={spec.name} className="wh-sprite-img" width={28} height={28} />
+                    <span>{spec.name}</span>
+                    <div className="parcel-qty-ctrl">
+                      <button
+                        type="button"
+                        className="parcel-qty-btn"
+                        aria-label={`减少 ${spec.name}`}
+                        disabled={qty === 0}
+                        onClick={() => adjustQty(spec.id, -1, 3)}
+                      >
+                        -
+                      </button>
+                      <span>{qty}</span>
+                      <button
+                        type="button"
+                        className="parcel-qty-btn"
+                        aria-label={`增加 ${spec.name}`}
+                        disabled={totalCount >= 8 || qty >= 3}
+                        onClick={() => adjustQty(spec.id, 1, 3)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                )
+              })
+            : FIXTURE_STYLES.map((st) => {
+                const qty = picked[st.item_id] ?? 0
+                return (
+                  <div key={st.item_id} className={`parcel-pick-row${qty > 0 ? ' is-picked' : ''}`}>
+                    <img src={st.previewUrl} alt={st.name} className="wh-sprite-img" width={28} height={28} />
+                    <span>
+                      {st.name}（{st.scene === 'study' ? '2F' : '1F'}）
+                    </span>
+                    <div className="parcel-qty-ctrl">
+                      <button
+                        type="button"
+                        className="parcel-qty-btn"
+                        aria-label={`取消 ${st.name}`}
+                        disabled={qty === 0}
+                        onClick={() => adjustQty(st.item_id, -1, 1)}
+                      >
+                        -
+                      </button>
+                      <span>{qty}</span>
+                      <button
+                        type="button"
+                        className="parcel-qty-btn"
+                        aria-label={`添加 ${st.name}`}
+                        disabled={totalCount >= 8 || qty >= 1}
+                        onClick={() => adjustQty(st.item_id, 1, 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
         </div>
 
         <label className="parcel-form-field">

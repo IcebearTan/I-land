@@ -8,7 +8,7 @@ import { CHARACTER_ORIGIN, HOME_ATLAS, actorFrame, characterAtlasKey, pickFacing
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeSegmentClear, homeWalkable, type Point, type Rect } from '../../interior/navigation'
 import { eventBus, type GameEvents, type InteriorState, type IslandIdentity, type Phase, type SceneState } from '../EventBus'
-import { ATTIC_LADDER, DOOR_PARCEL, WARDROBE_RACK, WAREHOUSE_CHEST, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV } from '../art/interior'
+import { ATTIC_LADDER, DOOR_PARCEL, WARDROBE_RACK, WAREHOUSE_CHEST, applyHomeFixtures, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV, type HomeFixtureImages } from '../art/interior'
 import { InteriorDecorRenderer } from '../art/interiorDecor'
 import { InteriorLighting } from '../art/interiorLighting'
 import { SubsceneSnowLayer } from '../art/subsceneSnow'
@@ -38,6 +38,7 @@ export class InteriorScene extends Phaser.Scene {
   private screen!: Phaser.GameObjects.Image
   private lighting!: InteriorLighting
   private decor!: InteriorDecorRenderer
+  private fixtureImages: HomeFixtureImages = {}
   private windowSnow?: SubsceneSnowLayer
   private destination!: Phaser.GameObjects.Graphics
   private prompt!: Phaser.GameObjects.Container
@@ -99,12 +100,14 @@ export class InteriorScene extends Phaser.Scene {
     this.clockTimer = 0; this.tvTimer = 0; this.backdropKey = -1; this.facing = 'front'; this.flip = false
     this.seatTween = undefined; this.tvTween = undefined; this.finishMotion = undefined; this.motionReturn = undefined
     this.cameras.main.setBackgroundColor('#2b1b45')
-    createInteriorArt(this)
+    this.fixtureImages = createInteriorArt(this)
     this.readClock()
     this.screen = this.add.image(HOME_LAYOUT.tvScreen.x, HOME_LAYOUT.tvScreen.y, 'home-tv').setOrigin(0).setDepth(117.5)
     this.fire = this.add.image(HOME_LAYOUT.fire.x, HOME_LAYOUT.fire.y, HOME_ATLAS, 'fire-0-day').setOrigin(0).setDepth(117.5)
     this.lighting = new InteriorLighting(this)
-    this.decor = new InteriorDecorRenderer(this)
+    this.decor = new InteriorDecorRenderer(this, 'home', (fixtures) => {
+      applyHomeFixtures(this.fixtureImages, fixtures)
+    })
     this.windowSnow = new SubsceneSnowLayer(this, { x: 242, y: 36, w: 39, h: 49 }, 14, 2.5, false)
     this.windowSnow.setVisible(isWinterSeason())
     this.player = this.add.sprite(HOME_LAYOUT.door.x, HOME_LAYOUT.door.y, characterAtlasKey(this.identity.outfit), actorFrame(this.identity.character, 'down')).setOrigin(CHARACTER_ORIGIN.x, CHARACTER_ORIGIN.y)
@@ -135,13 +138,14 @@ export class InteriorScene extends Phaser.Scene {
     }
     const onDecorateStart = (payload: GameEvents['INTERIOR_DECORATE_START']) => {
       if (this.disposed || this.leaving) return
+      if (payload.scene && payload.scene !== 'home') return
       this.clearInput(); this.cancelAction()
       if (this.pose === 'seated') this.stand()
-      this.decor.startDecorate(payload.inventory, payload.placements, payload.initialItem)
+      this.decor.startDecorate(payload.inventory, payload.placements, payload.initialItem, payload.fixtures, payload.otherUsed)
       this.updatePrompt(true)
     }
     const onDecorateCmd = (cmd: GameEvents['INTERIOR_DECORATE_CMD']) => {
-      if (this.disposed) return
+      if (this.disposed || !this.decor.isDecorating) return
       this.decor.handleCommand(cmd)
       this.updatePrompt(true)
     }
@@ -387,7 +391,7 @@ export class InteriorScene extends Phaser.Scene {
     this.members = snapshot.members
     this.confirmedSeat = self.seat
     this.television = snapshot.television.powered; this.channel = snapshot.television.channel
-    this.decor.setSnapshotData(snapshot.placements, snapshot.pending_parcels)
+    this.decor.setSnapshotData(snapshot.placements, snapshot.pending_parcels, snapshot.fixtures)
     if (previous !== this.confirmedSeat) this.applyConfirmedSeat(!resuming && !this.panelOpen && !this.reducedMotion.matches, previous)
     this.drawRemotes(); this.drawTV(); this.publish(); this.updatePrompt(true)
   }

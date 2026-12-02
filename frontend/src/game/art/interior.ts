@@ -1,5 +1,5 @@
 import type Phaser from 'phaser'
-import { HOME_ATLAS, HOME_PROP_KEYS } from '../../visual/artV2'
+import { FIXTURE_ART_KEYS, HOME_ATLAS, HOME_PROP_KEYS } from '../../visual/artV2'
 import { PixelArt } from './island'
 import { HOME_WINDOW_KEY, paintInteriorWindow } from './interiorWindow'
 
@@ -95,14 +95,49 @@ export const DOOR_PARCEL = {
   stand: { x: 228, y: 212 },
 } as const
 
-export function createInteriorArt(scene: Phaser.Scene): void {
+export interface HomeFixtureImages {
+  sofaBase?: Phaser.GameObjects.Image
+  sofaFront?: Phaser.GameObjects.Image
+  rug?: Phaser.GameObjects.Image
+  fireplace?: Phaser.GameObjects.Image
+  tvCase?: Phaser.GameObjects.Image
+}
+
+export function applyHomeFixtures(images: HomeFixtureImages, fixtures: Record<string, string>): void {
+  const swap = (
+    img: Phaser.GameObjects.Image | undefined,
+    style: string | undefined,
+    winterKey: string,
+    classicFrame: string,
+  ) => {
+    if (!img) return
+    if (style === 'winter_hearth' && img.scene.textures.exists(winterKey)) {
+      img.setTexture(winterKey)
+    } else {
+      img.setTexture(HOME_ATLAS, classicFrame)
+    }
+  }
+  swap(images.sofaBase, fixtures.sofa, FIXTURE_ART_KEYS.homeSofaBaseWinter, 'sofa-base-day')
+  swap(images.sofaFront, fixtures.sofa, FIXTURE_ART_KEYS.homeSofaFrontWinter, 'sofa-front-day')
+  swap(images.rug, fixtures.rug, FIXTURE_ART_KEYS.homeRugWinter, 'rug-day')
+  swap(images.fireplace, fixtures.fireplace, FIXTURE_ART_KEYS.homeFireplaceWinter, 'fireplace-day')
+  swap(images.tvCase, fixtures.tv, FIXTURE_ART_KEYS.homeTvWinter, 'tv-case-day')
+}
+
+export function createInteriorArt(scene: Phaser.Scene): HomeFixtureImages {
   paintInteriorTV(scene, 0, 0, true, false)
   paintInteriorWindow(scene, 12)
+  const fixtures: HomeFixtureImages = {}
   for (const [key, x, y, depth] of HOME_LAYERS) {
     if (key === 'window-view') {
       scene.add.image(x, y, HOME_WINDOW_KEY).setOrigin(0).setDepth(depth)
     } else {
-      scene.add.image(x, y, HOME_ATLAS, `${key}-day`).setOrigin(0).setDepth(depth)
+      const img = scene.add.image(x, y, HOME_ATLAS, `${key}-day`).setOrigin(0).setDepth(depth)
+      if (key === 'sofa-base') fixtures.sofaBase = img
+      else if (key === 'sofa-front') fixtures.sofaFront = img
+      else if (key === 'rug') fixtures.rug = img
+      else if (key === 'fireplace') fixtures.fireplace = img
+      else if (key === 'tv-case') fixtures.tvCase = img
     }
   }
   scene.add.image(WALL_CALENDAR.x, WALL_CALENDAR.y, HOME_PROP_KEYS.wallCalendar).setOrigin(0).setDepth(3.5)
@@ -113,4 +148,5 @@ export function createInteriorArt(scene: Phaser.Scene): void {
   const chestShadow = scene.add.graphics().setDepth(1.6)
   chestShadow.fillStyle(0x3b2117, 0.30).fillRoundedRect(WAREHOUSE_CHEST.x + 2, WAREHOUSE_CHEST.y + 20, 29, 6, 2)
   scene.add.image(WAREHOUSE_CHEST.x, WAREHOUSE_CHEST.y, HOME_PROP_KEYS.warehouseChest).setOrigin(0).setDepth(210)
+  return fixtures
 }

@@ -10,15 +10,18 @@ from sqlmodel import Session, delete, select
 
 from ..db import get_db
 from ..deps import get_current_user
-from ..models import HomeParcel, HomePlacement, User, WarehouseItem, jdump, jload
-from ..room_runtime import home_runtime
+from ..fixture_catalog import FIXTURE_SLOTS, FIXTURE_STYLES
+from ..models import HomeFixture, HomeParcel, HomePlacement, User, WarehouseItem, jdump, jload
+from ..room_runtime import home_runtime, study_runtime
 from ..warehouse_service import (
     BOX_STYLES,
-    DECOR_BY_ID,
     DECOR_CATALOG,
+    PARCEL_ITEM_IDS,
     build_keepsakes,
+    get_fixtures_by_scene,
     serialize_parcel,
     serialize_placement,
+    validate_fixture_change,
     validate_placements,
 )
 
@@ -34,7 +37,7 @@ class ParcelCreateIn(BaseModel):
     box_style: Literal["kraft_red", "pine_gold"] = "kraft_red"
     card_title: str = Field(default="给你的圣诞小快递", max_length=40)
     card_body: str = Field(default="", max_length=500)
-    items: list[ParcelItemIn] = Field(min_length=1, max_length=6)
+    items: list[ParcelItemIn] = Field(min_length=1, max_length=8)
 
 
 class PlacementIn(BaseModel):
@@ -45,18 +48,26 @@ class PlacementIn(BaseModel):
 
 
 class PlacementsSaveIn(BaseModel):
+    scene: Literal["home", "study"] = "home"
     placements: list[PlacementIn] = Field(default_factory=list)
+
+
+class FixturesSaveIn(BaseModel):
+    scene: Literal["home", "study"] = "home"
+    fixtures: dict[str, str] = Field(default_factory=dict)
 
 
 @router.get("")
 def get_warehouse(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """获取共享装饰仓、客厅当前摆放、待签与历史快递、以及岛屿纪念馆。"""
+    """获取共享装饰仓、客厅/阁楼当前摆放与家具款式、待签与历史快递、以及岛屿纪念馆。"""
     inv_rows = db.exec(select(WarehouseItem)).all()
     inventory = {row.item_id: row.quantity for row in inv_rows if row.quantity > 0}
-    placements = [
+    all_placements = [
         serialize_placement(row)
         for row in db.exec(select(HomePlacement).order_by(HomePlacement.y, HomePlacement.id)).all()
     ]
+    home_placements = [p for p in all_placements if p["scene"] == "home"]
+    study_placements = [p for p in all_placements if p["scene"] == "study"]
     parcels = [
         serialize_parcel(row, viewer=user.name)
         for row in db.exec(select(HomeParcel).order_by(HomeParcel.created_at.desc(), HomeParcel.id.desc())).all()
@@ -64,9 +75,13 @@ def get_warehouse(db: Session = Depends(get_db), user: User = Depends(get_curren
     return {
         "can_send_parcel": user.name == "bear",
         "catalog": list(DECOR_CATALOG),
+        "fixture_slots": list(FIXTURE_SLOTS),
+        "fixture_styles": list(FIXTURE_STYLES),
         "box_styles": list(BOX_STYLES),
         "inventory": inventory,
-        "placements": placements,
+        "placements": home_placements,
+        "placements_by_scene": {"home": home_placements, "study": study_placements},
+        "fixtures": get_fixtures_by_scene(db),
         "parcels": parcels,
         "keepsakes": build_keepsakes(db),
     }
@@ -78,18 +93,18 @@ def send_parcel(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """仅小熊可手工打包装饰并寄送圣诞快递到小屋门口。"""
+    """仅小熊可手工打包装饰或家具款式并寄送惊喜快递到小屋门口。"""
     if user.name != "bear":
         raise HTTPException(403, "圣诞惊喜快递由小熊亲手打包寄出哦")
 
     merged: dict[str, int] = {}
     for entry in body.items:
         item_id = entry.item_id.strip()
-        if item_id not in DECOR_BY_ID:
-            raise HTTPException(422, f"未知装饰：{item_id}")
+        if item_id not in PARCEL_ITEM_IDS:
+            raise HTTPException(422, f"未知物品：{item_id}")
         merged[item_id] = merged.get(item_id, 0) + int(entry.qty)
-    if sum(merged.values()) > 6:
-        raise HTTPException(422, "单次快递最多打包 6 件装饰，分几批寄更有拆箱惊喜感")
+    if sum(merged.values()) > 8:
+        raise HTTPException(422, "单次快递最多打包 8 件物品，分几批寄更有拆箱惊喜感")
 
     title = body.card_title.strip() or "给你的圣诞小快递"
     card_body = body.card_body.strip()
@@ -130,7 +145,7 @@ def sign_parcel(
     for entry in items:
         item_id = str(entry.get("item_id", "")).strip()
         qty = max(1, int(entry.get("qty", 1)))
-        if item_id not in DECOR_BY_ID:
+        if item_id not in PARCEL_ITEM_IDS:
             continue
         row = db.get(WarehouseItem, item_id)
         if row is None:
@@ -145,6 +160,7 @@ def sign_parcel(
     db.commit()
     db.refresh(parcel)
     home_runtime.publish_external(db)
+    study_runtime.publish_external(db)
 
     inv_rows = db.exec(select(WarehouseItem)).all()
     return {
@@ -159,13 +175,15 @@ def save_placements(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """保存客厅 8px 自由摆放布置并实时广播给客厅内的另一半。"""
-    cleaned = validate_placements(db, [p.model_dump() for p in body.placements])
+    """保存客厅或阁楼的 8px 自由摆放布置并实时广播给同屋的另一半。"""
+    scene = body.scene
+    cleaned = validate_placements(db, [p.model_dump() for p in body.placements], scene=scene)
     now = datetime.utcnow()
-    db.exec(delete(HomePlacement))
+    db.exec(delete(HomePlacement).where(HomePlacement.scene == scene))
     for item in cleaned:
         db.add(
             HomePlacement(
+                scene=scene,
                 item_id=item["item_id"],
                 x=item["x"],
                 y=item["y"],
@@ -175,6 +193,38 @@ def save_placements(
             )
         )
     db.commit()
-    home_runtime.publish_external(db)
-    rows = db.exec(select(HomePlacement).order_by(HomePlacement.y, HomePlacement.id)).all()
-    return {"placements": [serialize_placement(r) for r in rows]}
+    (home_runtime if scene == "home" else study_runtime).publish_external(db)
+    rows = db.exec(
+        select(HomePlacement)
+        .where(HomePlacement.scene == scene)
+        .order_by(HomePlacement.y, HomePlacement.id)
+    ).all()
+    return {"scene": scene, "placements": [serialize_placement(r) for r in rows]}
+
+
+@router.put("/fixtures")
+def save_fixtures(
+    body: FixturesSaveIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """切换一楼客厅或二楼阁楼的大件家具与桌面装备款式并实时同步。"""
+    scene = body.scene
+    for slot, style_id in body.fixtures.items():
+        validate_fixture_change(db, scene=scene, slot=slot, style_id=str(style_id).strip())
+
+    now = datetime.utcnow()
+    for slot, style_id in body.fixtures.items():
+        style = str(style_id).strip()
+        key = f"{scene}:{slot}"
+        row = db.get(HomeFixture, key)
+        if row is None:
+            row = HomeFixture(key=key, scene=scene, slot=slot, style_id=style, updated_by=user.name, updated_at=now)
+        else:
+            row.style_id = style
+            row.updated_by = user.name
+            row.updated_at = now
+        db.add(row)
+    db.commit()
+    (home_runtime if scene == "home" else study_runtime).publish_external(db)
+    return {"scene": scene, "fixtures": get_fixtures_by_scene(db)[scene]}

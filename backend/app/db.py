@@ -32,6 +32,7 @@ def init_db():
     migrate_anniversary_columns(engine)
     migrate_memory_columns(engine)
     migrate_letter_columns(engine)
+    migrate_home_placement_columns(engine)
 
 
 def migrate_user_outfits(target_engine):
@@ -116,3 +117,17 @@ def migrate_letter_columns(target_engine):
             conn.execute(text("ALTER TABLE letter ADD COLUMN read_at DATETIME"))
             fallback = "COALESCE(created_at, CURRENT_TIMESTAMP)" if "created_at" in columns else "CURRENT_TIMESTAMP"
             conn.execute(text(f"UPDATE letter SET read_at = {fallback} WHERE read_at IS NULL"))
+
+
+def migrate_home_placement_columns(target_engine):
+    """旧 homeplacement 表平滑补齐 scene 字段，既有客厅摆放默认归属 home。"""
+    with target_engine.begin() as conn:
+        existing = inspect(conn).get_table_names()
+        if "homeplacement" not in existing:
+            return
+        columns = {col["name"] for col in inspect(conn).get_columns("homeplacement")}
+        if "scene" not in columns:
+            conn.execute(text("ALTER TABLE homeplacement ADD COLUMN scene VARCHAR NOT NULL DEFAULT 'home'"))
+        indexes = {idx["name"] for idx in inspect(conn).get_indexes("homeplacement")}
+        if "ix_homeplacement_scene" not in indexes:
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_homeplacement_scene ON homeplacement (scene)"))

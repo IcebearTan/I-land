@@ -86,7 +86,7 @@ export const HOME_PROP_KEYS = {
   parcelPineGold: 'home-parcel-pine-gold-v3b',
 } as const
 
-/** 阶段 3B · 首批 10 款客厅圣诞自由摆放装饰 16-bit PNG 资产。 */
+/** 阶段 3B + 3F · 客厅与阁楼自由摆放装饰 16-bit PNG 资产（14 款）。 */
 export const HOME_DECOR_KEYS = {
   xmas_tree: 'home-decor-xmas-tree-v3b',
   gift_pile: 'home-decor-gift-pile-v3b',
@@ -98,6 +98,26 @@ export const HOME_DECOR_KEYS = {
   tartan_mat: 'home-decor-tartan-mat-v3b',
   holly_wreath: 'home-decor-holly-wreath-v3b',
   stockings_garland: 'home-decor-stockings-garland-v3b',
+  desk_mini_tree: 'home-decor-desk-mini-tree-v3f',
+  desk_candle: 'home-decor-desk-candle-v3f',
+  desk_musicbox: 'home-decor-desk-musicbox-v3f',
+  desk_cocoa: 'home-decor-desk-cocoa-v3f',
+} as const
+
+/** 阶段 3F · 双人小屋（1F 客厅 + 2F 阁楼）暖冬壁炉绒红大件换款与笔记本电脑 16-bit PNG。 */
+export const FIXTURE_ART_KEYS = {
+  homeSofaBaseWinter: 'fixture-home-sofa-base-winter-v3f',
+  homeSofaFrontWinter: 'fixture-home-sofa-front-winter-v3f',
+  homeRugWinter: 'fixture-home-rug-winter-v3f',
+  homeFireplaceWinter: 'fixture-home-fireplace-winter-v3f',
+  homeTvWinter: 'fixture-home-tv-winter-v3f',
+  studyDeskWinter: 'fixture-study-desk-winter-v3f',
+  studyChairEmptyWinter: 'fixture-study-chair-empty-winter-v3f',
+  studyChairFrontWinter: 'fixture-study-chair-front-winter-v3f',
+  studyRugWinter: 'fixture-study-rug-winter-v3f',
+  studyLaptopClosed: 'fixture-study-laptop-closed-v3f',
+  studyLaptopOpen0: 'fixture-study-laptop-open-0-v3f',
+  studyLaptopOpen1: 'fixture-study-laptop-open-1-v3f',
 } as const
 
 /** 阶段 3C · 凛冬初雪主岛 10 件 16-bit 覆雪精灵 PNG（古树/树木/建筑/花棚/户外道具）。 */
@@ -278,6 +298,24 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(HOME_DECOR_KEYS.tartan_mat, '/art-v2/home/decor-tartan-mat.png')
   scene.load.image(HOME_DECOR_KEYS.holly_wreath, '/art-v2/home/decor-holly-wreath.png')
   scene.load.image(HOME_DECOR_KEYS.stockings_garland, '/art-v2/home/decor-stockings-garland.png')
+  scene.load.image(HOME_DECOR_KEYS.desk_mini_tree, '/art-v2/home/decor-desk-mini-tree.png')
+  scene.load.image(HOME_DECOR_KEYS.desk_candle, '/art-v2/home/decor-desk-candle.png')
+  scene.load.image(HOME_DECOR_KEYS.desk_musicbox, '/art-v2/home/decor-desk-musicbox.png')
+  scene.load.image(HOME_DECOR_KEYS.desk_cocoa, '/art-v2/home/decor-desk-cocoa.png')
+
+  // Phase 3F · Whole-house Winter Hearth furniture swaps + Study laptop gear
+  scene.load.image(FIXTURE_ART_KEYS.homeSofaBaseWinter, '/art-v2/home/sofa-base-winter-hearth.png')
+  scene.load.image(FIXTURE_ART_KEYS.homeSofaFrontWinter, '/art-v2/home/sofa-front-winter-hearth.png')
+  scene.load.image(FIXTURE_ART_KEYS.homeRugWinter, '/art-v2/home/rug-winter-hearth.png')
+  scene.load.image(FIXTURE_ART_KEYS.homeFireplaceWinter, '/art-v2/home/fireplace-winter-hearth.png')
+  scene.load.image(FIXTURE_ART_KEYS.homeTvWinter, '/art-v2/home/tv-case-winter-hearth.png')
+  scene.load.image(FIXTURE_ART_KEYS.studyDeskWinter, '/art-v2/study/study-desk-winter-hearth.png')
+  scene.load.image(FIXTURE_ART_KEYS.studyChairEmptyWinter, '/art-v2/study/study-chair-empty-winter-hearth.png')
+  scene.load.image(FIXTURE_ART_KEYS.studyChairFrontWinter, '/art-v2/study/study-chair-front-winter-hearth.png')
+  scene.load.image(FIXTURE_ART_KEYS.studyRugWinter, '/art-v2/study/study-rug-winter-hearth.png')
+  scene.load.image(FIXTURE_ART_KEYS.studyLaptopClosed, '/art-v2/study/study-laptop-closed.png')
+  scene.load.image(FIXTURE_ART_KEYS.studyLaptopOpen0, '/art-v2/study/study-laptop-open-0.png')
+  scene.load.image(FIXTURE_ART_KEYS.studyLaptopOpen1, '/art-v2/study/study-laptop-open-1.png')
 
   // Phase 3C · 10 Winter Main Island snow-covered 16-bit PNGs
   scene.load.image(WINTER_ISLAND_KEYS.ancientOakTrunk, '/art-v2/winter/ancient-oak-trunk-winter.png')

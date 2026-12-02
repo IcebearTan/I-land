@@ -246,6 +246,16 @@ def _cmd_warehouse(cfg: dict[str, str], args: argparse.Namespace) -> dict[str, A
             "items": items,
         }
         return {"ok": True, **api_request(cfg, "POST", "/api/warehouse/parcels", payload=payload)}
+    if args.action == "set-fixture":
+        return {
+            "ok": True,
+            **api_request(
+                cfg,
+                "PUT",
+                "/api/warehouse/fixtures",
+                payload={"scene": args.scene, "fixtures": {args.slot: args.style}},
+            ),
+        }
     raise IlandCliError(f"未知 warehouse 操作：{args.action}")
 
 
@@ -378,7 +388,11 @@ def build_parser() -> argparse.ArgumentParser:
     wh_send.add_argument("--box-style", default="kraft_red", choices=["kraft_red", "pine_gold"])
     wh_send.add_argument("--title", default="给你的圣诞小快递")
     wh_send.add_argument("--body", default="")
-    wh_send.add_argument("--item", action="append", required=True, help="装饰ID或 ID:数量（可重复）")
+    wh_send.add_argument("--item", action="append", required=True, help="装饰或家具款式ID或 ID:数量（可重复）")
+    wh_fix = wh_sub.add_parser("set-fixture", help="切换一楼客厅或二楼阁楼已解锁的大件家具/桌面装备款式")
+    wh_fix.add_argument("--scene", required=True, choices=["home", "study"])
+    wh_fix.add_argument("--slot", required=True, help="槽位：sofa/fireplace/tv/rug/desk/chair/desk_gear_bear/desk_gear_her")
+    wh_fix.add_argument("--style", required=True, help="款式：classic / winter_hearth / laptop")
     return parser
 
 

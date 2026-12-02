@@ -299,14 +299,26 @@ class HomeParcel(SQLModel, table=True):
 
 
 class HomePlacement(SQLModel, table=True):
-    """客厅 8px 像素格自由摆放记录（实时同步至同屋双方）。"""
+    """客厅/阁楼 8px 像素格自由摆放记录（实时同步至同屋双方）。"""
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    scene: str = Field(default="home", index=True)  # home | study
     item_id: str = Field(index=True)
     x: int
     y: int
     flipped: bool = False
     placed_by: str = ""
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class HomeFixture(SQLModel, table=True):
+    """一楼客厅与二楼阁楼固定大件家具及桌面装备款式（如 classic / winter_hearth / laptop）。"""
+
+    key: str = Field(primary_key=True)  # "{scene}:{slot}", e.g. "home:sofa", "study:desk_gear_bear"
+    scene: str = Field(index=True)
+    slot: str = Field(index=True)
+    style_id: str = Field(default="classic")
+    updated_by: str = ""
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
