@@ -172,8 +172,9 @@ export const WINTER_SUBSCENE_KEYS = {
   studyWindowGarland: 'xmas-study-window-garland-v3e',
 } as const
 
-/** 阶段 2.5D · 海风花圃 16-bit 纤细花卉与 1:1 双帧蝴蝶图集（74 帧）+ 9 件独立园艺道具与绣球灌木。 */
+/** 阶段 2.5D + 3I · 海风花圃 16-bit 纤细花卉与双帧蝴蝶图集（74 帧）+ 冬季 8 款作物独立图集（64 帧）+ 9 件独立园艺道具。 */
 export const GARDEN_FLOWERS_ATLAS = 'art-v2-garden-flowers'
+export const GARDEN_WINTER_FLOWERS_ATLAS = 'art-v2-garden-winter-flowers'
 export const GARDEN_ART_KEYS = {
   pergola: 'garden-pergola-v2',
   workbench: 'garden-workbench-v2',
@@ -367,11 +368,16 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(WINTER_SUBSCENE_KEYS.gardenHydrangea, '/art-v2/winter/garden-hydrangea-winter.png')
   scene.load.image(WINTER_SUBSCENE_KEYS.studyWindowGarland, '/art-v2/winter/study-window-garland.png')
 
-  // Phase 2.5D · GardenScene 16-bit flowers/butterflies atlas + 9 props & coastal hydrangeas
+  // Phase 2.5D + 3I · GardenScene 16-bit flowers/butterflies atlas + winter crops atlas + 9 props
   scene.load.atlas(
     GARDEN_FLOWERS_ATLAS,
     '/art-v2/garden/garden-flowers-atlas.png',
     '/art-v2/garden/garden-flowers-atlas.json',
+  )
+  scene.load.atlas(
+    GARDEN_WINTER_FLOWERS_ATLAS,
+    '/art-v2/garden/garden-winter-flowers-atlas.png',
+    '/art-v2/garden/garden-winter-flowers-atlas.json',
   )
   scene.load.image(GARDEN_ART_KEYS.pergola, '/art-v2/garden/garden-pergola.png')
   scene.load.image(GARDEN_ART_KEYS.workbench, '/art-v2/garden/garden-workbench.png')

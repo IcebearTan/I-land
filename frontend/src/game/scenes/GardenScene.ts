@@ -17,7 +17,7 @@ import {
   paintGardenBackdrop,
 } from '../art/gardenArt'
 import { GARDEN_WET_SOIL_KEY, ensureGardenSoilTextures } from '../art/gardenBeds'
-import { FLOWER_SWATCH, flowerFrameName, vaseFlowerFrameName } from '../art/gardenFlowers'
+import { FLOWER_SWATCH, flowerAtlasKey, flowerFrameName, vaseFlowerFrameName } from '../art/gardenFlowers'
 import { mountGardenProps } from '../art/gardenProps'
 import {
   GARDEN_GEOMETRY,
@@ -519,7 +519,7 @@ export class GardenScene extends Phaser.Scene {
       }
       bv.wetOverlay.setVisible(p.soil_wet)
       const frame = flowerFrameName(p.flower_id, p.stage, p.stage === 'bloom' && p.co_nurtured)
-      bv.flower.setFrame(frame).setVisible(true)
+      bv.flower.setTexture(flowerAtlasKey(p.flower_id, p.stage), frame).setVisible(true)
       bv.notePin.setVisible(Boolean(p.note))
       bv.bloomTag.setVisible(p.stage === 'bloom')
       bv.coDot.setVisible(p.co_nurtured)
@@ -528,7 +528,7 @@ export class GardenScene extends Phaser.Scene {
     const vase = this.gardenState.vase
     if (vase.flower_id) {
       const vFrame = vaseFlowerFrameName(vase.flower_id, vase.co_nurtured)
-      this.vaseFlower.setFrame(vFrame).setVisible(true)
+      this.vaseFlower.setTexture(flowerAtlasKey(vase.flower_id), vFrame).setVisible(true)
     } else {
       this.vaseFlower.setVisible(false)
     }
@@ -639,7 +639,13 @@ export class GardenScene extends Phaser.Scene {
       const p = plots[i]
       if (!p || p.stage !== 'bloom') return false
       hasBloom = true
-      return p.co_nurtured || p.flower_id === 'lily' || p.flower_id === 'cotton'
+      return (
+        p.co_nurtured ||
+        p.flower_id === 'lily' ||
+        p.flower_id === 'cotton' ||
+        p.flower_id === 'winterberry' ||
+        p.flower_id === 'mistletoe'
+      )
     })
 
     for (let i = 0; i < this.beds.length; i++) {

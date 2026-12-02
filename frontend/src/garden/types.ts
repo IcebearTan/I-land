@@ -1,7 +1,25 @@
 import { api } from '../api/client'
 
-export type FlowerId = 'sunflower' | 'daisy' | 'bluebell' | 'tulip' | 'rose' | 'lavender' | 'lily' | 'cotton'
+export type FlowerId =
+  | 'sunflower'
+  | 'daisy'
+  | 'bluebell'
+  | 'tulip'
+  | 'rose'
+  | 'lavender'
+  | 'lily'
+  | 'cotton'
+  | 'snowdrop'
+  | 'camellia'
+  | 'wintersweet'
+  | 'winterberry'
+  | 'strawberry'
+  | 'chestnut'
+  | 'poinsettia'
+  | 'mistletoe'
 export type PlotStage = 'empty' | 'seed' | 'sprout' | 'bud' | 'bloom'
+export type CropCategory = 'flower' | 'crop'
+export type CropSeasonGroup = 'spring' | 'winter' | 'all'
 
 export interface GardenPlotState {
   slot: number
@@ -14,6 +32,7 @@ export interface GardenPlotState {
   planted_by_display: string
   planted_at_ms: number
   co_nurtured: boolean
+  off_season?: boolean
   soil_wet: boolean
   can_water: boolean
   next_water_in_seconds: number
@@ -32,11 +51,16 @@ export interface GardenAlmanacItem {
   name: string
   grow_seconds: number
   meaning: string
-  unlock_type: 'starter' | 'harvests' | 'co_nurtured'
+  unlock_type: 'starter' | 'harvests' | 'co_nurtured' | 'winter_harvests' | 'winter_co_nurtured'
   unlock_target: number
   unlock_hint: string
   night_glow: boolean
   accent: string
+  season_group?: CropSeasonGroup
+  seasons?: string[]
+  category?: CropCategory
+  edible?: boolean
+  in_season?: boolean
   unlocked: boolean
   discovered: boolean
   starlight_discovered: boolean
@@ -80,13 +104,19 @@ export interface GardenStats {
   unopened_bouquets: number
   total_harvests: number
   total_co_nurtured: number
+  winter_harvests?: number
+  winter_co_nurtured?: number
+  edible_basket_count?: number
   discovered_count: number
   starlight_count: number
   catalog_total: number
+  in_season_discovered_count?: number
+  in_season_catalog_total?: number
 }
 
 export interface GardenState {
   actor: 'bear' | 'her'
+  season?: string
   slot_count: number
   server_now_ms: number
   plots: GardenPlotState[]

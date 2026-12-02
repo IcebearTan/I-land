@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import update
 from sqlmodel import Session, select
 
+from ..config import get_active_season
 from ..db import get_db
 from ..deps import get_current_user
 from ..garden_service import (
@@ -23,6 +24,7 @@ from ..garden_service import (
     build_garden_state,
     compute_unlock_map,
     ensure_garden_rows,
+    is_in_season,
     partner_account,
     serialize_plot,
     user_display_map,
@@ -93,9 +95,13 @@ def plant_flower(
     if fid not in FLOWER_BY_ID:
         raise HTTPException(400, "未知的花卉品种")
 
+    active_season = get_active_season()
+    if not is_in_season(FLOWER_BY_ID[fid], active_season):
+        raise HTTPException(400, "这颗种子当前季节休眠中，等换季再种吧")
+
     ensure_garden_rows(db)
     disc_map = {d.flower_id: d for d in db.exec(select(GardenDiscovery)).all()}
-    unlocked, _, _ = compute_unlock_map(disc_map)
+    unlocked, *_ = compute_unlock_map(disc_map)
     if not unlocked.get(fid, False):
         raise HTTPException(400, "这颗种子还没解锁，先收获或一起照料更多花吧")
 

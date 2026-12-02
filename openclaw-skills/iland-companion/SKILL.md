@@ -80,23 +80,26 @@ description: I-land 双人像素小岛官方技能。当用户想查看小岛动
 
 > 隐私边界：书房内的实时双人私聊消息正文不会进入 `digest` 或 `study status`，保护两人安静伴读的私密感。
 
-## 6. 海风花圃（2×3 种植养成、图鉴与花束）
+## 6. 海风花圃（2×3 季节种植、冬日果实、图鉴与花束）
 
 ```bash
-# 查看 6 格花圃成长状态、图鉴解锁进度、园艺台花瓶与花束往来（未拆花束寄语默认遮蔽）
+# 查看 6 格花圃成长状态、当前季节、可播种清单、图鉴解锁进度、园艺台花瓶与花束往来（未拆花束寄语默认遮蔽）
 /home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden status
 
-# 在空土格（0..5）播下已解锁种子（sunflower/daisy/bluebell/tulip/rose/lavender/lily/cotton）
-/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden plant 0 --flower sunflower --note "留给你来收"
+# 在空土格（0..5）播下当前季节已解锁种子（播种前先看 digest 中的 garden.plantable_flowers）：
+# - 春夏常规季：sunflower/daisy/bluebell/tulip/rose/lavender/lily + 全季常青 cotton
+# - 第一波纯冬态（winter）：snowdrop/camellia/wintersweet/strawberry/chestnut/winterberry + 全季常青 cotton
+# - 第二/三波圣诞季（winter_prep/christmas）：额外开放 poinsettia/mistletoe
+/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden plant 0 --flower snowdrop --note "留给你来收"
 
-# 帮某格浇水（每人每格 6 小时冷却；双方都浇过水会触发双人星光印记）
+# 帮某格照料/浇水（每人每格 6 小时冷却；双方都照料过会触发双人星光印记）
 /home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden water 0
 
-# 采收已盛开的花（加 --send 可直接扎成花束附寄语送给对方）
-/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden harvest 0 --send --message "今天的第一朵向日葵"
+# 采收已成熟的作物（加 --send 可直接扎束附寄语送给对方；草莓/栗子等可食作物留存果篮备后续厨房玩法）
+/home/donut/.openclaw/tools-venv/bin/python tools/iland_cli.py garden harvest 0 --send --message "刚收的第一捧霜糖草莓"
 ```
 
-> 仪式感边界：查到对方送来的未拆花束时，只提醒“花圃邮花篮里有一束新花等你拆封”，**绝不静默加 `--reveal` 剧透卡片寄语**；帮用户种花/送花前先确认花种与寄语内容。
+> 仪式感与波次边界：查到对方送来的未拆花束时，只提醒“花圃邮花篮里有一束新花等你拆封”，**绝不静默加 `--reveal` 剧透卡片寄语**；帮用户种花/送花前先确认花种与寄语内容。冬季切季不会冻死土里原有春夏旧花（可照常照料、采收、插花瓶与送花束），但新播种仅限当季作物；第一波纯冬态严禁向另一半提前剧透未开放的一品红或槲寄生。
 
 ## 7. 树下时间胶囊（严格零剧透）
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { IslandControls } from '../components/IslandControls'
 import { eventBus } from '../game/EventBus'
+import { isWinterSeason } from '../visual/season'
 import { GardenAlmanacModal } from './GardenAlmanacModal'
 import { GardenBouquetModal } from './GardenBouquetModal'
 import { GardenGlyph } from './GardenGlyph'
@@ -120,7 +121,9 @@ export function GardenControls({ transitioning }: { transitioning: boolean }) {
       flash(
         res.triggered_co_nurture
           ? '触发双人照料！花床亮起星光印记，成长额外加速'
-          : '浇过水啦，泥土润润的，花会开得更早一点',
+          : isWinterSeason()
+            ? '浇过温水啦，细霜化开，花果会长得更快一点'
+            : '浇过水啦，泥土润润的，花会开得更早一点',
       )
     })
 
@@ -196,7 +199,7 @@ export function GardenControls({ transitioning }: { transitioning: boolean }) {
 
         {stats && (
           <div className="garden-status-pill" aria-live="polite">
-            <span>海风花圃</span>
+            <span>{isWinterSeason() ? '海风冬圃' : '海风花圃'}</span>
             <span>盛开 {stats.blooming_count} · 生长 {stats.growing_count}</span>
           </div>
         )}

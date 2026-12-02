@@ -8,7 +8,7 @@ import { makeTexture } from '../pixels'
 import { hash2 } from '../art'
 import { createIslandArt, ISLAND_GROUND_KEY, ISLAND_WAVE_FRAMES, WORLD, HOME, TOWER, MAIL, DOCK, SPAWN, BOTTLE, SEASIDE_ENTRY, SEASIDE_RETURN, GARDEN_ENTRY, GARDEN_RETURN, GARDEN_ARCH, ISLAND_GARDEN_PLOTS, TREES, LAMPS, OBSTACLES, landDistance } from '../art/island'
 import { IslandTreesController, type LiveTree } from '../art/islandTrees'
-import { butterflyFrameName, miniFlowerFrameName, type ButterflyColor } from '../art/gardenFlowers'
+import { butterflyFrameName, flowerAtlasKey, miniFlowerFrameName, type ButterflyColor } from '../art/gardenFlowers'
 import type { GardenState } from '../../garden/types'
 import type { CapsuleFieldTrace } from '../../capsules/types'
 import { COTTAGE_KEY, COTTAGE_META } from '../art/cottage'
@@ -226,7 +226,7 @@ export class IslandScene extends Phaser.Scene {
           continue
         }
         const frame = miniFlowerFrameName(plot.flower_id, plot.stage, plot.stage === 'bloom' && plot.co_nurtured)
-        sp.setFrame(frame).setVisible(true)
+        sp.setTexture(flowerAtlasKey(plot.flower_id, plot.stage), frame).setVisible(true)
       }
       this.gardenHasBlooms = state.stats.blooming_count > 0 || state.plots.some(p => p.stage === 'bud' || p.stage === 'bloom')
       if (state.stats.unopened_bouquets > 0) this.gardenHint = `${state.stats.unopened_bouquets} 束新花待拆`

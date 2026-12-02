@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getFlowerIconUrl } from '../game/art/gardenFlowers'
+import { getActiveSeason, isWinterSeason } from '../visual/season'
 import { GardenGlyph } from './GardenGlyph'
 import { formatGardenDuration, type FlowerId, type GardenAlmanacItem, type GardenPlotState } from './types'
 
@@ -49,8 +50,13 @@ export function GardenPlotDock({
     setConfirmClear(false)
   }, [plot.slot, plot.flower_id, plot.stage, plot.note])
 
-  const unlockedSeeds = almanac.filter((a) => a.unlocked)
+  const activeSeason = getActiveSeason()
+  const winter = isWinterSeason(activeSeason)
+  const isItemInSeason = (item: GardenAlmanacItem) =>
+    item.seasons ? item.seasons.includes(activeSeason) : item.in_season !== false
+  const unlockedSeeds = almanac.filter((a) => a.unlocked && isItemInSeason(a))
   const spec = plot.flower_id ? almanac.find((a) => a.id === plot.flower_id) : undefined
+  const isOffSeasonPlot = Boolean(plot.off_season || (spec && !isItemInSeason(spec)))
 
   if (plot.stage === 'empty' || !plot.flower_id) {
     return (
@@ -58,7 +64,7 @@ export function GardenPlotDock({
         <div className="garden-plot-head">
           <div className="garden-plot-title">
             <GardenGlyph name="sprout" size={16} />
-            <span>第 {plot.slot + 1} 号木花床 · 选一颗种子种下</span>
+            <span>第 {plot.slot + 1} 号木花床 · {winter ? '选一颗凛冬当季花果种下' : '选一颗种子种下'}</span>
           </div>
           <button type="button" className="px-slot" aria-label="收起" onClick={onDeselect}>
             <GardenGlyph name="close" size={14} />
@@ -82,7 +88,10 @@ export function GardenPlotDock({
                 className="garden-pixel-icon"
               />
               <span>
-                <span className="garden-seed-name">{seed.name}</span>
+                <span className="garden-seed-name">
+                  {seed.name}
+                  {seed.edible && <span className="garden-badge garden-badge-crop" style={{ marginLeft: 4 }}>冬果</span>}
+                </span>
                 <span className="garden-seed-sub">约 {Math.round(seed.grow_seconds / 3600)} 小时</span>
               </span>
             </button>
@@ -117,6 +126,8 @@ export function GardenPlotDock({
           />
           <span>{spec?.name ?? plot.flower_id}</span>
           <span className="garden-badge">{STAGE_LABEL[plot.stage]}</span>
+          {spec?.edible && <span className="garden-badge garden-badge-crop">冬果食材</span>}
+          {isOffSeasonPlot && <span className="garden-badge garden-badge-winter">跨季暖床护养</span>}
           {plot.co_nurtured && (
             <span className="garden-badge garden-badge-star">
               <GardenGlyph name="spark" size={12} />
@@ -234,7 +245,7 @@ export function GardenPlotDock({
             >
               <GardenGlyph name="water" size={14} />
               {plot.can_water
-                ? '浇水照料'
+                ? (winter ? '浇温水照料' : '浇水照料')
                 : `${formatGardenDuration(plot.next_water_in_seconds)} 后可再浇`}
             </button>
           )}

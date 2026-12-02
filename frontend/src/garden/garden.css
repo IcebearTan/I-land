@@ -290,6 +290,18 @@
   color: #59330c;
 }
 
+.garden-badge-crop {
+  background: #f9dede;
+  border-color: #8f2f38;
+  color: #611c24;
+}
+
+.garden-badge-winter {
+  background: #e2eff8;
+  border-color: #4f7396;
+  color: #294664;
+}
+
 /* 图鉴与花束橡木弹窗 */
 .garden-modal-backdrop {
   position: fixed;

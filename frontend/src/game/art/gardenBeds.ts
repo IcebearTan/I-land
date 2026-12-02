@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { isWinterSeason } from '../../visual/season'
 import { hash2 } from '../art'
 import { GARDEN_BEDS, GARDEN_BLEED_TOP, GARDEN_BLEED_X } from './gardenArt'
 
@@ -146,8 +147,28 @@ export function drawOrganicSoilBed(ctx: CanvasRenderingContext2D, cx: number, cy
     px(ctx, soilX + clx, soilY + cly, 2, 1, '#9b6d4c')
   }
 
-  // 4. 贴着花床内角或底边冒出的一两叶微小青苔/嫩芽，打破生硬几何感
-  if (slot % 2 === 0) {
+  const winter = isWinterSeason()
+  // 4. 贴着花床内角或底边冒出的一两叶微小青苔/嫩芽（冬季换为细雪霜缘与花床顶框薄雪）
+  if (winter) {
+    // 顶框左右雪缘与四角小积雪帽（留出中间 6px 橡木本色，层次自然不死白）
+    px(ctx, x + 2, y, 12, 2, '#eef5fc')
+    px(ctx, x + 3, y, 10, 1, '#fcfaf5')
+    px(ctx, x + 28, y, 11, 2, '#eef5fc')
+    px(ctx, x + 29, y, 9, 1, '#fcfaf5')
+    px(ctx, x + 2, y + 2, 9, 1, '#b8d0e6')
+    px(ctx, x + 30, y + 2, 8, 1, '#b8d0e6')
+    // 干土边缘极克制的几粒初雪细霜（浇温水后由湿润深土覆盖，呈现出温水融霜效果）
+    const frostPts: ReadonlyArray<readonly [number, number]> = [
+      [3 + (slot % 3), 2],
+      [29 - (slot % 2), 3],
+      [5, SOIL_H - 3],
+      [SOIL_W - 6, SOIL_H - 2],
+    ]
+    for (const [fx, fy] of frostPts) {
+      px(ctx, soilX + fx, soilY + fy, 2, 1, '#dceaf6')
+      px(ctx, soilX + fx, soilY + fy, 1, 1, '#fcfaf5')
+    }
+  } else if (slot % 2 === 0) {
     px(ctx, soilX + 1, soilY + SOIL_H - 2, 2, 1, '#589448')
     px(ctx, soilX + 2, soilY + SOIL_H - 3, 1, 1, '#8cc866')
   } else {
