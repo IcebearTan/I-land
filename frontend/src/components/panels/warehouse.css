@@ -389,11 +389,13 @@
 /* Living Room & Study Attic Decorate Mode Floating Bar */
 .decorate-bar {
   position: absolute;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: max(12px, var(--ui-inset-bottom));
-  transform: translateX(-50%);
+  margin: 0 auto;
   z-index: 26;
   width: min(760px, calc(100vw - 20px));
+  max-width: calc(100vw - 20px);
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -401,6 +403,7 @@
   font-family: var(--px-font);
   color: var(--px-ink);
   pointer-events: auto;
+  box-sizing: border-box;
 }
 
 .decorate-mode-tabs {

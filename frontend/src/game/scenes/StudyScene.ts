@@ -269,12 +269,15 @@ export class StudyScene extends Phaser.Scene {
       this.clearMoveInputs()
       this.cancelPath()
       this.decor.startDecorate(payload.inventory, payload.placements, payload.initialItem, payload.fixtures, payload.otherUsed)
+      this.fitViewport()
       this.updateNearbyPrompt(true)
     }
 
     const onDecorateCmd = (cmd: GameEvents['INTERIOR_DECORATE_CMD']) => {
       if (this.disposed || !this.decor.isDecorating) return
+      const wasDecorating = this.decor.isDecorating
       this.decor.handleCommand(cmd)
+      if (wasDecorating !== this.decor.isDecorating) this.fitViewport()
       this.updateNearbyPrompt(true)
     }
 
@@ -591,16 +594,17 @@ export class StudyScene extends Phaser.Scene {
     this.compactView = !desktop
 
     if (desktop) {
-      const consoleW = studyDesktopConsoleWidth(fullW)
+      const decorating = this.decor?.isDecorating ?? false
+      const consoleW = decorating ? 0 : studyDesktopConsoleWidth(fullW)
       const viewW = Math.max(240, fullW - consoleW)
       const viewH = Math.max(200, fullH)
-      const zoomFill = Math.max(viewW / STUDY_W, viewH / STUDY_H)
-      const zoomMaxCore = viewH / STUDY_CORE.h
-      const zoom = Math.max(1.5, Math.min(zoomFill, zoomMaxCore))
+      const zoom = decorating
+        ? Math.max(1.5, Math.min(viewW / STUDY_W, Math.max(160, viewH - 136) / STUDY_CORE.h))
+        : Math.max(1.5, Math.min(Math.max(viewW / STUDY_W, viewH / STUDY_H), viewH / STUDY_CORE.h))
       this.cameras.main
         .setViewport(0, 0, viewW, viewH)
         .setZoom(zoom)
-        .centerOn(STUDY_LAYOUT.cx, 148)
+        .centerOn(STUDY_LAYOUT.cx, decorating ? 160 : 148)
       const textScale = screenTextScale(zoom)
       this.goalTags.forEach((tag) => tag.setScale(textScale))
       this.speechBubbles.setZoom(zoom, this.reducedMotion.matches)
