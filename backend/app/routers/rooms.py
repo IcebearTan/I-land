@@ -1,6 +1,7 @@
 """私人房间：Cookie 身份，REST 动作，WS 只推送完整快照。"""
 
 import asyncio
+import json
 import os
 from contextlib import suppress
 from math import isfinite
@@ -44,6 +45,9 @@ class JoinIn(RoomIn):
     entry_generation: int | None = Field(default=None, strict=True, ge=1)
     resume_pose: Literal["seated", "leaning"] | None = None
     resume_seat: int | None = Field(default=None, strict=True, ge=0, le=1)
+    x: float | None = Field(default=None, ge=-128, le=4096)
+    y: float | None = Field(default=None, ge=-128, le=4096)
+    facing: Literal["up", "down", "left", "right"] | None = None
 
     @model_validator(mode="after")
     def paired_entry(self):
@@ -54,6 +58,13 @@ class JoinIn(RoomIn):
 
 class LeaseIn(RoomIn):
     lease_id: UUID
+
+
+class PositionIn(LeaseIn):
+    x: float = Field(ge=-128, le=4096)
+    y: float = Field(ge=-128, le=4096)
+    facing: Literal["up", "down", "left", "right"] = "down"
+    moving: bool = False
 
 
 class SeatIn(LeaseIn):
@@ -145,6 +156,22 @@ def join_room(room: str, body: JoinIn, request: Request, iland_session: str | No
         body.entry_generation,
         resume_pose=body.resume_pose,
         resume_seat=body.resume_seat,
+        x=body.x,
+        y=body.y,
+        facing=body.facing,
+    )
+
+
+@router.put("/{room}/position")
+def position_room(room: str, body: PositionIn, request: Request, iland_session: str | None = Cookie(default=None)):
+    check_source(request)
+    return get_runtime(room).update_position(
+        iland_session,
+        str(body.lease_id),
+        x=body.x,
+        y=body.y,
+        facing=body.facing,
+        moving=body.moving,
     )
 
 
@@ -214,12 +241,21 @@ async def events_room(room: str, websocket: WebSocket, lease_id: str = ""):
 
     async def send_snapshots():
         while True:
-            try:
-                payload = await asyncio.wait_for(binding.queue.get(), timeout=WS_KEEPALIVE_SECONDS)
-            except asyncio.TimeoutError:
-                payload = runtime.keepalive_snapshot(token, lease_id, binding)
-                if payload is None:
-                    return
+            if not binding.queue.empty():
+                payload = binding.queue.get_nowait()
+            elif not binding.aux_queue.empty():
+                payload = binding.aux_queue.get_nowait()
+            else:
+                binding.wake.clear()
+                if not binding.queue.empty() or not binding.aux_queue.empty():
+                    continue
+                try:
+                    await asyncio.wait_for(binding.wake.wait(), timeout=WS_KEEPALIVE_SECONDS)
+                    continue
+                except asyncio.TimeoutError:
+                    payload = runtime.keepalive_snapshot(token, lease_id, binding)
+                    if payload is None:
+                        return
             if isinstance(payload, int):
                 await websocket.close(code=payload)
                 return
@@ -230,10 +266,35 @@ async def events_room(room: str, websocket: WebSocket, lease_id: str = ""):
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
                 return
-            # WS 是只读快照流；任何动作/心跳都必须走 REST。
+            # 仅放行轻量实时位置同步帧；业务动作与心跳仍强制走 REST，违规帧一律 1008 关闭。
             if message["type"] == "websocket.receive":
-                await websocket.close(code=1008)
-                return
+                raw = message.get("text")
+                if not isinstance(raw, str) or len(raw) > 256:
+                    await websocket.close(code=1008)
+                    return
+                try:
+                    data = json.loads(raw)
+                except ValueError:
+                    await websocket.close(code=1008)
+                    return
+                if not isinstance(data, dict) or data.get("type") != "move":
+                    await websocket.close(code=1008)
+                    return
+                try:
+                    ok = runtime.update_position_ws(
+                        token,
+                        lease_id,
+                        binding,
+                        x=data.get("x"),
+                        y=data.get("y"),
+                        facing=data.get("facing", "down"),
+                        moving=data.get("moving", False),
+                    )
+                except ValueError:
+                    await websocket.close(code=1008)
+                    return
+                if not ok:
+                    return
 
     tasks = []
     try:

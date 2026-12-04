@@ -8,6 +8,7 @@ import asyncio
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from datetime import datetime
+from math import isfinite
 from threading import RLock
 from time import monotonic, time
 from uuid import uuid4
@@ -30,13 +31,19 @@ from .warehouse_service import build_interior_decor_snapshot, build_study_decor_
 LEASE_SECONDS = 30
 SWEEP_SECONDS = 2
 ROOM = "seaside"
+ROOMS = ("seaside", "interior", "study", "grove", "island", "garden")
+FACINGS = ("up", "down", "left", "right")
 ACCOUNTS = {"bear", "her"}
+POS_MIN = -128.0
+POS_MAX = 4096.0
 
 
 @dataclass
 class SocketBinding:
     loop: asyncio.AbstractEventLoop
     queue: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(maxsize=1))
+    aux_queue: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(maxsize=4))
+    wake: asyncio.Event = field(default_factory=asyncio.Event)
     id: str = field(default_factory=lambda: str(uuid4()))
 
 
@@ -54,6 +61,10 @@ class Member:
     connection_generation: int = 1
     pose: str = "seated"
     outfit: str = "default"
+    x: float | None = None
+    y: float | None = None
+    facing: str = "down"
+    moving: bool = False
     socket: SocketBinding | None = None
 
 
@@ -64,6 +75,14 @@ class RoomCoordinator:
         self.lock = RLock()
         self.rooms: dict[str, RoomRuntime] = {}
         self.entries: OrderedDict[tuple[int, str], tuple[int, str, str]] = OrderedDict()
+        self.garden_rev: int = 0
+
+    def online_rooms(self) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for room_name, runtime in self.rooms.items():
+            for member in runtime.members.values():
+                out[member.account] = room_name
+        return out
 
     def check_entry(self, user_id, page_id, generation, room, client_id):
         if page_id is None:
@@ -87,7 +106,7 @@ class RoomCoordinator:
 class RoomRuntime:
     def __init__(self, *, target_engine=engine, utc_ms=None, monotonic_seconds=None,
                  room=ROOM, coordinator=None):
-        if room not in ("seaside", "interior", "study", "grove"):
+        if room not in ROOMS:
             raise ValueError("未知房间")
         self.room = room
         self.coordinator = coordinator or RoomCoordinator()
@@ -139,12 +158,61 @@ class RoomRuntime:
             if binding.queue.full():
                 binding.queue.get_nowait()
             binding.queue.put_nowait(payload)
+            binding.wake.set()
 
         # REST 与测试可能位于其他线程/事件循环；队列只在所属 loop 内操作。
         try:
             binding.loop.call_soon_threadsafe(offer)
         except RuntimeError:
             pass  # loop 已关闭，由租约扫尾处理
+
+    @staticmethod
+    def _notify_aux(binding: SocketBinding | None, payload: dict):
+        if not binding or binding.loop.is_closed():
+            return
+
+        def offer():
+            # 轻量辅助帧不覆盖权威快照；队列满时丢弃最旧辅助帧保持最新状态。
+            if binding.aux_queue.full():
+                try:
+                    binding.aux_queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            try:
+                binding.aux_queue.put_nowait(payload)
+                binding.wake.set()
+            except asyncio.QueueFull:
+                pass
+
+        try:
+            binding.loop.call_soon_threadsafe(offer)
+        except RuntimeError:
+            pass
+
+    def _broadcast_presence(self, exclude_user_id: int | None = None):
+        """将全岛实时房间分布推送给其他房间的在线伴侣（零 DB 查询）。"""
+        payload = {"type": "presence", "online_rooms": self.coordinator.online_rooms()}
+        for other in self.coordinator.rooms.values():
+            if other is self:
+                continue
+            for member in other.members.values():
+                if exclude_user_id is not None and member.user_id == exclude_user_id:
+                    continue
+                self._notify_aux(member.socket, payload)
+
+    @staticmethod
+    def _validate_position(x: object, y: object, facing: object, moving: object) -> tuple[float, float, str, bool]:
+        if (
+            isinstance(x, bool) or not isinstance(x, (int, float)) or not isfinite(x)
+            or isinstance(y, bool) or not isinstance(y, (int, float)) or not isfinite(y)
+            or x < POS_MIN or x > POS_MAX or y < POS_MIN or y > POS_MAX
+        ):
+            raise ValueError("坐标超出允许范围")
+        if not isinstance(facing, str) or facing not in FACINGS:
+            raise ValueError("朝向无效")
+        if not isinstance(moving, bool):
+            raise ValueError("移动标记无效")
+        return (round(float(x), 2), round(float(y), 2), facing, moving)
 
     @staticmethod
     def _auth(db: Session, token: str | None) -> User:
@@ -184,17 +252,22 @@ class RoomRuntime:
                 **build_study_room_extra(db, self.utc_ms(), online_accounts, self.last_nudge),
                 **build_study_decor_snapshot(db),
             }
+        elif self.room in ("garden", "island"):
+            state = {"garden_rev": self.coordinator.garden_rev}
         else:
             state = {}
         return {
             "room": self.room, "epoch": self.epoch, "revision": self.revision,
             "server_now_ms": self.utc_ms(),
+            "online_rooms": self.coordinator.online_rooms(),
             **state,
             "members": [{
                 "user_id": member.user_id, "account": member.account,
                 "display": member.display, "sprite": member.sprite,
                 "outfit": member.outfit,
                 "seat": member.seat, "pose": member.pose,
+                "x": member.x, "y": member.y,
+                "facing": member.facing, "moving": member.moving,
             } for member in sorted(self.members.values(), key=lambda item: (
                 item.seat if item.seat is not None else 2, item.user_id))],
         }
@@ -258,6 +331,7 @@ class RoomRuntime:
             changed = timer_changed or changed
         if changed:
             self._publish(db)
+            self._broadcast_presence()
 
     @staticmethod
     def _lost(reason: str = "ended"):
@@ -340,7 +414,8 @@ class RoomRuntime:
     def join(self, token: str | None, client_id: str, connection_generation: int | None = None,
              expected_account: str | None = None, page_id: str | None = None,
              entry_generation: int | None = None, *,
-             resume_pose: str | None = None, resume_seat: int | None = None) -> dict:
+             resume_pose: str | None = None, resume_seat: int | None = None,
+             x: float | None = None, y: float | None = None, facing: str | None = None) -> dict:
         with self.lock, Session(self.engine) as db:
             self._clean(db)
             user = self._auth(db, token)
@@ -397,6 +472,9 @@ class RoomRuntime:
             elif self.room == "study":
                 seat = 0 if user.name == "bear" else 1
                 default_pose = "seated"
+            elif self.room in ("island", "garden"):
+                seat = None
+                default_pose = "standing"
             else:
                 if can_resume and resume_pose == "seated" and resume_seat in (0, 1) and resume_seat not in occupied:
                     seat = resume_seat
@@ -404,6 +482,9 @@ class RoomRuntime:
                 else:
                     seat = None
                     default_pose = "standing"
+            init_x = round(float(x), 2) if (x is not None and not isinstance(x, bool) and isfinite(x) and POS_MIN <= x <= POS_MAX) else None
+            init_y = round(float(y), 2) if (y is not None and not isinstance(y, bool) and isfinite(y) and POS_MIN <= y <= POS_MAX) else None
+            init_facing = facing if facing in FACINGS else "down"
             if current:
                 self.retired.append((current.user_id, current.client_id))
                 self.retired_leases.append((current.user_id, current.lease_id))
@@ -417,11 +498,17 @@ class RoomRuntime:
                 connection_generation=connection_generation or 1,
                 pose=default_pose,
                 outfit=user.outfit or "default",
+                x=init_x,
+                y=init_y,
+                facing=init_facing,
+                moving=False,
             )
             self.members[user.id] = member
             self.coordinator.record_entry(user.id, page_id, entry_generation, self.room, client_id)
             self._end_leaning()
-            return {"snapshot": self._publish(db), "lease_id": member.lease_id, "self": own}
+            snapshot = self._publish(db)
+            self._broadcast_presence(exclude_user_id=user.id)
+            return {"snapshot": snapshot, "lease_id": member.lease_id, "self": own}
 
     def heartbeat(self, token: str | None, lease_id: str) -> dict:
         with self.lock, Session(self.engine) as db:
@@ -440,7 +527,9 @@ class RoomRuntime:
                 self.members.pop(user.id)
                 self._notify(member.socket, 4410)
                 self._end_leaning()
-                return {"snapshot": self._publish(db)}
+                snapshot = self._publish(db)
+                self._broadcast_presence(exclude_user_id=user.id)
+                return {"snapshot": snapshot}
             return {"snapshot": self._snapshot(db)}  # 旧 leave 无副作用、可重试
 
     def pose(self, token: str | None, lease_id: str, pose: str) -> dict:
@@ -565,6 +654,76 @@ class RoomRuntime:
                 self.members.pop(member.user_id)
                 self._end_leaning()
                 self._publish(db)
+                self._broadcast_presence(exclude_user_id=member.user_id)
+
+    def _emit_member_pos(self, member: Member):
+        payload = {
+            "type": "pos",
+            "room": self.room,
+            "account": member.account,
+            "x": member.x,
+            "y": member.y,
+            "facing": member.facing,
+            "moving": member.moving,
+        }
+        for other in self.members.values():
+            if other.user_id != member.user_id:
+                self._notify_aux(other.socket, payload)
+
+    def update_position_ws(
+        self,
+        token: str | None,
+        lease_id: str,
+        binding: SocketBinding,
+        *,
+        x: object,
+        y: object,
+        facing: object,
+        moving: object,
+    ) -> bool:
+        """WS 轻量实时位置同步：仅操作内存、零 DB 查询，仅在房间内有伴侣时推送。"""
+        nx, ny, nf, nm = self._validate_position(x, y, facing, moving)
+        with self.lock:
+            member = next((item for item in self.members.values() if item.lease_id == lease_id), None)
+            if not member or member.session_token != token or member.socket is not binding:
+                return False
+            changed = (member.x != nx or member.y != ny or member.facing != nf or member.moving != nm)
+            member.x, member.y, member.facing, member.moving = nx, ny, nf, nm
+            if changed:
+                self._emit_member_pos(member)
+            return True
+
+    def update_position(
+        self,
+        token: str | None,
+        lease_id: str,
+        *,
+        x: float,
+        y: float,
+        facing: str,
+        moving: bool,
+    ) -> dict:
+        """REST 位置更新（WS 临时断开时的兜底通道，同时便于自动化校验）。"""
+        nx, ny, nf, nm = self._validate_position(x, y, facing, moving)
+        with self.lock, Session(self.engine) as db:
+            self._clean(db)
+            user = self._auth(db, token)
+            member = self._member(user, token, lease_id)
+            changed = (member.x != nx or member.y != ny or member.facing != nf or member.moving != nm)
+            member.x, member.y, member.facing, member.moving = nx, ny, nf, nm
+            if changed:
+                self._emit_member_pos(member)
+            return {"ok": True}
+
+    def bump_garden_rev(self, db: Session) -> int:
+        """花圃写操作后递增版本，向花圃与主岛在线成员推送刷新。"""
+        with self.lock:
+            self.coordinator.garden_rev += 1
+            for name in ("garden", "island"):
+                rt = self.coordinator.rooms.get(name)
+                if rt and rt.members:
+                    rt._publish(db)
+            return self.coordinator.garden_rev
 
     def publish_external(self, db: Session) -> dict:
         with self.lock:
@@ -611,9 +770,13 @@ room_runtime = RoomRuntime()
 home_runtime = RoomRuntime(room="interior", coordinator=room_runtime.coordinator)
 study_runtime = RoomRuntime(room="study", coordinator=room_runtime.coordinator)
 grove_runtime = RoomRuntime(room="grove", coordinator=room_runtime.coordinator)
+island_runtime = RoomRuntime(room="island", coordinator=room_runtime.coordinator)
+garden_runtime = RoomRuntime(room="garden", coordinator=room_runtime.coordinator)
 room_runtimes = {
     "seaside": room_runtime,
     "interior": home_runtime,
     "study": study_runtime,
     "grove": grove_runtime,
+    "island": island_runtime,
+    "garden": garden_runtime,
 }

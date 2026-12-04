@@ -31,8 +31,13 @@ from ..garden_service import (
     utc_now_ms,
 )
 from ..models import GardenBouquet, GardenDiscovery, GardenDisplay, GardenPlot, User, jdump, jload
+from ..room_runtime import garden_runtime
 
 router = APIRouter(prefix="/api/garden", tags=["garden"], dependencies=[Depends(get_current_user)])
+
+
+def _notify_garden(db: Session) -> None:
+    garden_runtime.bump_garden_rev(db)
 
 
 class PlantBody(BaseModel):
@@ -132,6 +137,7 @@ def plant_flower(
         db.rollback()
         raise HTTPException(409, "这格刚被另一半抢先种下啦")
     db.commit()
+    _notify_garden(db)
     return {"ok": True, "state": build_garden_state(db, user.name, now_ms)}
 
 
@@ -184,6 +190,7 @@ def water_flower(
         db.rollback()
         raise HTTPException(409, "花圃状态刚更新，请再点一次")
     db.commit()
+    _notify_garden(db)
     return {
         "ok": True,
         "bonus_added_seconds": added,
@@ -211,6 +218,7 @@ def update_plot_note(
     plot.version += 1
     db.add(plot)
     db.commit()
+    _notify_garden(db)
     return {"ok": True, "state": build_garden_state(db, user.name)}
 
 
@@ -287,6 +295,7 @@ def harvest_flower(
 
     db.add(disc)
     db.commit()
+    _notify_garden(db)
     return {
         "ok": True,
         "harvested": {
@@ -323,6 +332,7 @@ def clear_plot(
     plot.version += 1
     db.add(plot)
     db.commit()
+    _notify_garden(db)
     return {"ok": True, "state": build_garden_state(db, user.name)}
 
 
@@ -357,6 +367,7 @@ def send_bouquet(
     db.add(bouquet)
     db.commit()
     db.refresh(bouquet)
+    _notify_garden(db)
     return {"ok": True, "bouquet_id": bouquet.id, "state": build_garden_state(db, user.name)}
 
 
@@ -375,6 +386,7 @@ def open_bouquet(
         bouquet.opened_at = datetime.utcnow()
         db.add(bouquet)
         db.commit()
+        _notify_garden(db)
     return {"ok": True, "state": build_garden_state(db, user.name)}
 
 
@@ -393,6 +405,7 @@ def update_vase(
         display.vase_updated_at = datetime.utcnow()
         db.add(display)
         db.commit()
+        _notify_garden(db)
         return {"ok": True, "state": build_garden_state(db, user.name)}
 
     if fid not in FLOWER_BY_ID:
@@ -411,4 +424,5 @@ def update_vase(
     display.vase_updated_at = datetime.utcnow()
     db.add(display)
     db.commit()
+    _notify_garden(db)
     return {"ok": True, "state": build_garden_state(db, user.name)}

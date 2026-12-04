@@ -164,13 +164,21 @@ def get_agent_digest(
         db.add(other_visit)
         db.commit()
         visit_note = ""
+    comp_online_room = None
+    if companion_account:
+        for r_name, rt in room_runtimes.items():
+            s = study_room if r_name == "study" else rt.read_summary(db)
+            if any(m["account"] == companion_account for m in s["members"]):
+                comp_online_room = r_name
+                break
     presence = (
         {
             "last_seen": other_visit.last_seen.isoformat(),
             "action_note": visit_note,
+            "online_room": comp_online_room,
         }
         if other_visit
-        else None
+        else ({"last_seen": None, "action_note": "", "online_room": comp_online_room} if comp_online_room else None)
     )
 
     study_summary = {
@@ -219,6 +227,8 @@ def get_agent_digest(
         "capsules": build_capsule_digest(db),
         "warehouse": build_warehouse_digest(db, user.name),
         "rooms": {
+            "island": room_runtimes["island"].read_summary(db),
+            "garden": room_runtimes["garden"].read_summary(db),
             "seaside": room_runtimes["seaside"].read_summary(db),
             "interior": room_runtimes["interior"].read_summary(db),
             "study": study_room,
