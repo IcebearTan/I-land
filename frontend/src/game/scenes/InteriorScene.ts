@@ -12,6 +12,7 @@ import { ATTIC_LADDER, DOOR_PARCEL, WARDROBE_RACK, WAREHOUSE_CHEST, applyHomeFix
 import { InteriorDecorRenderer } from '../art/interiorDecor'
 import { InteriorLighting } from '../art/interiorLighting'
 import { SubsceneSnowLayer } from '../art/subsceneSnow'
+import { RemoteActorLayer } from '../rooms/RemoteActorLayer'
 import { isDecorEnabled, isWinterSeason, onSeasonChange } from '../../visual/season'
 
 const WALL_CALENDAR = { visual: { x: 200, y: 41, w: 26, h: 30 }, stand: { x: 213, y: 122 } } as const
@@ -26,6 +27,7 @@ export class InteriorScene extends Phaser.Scene {
   private connection: HomeView = { state: 'joining', pending: false }
   private members: HomeMember[] = []
   private remoteActors = new Map<string, Phaser.GameObjects.Image>()
+  private remoteWalkLayer?: RemoteActorLayer
   private program = new SharedProgramClock()
   private confirmedSeat: 0 | 1 | null = null
   private resumingConnection = false
@@ -225,7 +227,8 @@ export class InteriorScene extends Phaser.Scene {
     const cleanup = () => {
       if (this.disposed) return
       this.disposed = true; this.leaving = true; this.clearInput(); this.stopActivities(); this.room?.dispose()
-      this.clearRemotes(); this.decor?.destroy(); this.windowSnow?.destroy(); this.windowSnow = undefined
+      this.clearRemotes(); this.remoteWalkLayer?.destroy(); this.remoteWalkLayer = undefined
+      this.decor?.destroy(); this.windowSnow?.destroy(); this.windowSnow = undefined
       offSeason()
       this.noticeEpoch++
       this.noticeTimer?.remove(false); this.noticeTimer = undefined
@@ -256,7 +259,17 @@ export class InteriorScene extends Phaser.Scene {
     }, true)
     if (!this.reducedMotion.matches) this.cameras.main.fadeIn(280)
     const lifetime = this.lifetime
+    this.remoteWalkLayer = new RemoteActorLayer(this, {
+      selfAccount: () => this.identity.account ?? this.identity.character,
+      fallbackSpawn: () => ({ x: HOME_LAYOUT.door.x, y: HOME_LAYOUT.door.y, facing: 'up' }),
+      depthForY: (y) => y,
+      shadowDepth: 1,
+      shadowColor: 0x3b2117,
+      shadowAlpha: 0.23,
+      reducedMotion: () => this.reducedMotion.matches,
+    })
     this.room = new HomeRoomClient({ account: this.identity.account ?? this.identity.character,
+      initialPosition: () => ({ x: this.player.x, y: this.player.y, facing: this.currentFacing() }),
       onStatus: view => {
         if (this.disposed || this.leaving || lifetime !== this.lifetime) return
         this.connection = view
@@ -272,6 +285,9 @@ export class InteriorScene extends Phaser.Scene {
       },
       onSnapshot: (snapshot, timing) => {
         if (!this.disposed && !this.leaving && lifetime === this.lifetime) this.receive(snapshot, timing)
+      },
+      onMemberPos: pos => {
+        if (!this.disposed && !this.leaving && lifetime === this.lifetime) this.remoteWalkLayer?.applyPos(pos)
       },
     })
     this.room.start()
@@ -425,14 +441,21 @@ export class InteriorScene extends Phaser.Scene {
 
   private clearRemotes(): void {
     this.remoteActors.forEach(actor => actor.destroy()); this.remoteActors.clear()
+    this.remoteWalkLayer?.clear()
+  }
+
+  private currentFacing(): Facing {
+    return this.facing === 'front' ? 'down' : this.facing === 'back' ? 'up' : this.flip ? 'left' : 'right'
   }
 
   private drawRemotes(): void {
-    const visible = this.members.filter(m => m.account !== (this.identity.account ?? this.identity.character) && m.pose === 'seated' && m.seat !== null)
-    for (const [account, actor] of this.remoteActors) if (!visible.some(m => m.account === account)) {
+    const selfAcc = this.identity.account ?? this.identity.character
+    const seated = this.members.filter(m => m.account !== selfAcc && m.pose === 'seated' && m.seat !== null)
+    const standing = this.members.filter(m => m.account !== selfAcc && (m.pose !== 'seated' || m.seat === null))
+    for (const [account, actor] of this.remoteActors) if (!seated.some(m => m.account === account)) {
       actor.destroy(); this.remoteActors.delete(account)
     }
-    for (const member of visible) {
+    for (const member of seated) {
       const point = HOME_LAYOUT.seats[member.seat!]
       let actor = this.remoteActors.get(member.account)
       const atlas = characterAtlasKey(member.outfit)
@@ -443,6 +466,7 @@ export class InteriorScene extends Phaser.Scene {
       }
       actor.setTexture(atlas, frame).setPosition(point.x, point.y).setDepth(200)
     }
+    this.remoteWalkLayer?.syncMembers(standing)
   }
 
   private say(message: string): void {
@@ -580,6 +604,10 @@ export class InteriorScene extends Phaser.Scene {
     if (animateWalk) this.walkClock += Math.min(50, delta)
     else this.walkClock = 0
     this.drawPlayer(animateWalk); this.updatePrompt()
+    if (this.pose !== 'seated') {
+      this.room?.sendPosition(this.player.x, this.player.y, this.currentFacing(), animateWalk)
+    }
+    this.remoteWalkLayer?.update(Math.min(50, delta))
     const target = this.viewFocus(), amount = this.reducedMotion.matches ? 1 : Math.min(1, delta / 180)
     this.cameraCenter.x += (target.x - this.cameraCenter.x) * amount; this.cameraCenter.y += (target.y - this.cameraCenter.y) * amount
     this.cameras.main.centerOn(this.cameraCenter.x, this.cameraCenter.y)

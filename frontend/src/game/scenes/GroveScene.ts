@@ -7,6 +7,7 @@ import { isWinterSeason, onSeasonChange } from '../../visual/season'
 import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual/screenText'
 import { eventBus, type GameEvents, type IslandIdentity, type Phase } from '../EventBus'
 import { GroveClient } from '../rooms/GroveClient'
+import type { MemberPosUpdate } from '../rooms/SharedRoomClient'
 import type { GroveSnapshot, GroveView } from '../../grove/types'
 import type { RoomAccount, RoomMember } from '../../seaside/types'
 import {
@@ -120,6 +121,7 @@ export class GroveScene extends Phaser.Scene {
   private nearby: GroveInteraction | null = null
   private lastPromptLabel: string | null = null
   private flavorStep = 0
+  private remoteRoam: { nx: number; ny: number; x: number; y: number; targetX: number; targetY: number; facing: Facing; moving: boolean; walkClock: number; lastMoveAt: number } | null = null
 
   constructor() {
     super('Grove')
@@ -135,7 +137,7 @@ export class GroveScene extends Phaser.Scene {
     this.effects = undefined; this.pressedKeys.clear(); this.moveInput = { x: 0, y: 0 }
     this.roamPos = null; this.roamed = false; this.roamFacing = 'down'; this.walkClock = 0
     this.path = []; this.arrivalAction = undefined; this.afterStand = undefined
-    this.standRequested = false; this.nearby = null; this.lastPromptLabel = null; this.flavorStep = 0
+    this.standRequested = false; this.nearby = null; this.lastPromptLabel = null; this.flavorStep = 0; this.remoteRoam = null
   }
 
   create(): void {
@@ -159,6 +161,9 @@ export class GroveScene extends Phaser.Scene {
         this.publish(); this.updateNearbyPrompt(true)
       },
       onSnapshot: (snap) => { if (lifetime === this.lifetime) this.receive(snap) },
+      onMemberPos: (pos) => {
+        if (lifetime === this.lifetime && !this.disposed && !this.travelling) this.applyRemotePos(pos)
+      },
     })
 
     const onAction = ({ action }: GameEvents['GROVE_ACTION']) => {
@@ -433,6 +438,17 @@ export class GroveScene extends Phaser.Scene {
         this.roamed = false; this.roamFacing = 'down'; this.standRequested = false
         if (this.afterStand) { triggerAfterStand = this.afterStand; this.afterStand = undefined }
       }
+      if (!isSelf && member.pose !== 'standing') this.remoteRoam = null
+      if (!isSelf && member.pose === 'standing' && typeof member.x === 'number' && typeof member.y === 'number') {
+        const pt = this.denormalizeGrovePos(member.x, member.y, member.seat)
+        if (!this.remoteRoam) {
+          this.remoteRoam = { nx: member.x, ny: member.y, x: pt.x, y: pt.y, targetX: pt.x, targetY: pt.y, facing: member.facing ?? 'down', moving: Boolean(member.moving), walkClock: 0, lastMoveAt: performance.now() }
+          actor.baseX = pt.x; actor.baseY = pt.y; actor.image.setPosition(pt.x, pt.y)
+        } else {
+          this.remoteRoam.nx = member.x; this.remoteRoam.ny = member.y; this.remoteRoam.targetX = pt.x; this.remoteRoam.targetY = pt.y
+          if (member.facing) this.remoteRoam.facing = member.facing
+        }
+      }
       if (oldPose !== member.pose || oldSeat !== member.seat || (member.pose === 'leaning' && compChanged)) {
         if (oldPose === 'standing' && member.pose !== 'standing' && !resuming && !this.reducedMotion.matches) {
           this.arriveToSeat(actor)
@@ -442,7 +458,8 @@ export class GroveScene extends Phaser.Scene {
           this.stopActor(actor); actor.arriving = false; this.place(actor, !resuming && oldPose !== undefined)
         }
       } else if (!actor.arriving && !actor.tween?.isPlaying()) {
-        if (!(isSelf && member.pose === 'standing' && this.roamed)) this.place(actor)
+        const isRemoteRoam = !isSelf && member.pose === 'standing' && this.remoteRoam !== null
+        if (!(isSelf && member.pose === 'standing' && this.roamed) && !isRemoteRoam) this.place(actor)
       }
     }
     if (triggerAfterStand) { const s = this.selfActor(); if (s) { this.stopActor(s); this.place(s, false) }; triggerAfterStand() }
@@ -456,7 +473,65 @@ export class GroveScene extends Phaser.Scene {
     actor.tween = undefined
   }
   private stopAnimations(): void { this.actors.forEach((a) => this.stopActor(a)) }
-  private clearActors(): void { this.stopAnimations(); this.actors.forEach((a) => a.image.destroy()); this.actors.clear(); this.members = [] }
+  private clearActors(): void { this.stopAnimations(); this.actors.forEach((a) => a.image.destroy()); this.actors.clear(); this.members = []; this.remoteRoam = null }
+
+  private normalizeGrovePos(pos: Point): { x: number; y: number } {
+    const geom = groveGeometry(this.width, this.height)
+    const nx = Phaser.Math.Clamp((pos.x - geom.walkable.x) / Math.max(1, geom.walkable.w), 0, 1)
+    const ny = Phaser.Math.Clamp((pos.y - geom.walkable.y) / Math.max(1, geom.walkable.h), 0, 1)
+    return { x: nx * 1000, y: ny * 1000 }
+  }
+
+  private denormalizeGrovePos(rx: number, ry: number, seat: 0 | 1): Point {
+    const geom = groveGeometry(this.width, this.height)
+    const raw = {
+      x: geom.walkable.x + Phaser.Math.Clamp(rx / 1000, 0, 1) * geom.walkable.w,
+      y: geom.walkable.y + Phaser.Math.Clamp(ry / 1000, 0, 1) * geom.walkable.h,
+    }
+    return nearestGroveStand(this.width, this.height, raw, [raw, groveActorPosition(this.width, this.height, seat, 'standing')])
+  }
+
+  private applyRemotePos(pos: MemberPosUpdate): void {
+    if (pos.account === this.account()) return
+    const actor = this.actors.get(pos.account)
+    if (!actor || actor.member.pose !== 'standing') return
+    const pt = this.denormalizeGrovePos(pos.x, pos.y, actor.member.seat)
+    const now = performance.now()
+    if (!this.remoteRoam) {
+      this.remoteRoam = { nx: pos.x, ny: pos.y, x: actor.image.x, y: actor.image.y, targetX: pt.x, targetY: pt.y, facing: pos.facing, moving: pos.moving, walkClock: 0, lastMoveAt: now }
+    } else {
+      this.remoteRoam.nx = pos.x; this.remoteRoam.ny = pos.y
+      this.remoteRoam.targetX = pt.x; this.remoteRoam.targetY = pt.y
+      this.remoteRoam.facing = pos.facing; this.remoteRoam.moving = pos.moving; this.remoteRoam.lastMoveAt = now
+    }
+  }
+
+  private stepRemoteRoam(clampedMs: number): void {
+    if (!this.remoteRoam) return
+    const comp = this.members.find((m) => m.account !== this.account())
+    if (!comp || comp.pose !== 'standing') { this.remoteRoam = null; return }
+    const actor = this.actors.get(comp.account)
+    if (!actor || actor.arriving || actor.tween?.isPlaying()) return
+    const dx = this.remoteRoam.targetX - this.remoteRoam.x
+    const dy = this.remoteRoam.targetY - this.remoteRoam.y
+    const dist = Math.hypot(dx, dy)
+    const lerp = this.reducedMotion.matches ? 1 : 1 - Math.exp(-clampedMs / 75)
+    if (dist > 0.35) {
+      this.remoteRoam.x += dx * lerp
+      this.remoteRoam.y += dy * lerp
+    } else {
+      this.remoteRoam.x = this.remoteRoam.targetX
+      this.remoteRoam.y = this.remoteRoam.targetY
+    }
+    const walking = !this.reducedMotion.matches && (dist > 0.7 || (this.remoteRoam.moving && performance.now() - this.remoteRoam.lastMoveAt < 350))
+    this.remoteRoam.walkClock = walking ? this.remoteRoam.walkClock + clampedMs : 0
+    actor.baseX = this.remoteRoam.x; actor.baseY = this.remoteRoam.y
+    actor.image
+      .setRotation(0)
+      .setTexture(characterAtlasKey(comp.outfit), actorFrame(comp.sprite, this.remoteRoam.facing, walking, this.remoteRoam.walkClock))
+      .setPosition(this.remoteRoam.x, this.remoteRoam.y)
+      .setDepth(14 + Math.round(this.remoteRoam.y / 12))
+  }
 
   private fit(): void {
     const { width, height } = this.scale.gameSize
@@ -472,6 +547,10 @@ export class GroveScene extends Phaser.Scene {
       if (actor.member.account === this.account() && actor.member.pose === 'standing' && this.roamed && this.roamPos) {
         const clamped = nearestGroveStand(this.width, this.height, this.roamPos, [this.roamPos, groveActorPosition(this.width, this.height, actor.member.seat, 'standing')])
         this.roamPos = clamped; actor.baseX = clamped.x; actor.baseY = clamped.y; actor.image.setPosition(clamped.x, clamped.y)
+      } else if (actor.member.account !== this.account() && actor.member.pose === 'standing' && this.remoteRoam) {
+        const pt = this.denormalizeGrovePos(this.remoteRoam.nx, this.remoteRoam.ny, actor.member.seat)
+        this.remoteRoam.x = pt.x; this.remoteRoam.y = pt.y; this.remoteRoam.targetX = pt.x; this.remoteRoam.targetY = pt.y
+        actor.baseX = pt.x; actor.baseY = pt.y; actor.image.setPosition(pt.x, pt.y)
       } else this.place(actor)
     })
     this.paint(true); this.backdrop.setCrop(0, 0, this.width, this.height); this.publish(); this.updateNearbyPrompt(true)
@@ -676,6 +755,9 @@ export class GroveScene extends Phaser.Scene {
 
     if (this.roamed) actor.image.setPosition(pos.x, pos.y).setDepth(14 + Math.round(pos.y / 12))
     this.roamShadow?.setPosition(pos.x, pos.y - 1).setVisible(true)
+    const norm = this.normalizeGrovePos(pos)
+    const isMoving = Math.hypot(vx, vy) > 0.05 || this.path.length > 0
+    this.room?.sendPosition(norm.x, norm.y, this.roamFacing, isMoving)
   }
 
   private updateNearbyPrompt(force = false): void {
@@ -739,6 +821,7 @@ export class GroveScene extends Phaser.Scene {
     const clampedMs = Math.min(delta, 100)
     this.elapsed += clampedMs
     this.stepRoaming(clampedMs / 1000)
+    this.stepRemoteRoam(clampedMs)
     this.updateSeatedAnimations()
     this.updateNearbyPrompt()
     this.paintTimer += delta; this.stateTimer += delta

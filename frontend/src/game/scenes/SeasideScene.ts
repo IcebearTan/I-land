@@ -24,6 +24,7 @@ import {
 } from '../art/seasideNavigation'
 import { LocalSceneryClock, type SceneryClock } from '../../seaside/clock'
 import { RoomClient } from '../rooms/SeasideClient'
+import type { MemberPosUpdate } from '../rooms/SharedRoomClient'
 import { SharedSceneryClock } from '../../seaside/roomClock'
 import type { RoomAccount, RoomMember, RoomSnapshot, RoomTiming, RoomView } from '../../seaside/types'
 
@@ -114,6 +115,7 @@ export class SeasideScene extends Phaser.Scene {
   private nearby: SeasideInteraction | null = null
   private lastPromptLabel: string | null = null
   private flavorStep = 0
+  private remoteRoam: { nx: number; ny: number; x: number; y: number; targetX: number; targetY: number; facing: Facing; moving: boolean; walkClock: number; lastMoveAt: number } | null = null
 
   constructor() { super('Seaside') }
 
@@ -169,7 +171,8 @@ export class SeasideScene extends Phaser.Scene {
         this.resetRoamState()
       }
       this.paint(); this.publish(); this.updateNearbyPrompt(true)
-    }, onSnapshot: (snapshot, timing) => { if (lifetime === this.lifetime) this.receive(snapshot, timing) } })
+    }, onSnapshot: (snapshot, timing) => { if (lifetime === this.lifetime) this.receive(snapshot, timing) },
+    onMemberPos: pos => { if (lifetime === this.lifetime && !this.disposed && !this.travelling) this.applyRemotePos(pos) } })
 
     const onAction = ({ action }: GameEvents['SEASIDE_ACTION']) => {
       if (!this.canAct() || this.pose() === 'arriving') return
@@ -494,7 +497,10 @@ export class SeasideScene extends Phaser.Scene {
     const previousMembers = this.members
     this.snapshot = snapshot; this.members = snapshot.members.map(member => ({ ...member }))
     const present = new Set(this.members.map(member => member.account))
-    for (const [account, actor] of this.actors) if (!present.has(account)) { this.stopActor(actor); actor.image.destroy(); this.actors.delete(account) }
+    for (const [account, actor] of this.actors) if (!present.has(account)) {
+      this.stopActor(actor); actor.image.destroy(); this.actors.delete(account)
+      if (account !== this.account()) this.remoteRoam = null
+    }
 
     const resuming = this.resumingConnection
     this.resumingConnection = false
@@ -528,16 +534,29 @@ export class SeasideScene extends Phaser.Scene {
         this.standRequested = false
         if (this.afterStand) { triggerAfterStand = this.afterStand; this.afterStand = undefined }
       }
+      if (!isSelf && member.pose !== 'standing') this.remoteRoam = null
+      if (!isSelf && member.pose === 'standing' && typeof member.x === 'number' && typeof member.y === 'number') {
+        const pt = this.denormalizeSeasidePos(member.x, member.y, member.seat)
+        if (!this.remoteRoam) {
+          this.remoteRoam = { nx: member.x, ny: member.y, x: pt.x, y: pt.y, targetX: pt.x, targetY: pt.y, facing: member.facing ?? 'up', moving: Boolean(member.moving), walkClock: 0, lastMoveAt: performance.now() }
+          actor.image.setPosition(pt.x, pt.y)
+        } else {
+          this.remoteRoam.nx = member.x; this.remoteRoam.ny = member.y; this.remoteRoam.targetX = pt.x; this.remoteRoam.targetY = pt.y
+          if (member.facing) this.remoteRoam.facing = member.facing
+        }
+      }
       if (oldPose !== member.pose || oldSeat !== member.seat || (member.pose === 'leaning' && companionChanged)) {
         if (oldPose === 'standing' && member.pose === 'seated' && !this.reducedMotion.matches) this.arrive(actor, 500)
         else { this.stopActor(actor); actor.arriving = false; this.place(actor, oldPose !== undefined) }
       } else if (!actor.arriving && !actor.tween?.isPlaying()) {
-        if (!(isSelf && member.pose === 'standing' && this.roamed)) this.place(actor)
+        const isRemoteRoam = !isSelf && member.pose === 'standing' && this.remoteRoam !== null
+        if (!(isSelf && member.pose === 'standing' && this.roamed) && !isRemoteRoam) this.place(actor)
       }
     }
     for (const actor of this.actors.values()) {
       const isSelfRoaming = actor.member.account === this.account() && actor.member.pose === 'standing' && this.roamed
-      if (!actor.arriving && !actor.tween?.isPlaying() && !isSelfRoaming) this.place(actor)
+      const isRemoteRoaming = actor.member.account !== this.account() && actor.member.pose === 'standing' && this.remoteRoam !== null
+      if (!actor.arriving && !actor.tween?.isPlaying() && !isSelfRoaming && !isRemoteRoaming) this.place(actor)
     }
     if (triggerAfterStand) {
       const self = this.selfActor()
@@ -549,7 +568,63 @@ export class SeasideScene extends Phaser.Scene {
 
   private stopActor(actor: ActorVisual): void { actor.generation++; actor.tween?.stop(); actor.tween = undefined }
   private stopAnimations(): void { this.actors.forEach(actor => this.stopActor(actor)) }
-  private clearActors(): void { this.stopAnimations(); this.actors.forEach(actor => actor.image.destroy()); this.actors.clear(); this.members = [] }
+  private clearActors(): void { this.stopAnimations(); this.actors.forEach(actor => actor.image.destroy()); this.actors.clear(); this.members = []; this.remoteRoam = null }
+
+  private normalizeSeasidePos(pos: Point): { x: number; y: number } {
+    const geom = seasideGeometry(this.width, this.height)
+    const nx = Phaser.Math.Clamp((pos.x - geom.walkable.x) / Math.max(1, geom.walkable.w), 0, 1)
+    const ny = Phaser.Math.Clamp((pos.y - geom.walkable.y) / Math.max(1, geom.walkable.h), 0, 1)
+    return { x: nx * 1000, y: ny * 1000 }
+  }
+
+  private denormalizeSeasidePos(rx: number, ry: number, seat: 0 | 1): Point {
+    const geom = seasideGeometry(this.width, this.height)
+    const raw = {
+      x: geom.walkable.x + Phaser.Math.Clamp(rx / 1000, 0, 1) * geom.walkable.w,
+      y: geom.walkable.y + Phaser.Math.Clamp(ry / 1000, 0, 1) * geom.walkable.h,
+    }
+    return nearestSeasideStand(this.width, this.height, raw, [raw, seasideActorPosition(this.width, this.height, seat, 'standing')])
+  }
+
+  private applyRemotePos(pos: MemberPosUpdate): void {
+    if (pos.account === this.account()) return
+    const actor = this.actors.get(pos.account)
+    if (!actor || actor.member.pose !== 'standing') return
+    const pt = this.denormalizeSeasidePos(pos.x, pos.y, actor.member.seat)
+    const now = performance.now()
+    if (!this.remoteRoam) {
+      this.remoteRoam = { nx: pos.x, ny: pos.y, x: actor.image.x, y: actor.image.y, targetX: pt.x, targetY: pt.y, facing: pos.facing, moving: pos.moving, walkClock: 0, lastMoveAt: now }
+    } else {
+      this.remoteRoam.nx = pos.x; this.remoteRoam.ny = pos.y
+      this.remoteRoam.targetX = pt.x; this.remoteRoam.targetY = pt.y
+      this.remoteRoam.facing = pos.facing; this.remoteRoam.moving = pos.moving; this.remoteRoam.lastMoveAt = now
+    }
+  }
+
+  private stepRemoteRoam(clampedMs: number): void {
+    if (!this.remoteRoam) return
+    const comp = this.members.find(m => m.account !== this.account())
+    if (!comp || comp.pose !== 'standing') { this.remoteRoam = null; return }
+    const actor = this.actors.get(comp.account)
+    if (!actor || actor.arriving || actor.tween?.isPlaying()) return
+    const dx = this.remoteRoam.targetX - this.remoteRoam.x
+    const dy = this.remoteRoam.targetY - this.remoteRoam.y
+    const dist = Math.hypot(dx, dy)
+    const lerp = this.reducedMotion.matches ? 1 : 1 - Math.exp(-clampedMs / 75)
+    if (dist > 0.35) {
+      this.remoteRoam.x += dx * lerp
+      this.remoteRoam.y += dy * lerp
+    } else {
+      this.remoteRoam.x = this.remoteRoam.targetX
+      this.remoteRoam.y = this.remoteRoam.targetY
+    }
+    const walking = !this.reducedMotion.matches && (dist > 0.7 || (this.remoteRoam.moving && performance.now() - this.remoteRoam.lastMoveAt < 350))
+    this.remoteRoam.walkClock = walking ? this.remoteRoam.walkClock + clampedMs : 0
+    actor.image
+      .setTexture(characterAtlasKey(comp.outfit), actorFrame(comp.sprite, this.remoteRoam.facing, walking, this.remoteRoam.walkClock))
+      .setPosition(this.remoteRoam.x, this.remoteRoam.y)
+      .setDepth(10 + Math.round(this.remoteRoam.y / 12))
+  }
 
   private fit(): void {
     const { width, height } = this.scale.gameSize
@@ -565,6 +640,10 @@ export class SeasideScene extends Phaser.Scene {
         const clamped = nearestSeasideStand(this.width, this.height, this.roamPos, [this.roamPos, seasideActorPosition(this.width, this.height, actor.member.seat, 'standing')])
         this.roamPos = clamped
         actor.image.setPosition(clamped.x, clamped.y)
+      } else if (actor.member.account !== this.account() && actor.member.pose === 'standing' && this.remoteRoam) {
+        const pt = this.denormalizeSeasidePos(this.remoteRoam.nx, this.remoteRoam.ny, actor.member.seat)
+        this.remoteRoam.x = pt.x; this.remoteRoam.y = pt.y; this.remoteRoam.targetX = pt.x; this.remoteRoam.targetY = pt.y
+        actor.image.setPosition(pt.x, pt.y)
       } else {
         this.place(actor)
       }
@@ -675,6 +754,9 @@ export class SeasideScene extends Phaser.Scene {
       actor.image.setPosition(pos.x, pos.y - hop).setDepth(10 + Math.round(pos.y / 12))
     }
     this.roamShadow?.setPosition(pos.x, pos.y - 1).setVisible(true)
+    const norm = this.normalizeSeasidePos(pos)
+    const isMoving = Math.hypot(vx, vy) > 0.05 || this.path.length > 0
+    this.room?.sendPosition(norm.x, norm.y, this.roamFacing, isMoving)
   }
 
   private updateNearbyPrompt(force = false): void {
@@ -764,6 +846,7 @@ export class SeasideScene extends Phaser.Scene {
     const dt = clampedMs / 1000
     for (const actor of this.actors.values()) if (actor.arriving && !this.reducedMotion.matches) actor.image.setTexture(characterAtlasKey(actor.member.outfit ?? (actor.member.account === this.account() ? this.identity.outfit : undefined)), actorFrame(actor.member.sprite, 'up', true, this.elapsed))
     this.stepRoaming(dt)
+    this.stepRemoteRoam(clampedMs)
     this.updateNearbyPrompt()
     this.paintTimer += delta; this.stateTimer += delta
     const paintInterval = this.reducedMotion.matches ? 3000 : this.resetBlend ? 60 : 500

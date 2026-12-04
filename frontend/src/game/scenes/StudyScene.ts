@@ -30,6 +30,7 @@ import {
 } from '../art/studyNavigation'
 import { StudySpeechBubbles, type StudySpeechPayload } from '../art/studySpeechBubble'
 import { StudyRoomClient, type StudyRoomView } from '../../study/StudyRoomClient'
+import type { MemberPosUpdate } from '../rooms/SharedRoomClient'
 import type {
   StudyAccount,
   StudyAudioMode,
@@ -97,6 +98,8 @@ export class StudyScene extends Phaser.Scene {
   private actors = new Map<StudyAccount, Phaser.GameObjects.Image>()
   private goalTags = new Map<StudyAccount, Phaser.GameObjects.Text>()
   private actorShadow!: Phaser.GameObjects.Ellipse
+  private partnerShadow!: Phaser.GameObjects.Ellipse
+  private partnerPos: { x: number; y: number; targetX: number; targetY: number; facing: Facing; moving: boolean; walkClock: number; lastMoveAt: number } | null = null
   private destination!: Phaser.GameObjects.Graphics
   private prompt!: Phaser.GameObjects.Container
   private promptBg!: Phaser.GameObjects.Graphics
@@ -180,6 +183,8 @@ export class StudyScene extends Phaser.Scene {
     this.destination = this.add.graphics().setDepth(17).setVisible(false)
     this.destination.lineStyle(1, 0xfdf6e9, 0.92).strokeEllipse(0, 0, 12, 5)
     this.actorShadow = this.add.ellipse(this.actorPos.x, this.actorPos.y - 1, 12, 4, 0x3b2117, 0.28).setDepth(18).setVisible(true)
+    this.partnerShadow = this.add.ellipse(0, 0, 12, 4, 0x3b2117, 0.28).setDepth(18).setVisible(false)
+    this.partnerPos = null
 
     this.promptBg = this.add.graphics()
     this.promptText = this.add
@@ -214,18 +219,30 @@ export class StudyScene extends Phaser.Scene {
 
     this.room = new StudyRoomClient({
       account: this.account(),
+      initialPosition: () => {
+        const myAcc = this.account()
+        if (this.localPose === 'seated') {
+          return { x: STUDY_LAYOUT.seats[studySeatIndex(myAcc)], y: STUDY_LAYOUT.actorY, facing: 'up' }
+        }
+        return { x: this.actorPos.x, y: this.actorPos.y, facing: this.actorFacing }
+      },
       onStatus: (view) => {
         if (lifetime !== this.lifetime || this.disposed || this.travelling) return
         this.connection = view
         if (view.state === 'expired') eventBus.emit('SESSION_EXPIRED', {})
         if (view.state === 'away' || view.state === 'taken-over' || view.state === 'expired' || view.state === 'error') {
           this.members = []
+          this.partnerPos = null
+          this.partnerShadow?.setVisible(false)
           this.dirty = true
         }
         this.publish()
       },
       onSnapshot: (snapshot) => {
         if (lifetime === this.lifetime) this.applySnapshot(snapshot)
+      },
+      onMemberPos: (pos) => {
+        if (lifetime === this.lifetime && !this.disposed && !this.travelling) this.applyPartnerPos(pos)
       },
     })
 
@@ -649,6 +666,32 @@ export class StudyScene extends Phaser.Scene {
 
     this.serverOffsetMs = snapshot.server_now_ms - Date.now()
     this.members = snapshot.members.map((m) => ({ ...m }))
+    const partnerAcc: StudyAccount = this.account() === 'bear' ? 'her' : 'bear'
+    const partnerMember = this.members.find((m) => m.account === partnerAcc)
+    if (!partnerMember) {
+      this.partnerPos = null
+      this.partnerShadow?.setVisible(false)
+    } else if (typeof partnerMember.x === 'number' && Number.isFinite(partnerMember.x) && typeof partnerMember.y === 'number' && Number.isFinite(partnerMember.y)) {
+      const now = performance.now()
+      if (!this.partnerPos) {
+        this.partnerPos = {
+          x: partnerMember.x,
+          y: partnerMember.y,
+          targetX: partnerMember.x,
+          targetY: partnerMember.y,
+          facing: partnerMember.facing ?? 'up',
+          moving: Boolean(partnerMember.moving),
+          walkClock: 0,
+          lastMoveAt: now,
+        }
+      } else {
+        this.partnerPos.targetX = partnerMember.x
+        this.partnerPos.targetY = partnerMember.y
+        if (partnerMember.facing) this.partnerPos.facing = partnerMember.facing
+        this.partnerPos.moving = Boolean(partnerMember.moving)
+        if (partnerMember.moving) this.partnerPos.lastMoveAt = now
+      }
+    }
     this.timers = { bear: { ...snapshot.timers.bear }, her: { ...snapshot.timers.her } }
     this.latestMessageId = Math.max(this.latestMessageId, snapshot.latest_message_id)
     this.lastNudge = snapshot.last_nudge
@@ -697,6 +740,42 @@ export class StudyScene extends Phaser.Scene {
     })
   }
 
+  private applyPartnerPos(pos: MemberPosUpdate): void {
+    const partnerAcc: StudyAccount = this.account() === 'bear' ? 'her' : 'bear'
+    if (pos.account !== partnerAcc) return
+    const now = performance.now()
+    if (!this.partnerPos) {
+      this.partnerPos = {
+        x: pos.x,
+        y: pos.y,
+        targetX: pos.x,
+        targetY: pos.y,
+        facing: pos.facing,
+        moving: pos.moving,
+        walkClock: 0,
+        lastMoveAt: now,
+      }
+    } else {
+      if (Math.hypot(pos.x - this.partnerPos.x, pos.y - this.partnerPos.y) > 96) {
+        this.partnerPos.x = pos.x
+        this.partnerPos.y = pos.y
+      }
+      this.partnerPos.targetX = pos.x
+      this.partnerPos.targetY = pos.y
+      this.partnerPos.facing = pos.facing
+      this.partnerPos.moving = pos.moving
+      this.partnerPos.lastMoveAt = now
+    }
+    this.dirty = true
+  }
+
+  private isPartnerWalking(partner: StudyAccount): boolean {
+    if (!this.partnerPos) return false
+    const sx = STUDY_LAYOUT.seats[studySeatIndex(partner)]
+    return Math.hypot(this.partnerPos.x - sx, this.partnerPos.y - STUDY_LAYOUT.actorY) > 6
+      || Math.hypot(this.partnerPos.targetX - sx, this.partnerPos.targetY - STUDY_LAYOUT.actorY) > 6
+  }
+
   private syncSpeechAnchors(): void {
     const me = this.account()
     const partner: StudyAccount = me === 'bear' ? 'her' : 'bear'
@@ -705,7 +784,11 @@ export class StudyScene extends Phaser.Scene {
     } else {
       this.speechBubbles.setAnchor(me, STUDY_LAYOUT.seats[studySeatIndex(me)], STUDY_LAYOUT.actorY)
     }
-    this.speechBubbles.setAnchor(partner, STUDY_LAYOUT.seats[studySeatIndex(partner)], STUDY_LAYOUT.actorY)
+    if (this.partnerPos && this.isPartnerWalking(partner)) {
+      this.speechBubbles.setAnchor(partner, this.partnerPos.x, this.partnerPos.y)
+    } else {
+      this.speechBubbles.setAnchor(partner, STUDY_LAYOUT.seats[studySeatIndex(partner)], STUDY_LAYOUT.actorY)
+    }
   }
 
   private currentHourAndPhase(): { hour: number; phase: Phase } {
@@ -757,11 +840,13 @@ export class StudyScene extends Phaser.Scene {
     ;(['bear', 'her'] as const).forEach((acc, idx) => {
       const present = presentSet.has(acc)
       const isSelfWalking = acc === myAcc && this.localPose === 'walking'
+      const isPartnerRoam = acc !== myAcc && this.isPartnerWalking(acc)
       let actor = this.actors.get(acc)
       let tag = this.goalTags.get(acc)
       if (!present) {
         actor?.setVisible(false)
         tag?.setVisible(false)
+        if (acc !== myAcc) this.partnerShadow.setVisible(false)
         return
       }
       const sx = STUDY_LAYOUT.seats[idx]
@@ -781,10 +866,22 @@ export class StudyScene extends Phaser.Scene {
           .setDepth(20 + Math.round(this.actorPos.y / 10))
           .setVisible(true)
         this.actorShadow.setPosition(this.actorPos.x, this.actorPos.y - 1).setVisible(true)
+      } else if (isPartnerRoam && this.partnerPos) {
+        const walking = !this.reducedMotion.matches && (
+          Math.hypot(this.partnerPos.targetX - this.partnerPos.x, this.partnerPos.targetY - this.partnerPos.y) > 0.7 ||
+          (this.partnerPos.moving && performance.now() - this.partnerPos.lastMoveAt < 350)
+        )
+        actor
+          .setPosition(this.partnerPos.x, this.partnerPos.y)
+          .setTexture(atlas, actorFrame(acc, this.partnerPos.facing, walking, this.partnerPos.walkClock))
+          .setDepth(20 + Math.round(this.partnerPos.y / 10))
+          .setVisible(true)
+        this.partnerShadow.setPosition(this.partnerPos.x, this.partnerPos.y - 1).setVisible(true)
       } else {
         const bow = !this.reducedMotion.matches && (phase === 'focusing' || phase === 'stopwatch') && (this.beat + idx) % 3 === 0 ? 1 : 0
         actor.setPosition(sx, STUDY_LAYOUT.actorY + bow).setTexture(atlas, `${acc}-sit-up`).setDepth(12).setVisible(true)
         if (acc === myAcc) this.actorShadow.setVisible(false)
+        else this.partnerShadow.setVisible(false)
       }
 
       const goal = this.timers[acc].goal_text.trim()
@@ -800,8 +897,8 @@ export class StudyScene extends Phaser.Scene {
           }).setOrigin(0.5, 1).setDepth(34)
           this.goalTags.set(acc, tag)
         }
-        const tx = isSelfWalking ? this.actorPos.x : sx
-        const ty = isSelfWalking ? this.actorPos.y - 32 : STUDY_LAYOUT.actorY - 32
+        const tx = isSelfWalking ? this.actorPos.x : isPartnerRoam && this.partnerPos ? this.partnerPos.x : sx
+        const ty = isSelfWalking ? this.actorPos.y - 32 : isPartnerRoam && this.partnerPos ? this.partnerPos.y - 32 : STUDY_LAYOUT.actorY - 32
         tag.setText(goal.length > 8 ? `${goal.slice(0, 8)}…` : goal)
           .setPosition(tx, ty)
           .setScale(scale)
@@ -827,11 +924,13 @@ export class StudyScene extends Phaser.Scene {
     const actor = this.actors.get(myAcc)
     if (!actor || this.localPose !== 'walking') {
       this.actorShadow.setVisible(false)
+      this.room?.sendPosition(STUDY_LAYOUT.seats[studySeatIndex(myAcc)], STUDY_LAYOUT.actorY, 'up', false)
       return
     }
     const myAtlas = characterAtlasKey(this.members.find((m) => m.account === myAcc)?.outfit ?? this.identity.outfit)
     if (this.blocked()) {
       actor.setTexture(myAtlas, actorFrame(myAcc, this.actorFacing))
+      this.room?.sendPosition(this.actorPos.x, this.actorPos.y, this.actorFacing, false)
       return
     }
 
@@ -897,6 +996,8 @@ export class StudyScene extends Phaser.Scene {
     }
     actor.setPosition(this.actorPos.x, this.actorPos.y - hop).setDepth(20 + Math.round(this.actorPos.y / 10))
     this.actorShadow.setPosition(this.actorPos.x, this.actorPos.y - 1).setVisible(true)
+    const selfMoving = Math.hypot(vx, vy) > 0.05 || this.path.length > 0
+    this.room?.sendPosition(this.actorPos.x, this.actorPos.y, this.actorFacing, selfMoving)
     this.syncSpeechAnchors()
     const tag = this.goalTags.get(myAcc)
     if (tag && tag.visible) tag.setPosition(this.actorPos.x, this.actorPos.y - 32)
@@ -973,6 +1074,37 @@ export class StudyScene extends Phaser.Scene {
     this.clockTimer += delta
 
     this.stepActor(dt)
+    if (this.partnerPos) {
+      const partnerAcc: StudyAccount = this.account() === 'bear' ? 'her' : 'bear'
+      const pActor = this.actors.get(partnerAcc)
+      if (pActor && this.members.some((m) => m.account === partnerAcc)) {
+        const dx = this.partnerPos.targetX - this.partnerPos.x
+        const dy = this.partnerPos.targetY - this.partnerPos.y
+        const dist = Math.hypot(dx, dy)
+        const lerpFactor = this.reducedMotion.matches ? 1 : 1 - Math.exp(-clampedMs / 75)
+        if (dist > 0.35) {
+          this.partnerPos.x += dx * lerpFactor
+          this.partnerPos.y += dy * lerpFactor
+        } else {
+          this.partnerPos.x = this.partnerPos.targetX
+          this.partnerPos.y = this.partnerPos.targetY
+        }
+        const walking = !this.reducedMotion.matches && (dist > 0.7 || (this.partnerPos.moving && performance.now() - this.partnerPos.lastMoveAt < 350))
+        this.partnerPos.walkClock = walking ? this.partnerPos.walkClock + clampedMs : 0
+        if (this.isPartnerWalking(partnerAcc)) {
+          const memberOutfit = this.members.find((m) => m.account === partnerAcc)?.outfit
+          pActor
+            .setTexture(characterAtlasKey(memberOutfit), actorFrame(partnerAcc, this.partnerPos.facing, walking, this.partnerPos.walkClock))
+            .setPosition(this.partnerPos.x, this.partnerPos.y)
+            .setDepth(20 + Math.round(this.partnerPos.y / 10))
+            .setVisible(true)
+          this.partnerShadow.setPosition(this.partnerPos.x, this.partnerPos.y - 1).setVisible(true)
+          this.syncSpeechAnchors()
+        } else if (dist > 0.35) {
+          this.dirty = true
+        }
+      }
+    }
     this.updateNearbyPrompt()
     this.propsLayer.updateSeasonal(this.elapsed, clampedMs, this.reducedMotion.matches)
 
