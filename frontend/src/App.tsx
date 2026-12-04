@@ -224,6 +224,9 @@ export default function App() {
       if (gardenRef.current) eventBus.emit('GARDEN_STATE_UPDATED', gardenRef.current)
       else void syncGarden()
     }
+    const onGardenRefresh = () => {
+      void syncGarden()
+    }
     const onCapsuleRequest = () => {
       if (capsuleTracesRef.current) {
         eventBus.emit('CAPSULE_FIELD_UPDATED', { traces: capsuleTracesRef.current })
@@ -245,6 +248,7 @@ export default function App() {
     eventBus.on('STUDY_ROOF_STATUS', onRoof)
     eventBus.on('GARDEN_STATE_UPDATED', onGardenUpdated)
     eventBus.on('GARDEN_REQUEST_STATE', onGardenRequest)
+    eventBus.on('GARDEN_REFRESH_REQUEST', onGardenRefresh)
     eventBus.on('CAPSULE_REQUEST_FIELD', onCapsuleRequest)
     eventBus.on('SCENE_READY', onSceneReady)
     beat()
@@ -264,6 +268,7 @@ export default function App() {
       eventBus.off('STUDY_ROOF_STATUS', onRoof)
       eventBus.off('GARDEN_STATE_UPDATED', onGardenUpdated)
       eventBus.off('GARDEN_REQUEST_STATE', onGardenRequest)
+      eventBus.off('GARDEN_REFRESH_REQUEST', onGardenRefresh)
       eventBus.off('CAPSULE_REQUEST_FIELD', onCapsuleRequest)
       eventBus.off('SCENE_READY', onSceneReady)
       window.clearInterval(timer)

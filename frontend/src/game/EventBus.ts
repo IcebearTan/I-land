@@ -125,6 +125,7 @@ export type GameEvents = {
   STUDY_POSE_REQUEST: { action: 'sit' | 'stand' }
   GARDEN_STATE_UPDATED: GardenState
   GARDEN_REQUEST_STATE: Record<string, never>
+  GARDEN_REFRESH_REQUEST: Record<string, never>
   GARDEN_PLOT_SELECTED: { slot: number | null }
   GARDEN_SELECT_SLOT: { slot: number | null }
   GARDEN_OPEN_MODAL: { modal: 'almanac' | 'bouquets' }

@@ -30,6 +30,8 @@ import {
 import { seasideMoodAt, toHex } from '../art/seasidePalette'
 import { GardenLighting } from '../art/gardenLighting'
 import { GardenAmbience } from '../art/gardenAmbience'
+import { FreeRoamRoomClient } from '../rooms/FreeRoamRoomClient'
+import { RemoteActorLayer } from '../rooms/RemoteActorLayer'
 
 const PHASE_OVERRIDE = new URLSearchParams(window.location.search).get('phase')
 const WALK_SPEED = 78
@@ -103,11 +105,16 @@ export class GardenScene extends Phaser.Scene {
   private elapsed = 0
   private audioTimer = 0
   private disposed = false
+  private room?: FreeRoamRoomClient
+  private remoteActors?: RemoteActorLayer
+  private lastGardenRev = -1
+  private lifetime = 0
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
   constructor() { super('Garden') }
 
   init(identity?: IslandIdentity): void {
+    this.lifetime++
     this.identity = identity ? { ...identity } : { character: 'bear', display: '小熊' }
     this.selectedSlot = null
     this.actorPos = { ...GARDEN_PROPS.playerIdle }
@@ -267,6 +274,8 @@ export class GardenScene extends Phaser.Scene {
         this.leaving = true
         this.clearInput()
         this.cancelPath()
+        this.room?.dispose()
+        this.room = undefined
         this.updateNearbyPrompt(true)
       }
     }
@@ -340,6 +349,10 @@ export class GardenScene extends Phaser.Scene {
       if (this.disposed) return
       this.disposed = true
       this.leaving = true
+      this.room?.dispose()
+      this.room = undefined
+      this.remoteActors?.destroy()
+      this.remoteActors = undefined
       offSeason()
       this.clearInput()
       this.scale.off('resize', onResize)
@@ -368,6 +381,46 @@ export class GardenScene extends Phaser.Scene {
 
     this.pushAudio(hour)
     this.updateNearbyPrompt(true)
+    const lifetime = this.lifetime
+    this.lastGardenRev = -1
+    this.remoteActors = new RemoteActorLayer(this, {
+      selfAccount: () => this.identity.account ?? this.identity.character,
+      fallbackSpawn: () => ({ x: GARDEN_PROPS.playerIdle.x, y: GARDEN_PROPS.playerIdle.y, facing: 'up' }),
+      depthForY: (y) => 12 + y / 20,
+      shadowDepth: 11,
+      shadowColor: isWinterSeason() ? 0x6486ac : 0x264428,
+      shadowAlpha: 0.3,
+      reducedMotion: () => this.reducedMotion.matches,
+    })
+    this.room = new FreeRoamRoomClient({
+      room: 'garden',
+      account: this.identity.account ?? this.identity.character,
+      initialPosition: () => ({ x: this.actorPos.x, y: this.actorPos.y, facing: this.actorFacing }),
+      onStatus: (view) => {
+        if (lifetime !== this.lifetime || this.disposed || this.leaving) return
+        if (view.state === 'expired') {
+          this.room?.dispose()
+          eventBus.emit('SESSION_EXPIRED', {})
+          return
+        }
+        if (view.state !== 'connected') this.remoteActors?.clear()
+      },
+      onSnapshot: (snapshot) => {
+        if (lifetime !== this.lifetime || this.disposed || this.leaving) return
+        this.remoteActors?.syncMembers(snapshot.members)
+        if (typeof snapshot.garden_rev === 'number') {
+          if (this.lastGardenRev >= 0 && snapshot.garden_rev > this.lastGardenRev) {
+            eventBus.emit('GARDEN_REFRESH_REQUEST', {})
+          }
+          this.lastGardenRev = snapshot.garden_rev
+        }
+      },
+      onMemberPos: (pos) => {
+        if (lifetime !== this.lifetime || this.disposed || this.leaving) return
+        this.remoteActors?.applyPos(pos)
+      },
+    })
+    this.room.start()
     eventBus.emit('SCENE_READY', { scene: 'garden', identity: this.identity })
     eventBus.emit('GARDEN_REQUEST_STATE', {})
   }
@@ -547,6 +600,7 @@ export class GardenScene extends Phaser.Scene {
   private stepActor(dt: number): void {
     if (this.blocked()) {
       this.actor.setFrame(actorFrame(this.identity.character, this.actorFacing))
+      this.room?.sendPosition(this.actorPos.x, this.actorPos.y, this.actorFacing, false)
       return
     }
     const kx = (this.keys.D.isDown || this.keys.RIGHT.isDown ? 1 : 0) - (this.keys.A.isDown || this.keys.LEFT.isDown ? 1 : 0)
@@ -610,6 +664,10 @@ export class GardenScene extends Phaser.Scene {
     this.actor.setPosition(this.actorPos.x, this.actorPos.y - hop)
     this.actorShadow.setPosition(this.actorPos.x, this.actorPos.y - 1)
     this.actor.setDepth(12 + this.actorPos.y / 20)
+    const isMoving = !this.blocked() && (
+      Math.hypot(vx, vy) > 0.05 || this.path.length > 0
+    )
+    this.room?.sendPosition(this.actorPos.x, this.actorPos.y, this.actorFacing, isMoving)
   }
 
   update(_time: number, delta: number): void {
@@ -630,6 +688,7 @@ export class GardenScene extends Phaser.Scene {
     }
 
     this.stepActor(dt)
+    this.remoteActors?.update(Math.min(delta, 50))
     this.updateNearbyPrompt()
 
     const reduced = this.reducedMotion.matches

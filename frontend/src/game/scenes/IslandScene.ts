@@ -16,6 +16,8 @@ import { IslandLighting, islandLampStrength } from '../art/islandLighting'
 import { IslandFestivalDecor } from '../art/islandFestivalDecor'
 import { IslandDecoratorCrew } from '../art/islandDecoratorCrew'
 import { WinterSnowWeather } from '../art/winterWeather'
+import { FreeRoamRoomClient } from '../rooms/FreeRoamRoomClient'
+import { RemoteActorLayer } from '../rooms/RemoteActorLayer'
 import { nightWeight } from '../../audio/types'
 
 const PHASE_OVERRIDE = new URLSearchParams(window.location.search).get('phase')
@@ -89,6 +91,10 @@ export class IslandScene extends Phaser.Scene {
   private winterWeather: WinterSnowWeather | null = null
   private festivalDecor: IslandFestivalDecor | null = null
   private decoratorCrew: IslandDecoratorCrew | null = null
+  private room?: FreeRoamRoomClient
+  private remoteActors?: RemoteActorLayer
+  private lastGardenRev = -1
+  private lifetime = 0
   private interactables: Interactable[] = [
     { ...MAIL, label: '小屋信箱', event: 'mailbox' },
     { x: TOWER.x, y: TOWER.y + 8, label: '灯塔 · 灯语信号', event: 'lighthouse' },
@@ -101,6 +107,7 @@ export class IslandScene extends Phaser.Scene {
   constructor() { super('Island') }
 
   init(entry?: IslandEntry): void {
+    this.lifetime++
     this.identity = entry ? { character: entry.character, display: entry.display, account: entry.account, outfit: entry.outfit } : { character: 'bear', display: '小熊' }
     this.spawn = entry?.returnPoint && Number.isFinite(entry.returnPoint.x) && Number.isFinite(entry.returnPoint.y)
       && this.walkable(entry.returnPoint.x, entry.returnPoint.y) ? { ...entry.returnPoint } : { ...SPAWN }
@@ -245,6 +252,7 @@ export class IslandScene extends Phaser.Scene {
     const onScene = (state: SceneState) => {
       if (state.scene !== 'island' || !state.transitioning) return
       this.leaving = true; this.clearInput(); this.promptTarget = null; this.prompt.setVisible(false)
+      this.room?.dispose(); this.room = undefined
       this.input.keyboard!.enabled = false; this.input.keyboard!.disableGlobalCapture()
     }
     this.game.events.on('blur', onBlur)
@@ -272,6 +280,8 @@ export class IslandScene extends Phaser.Scene {
     const cleanup = () => {
       if (disposed) return
       disposed = true; this.leaving = true; this.clearInput()
+      this.room?.dispose(); this.room = undefined
+      this.remoteActors?.destroy(); this.remoteActors = undefined
       offSeason()
       this.winterWeather?.destroy()
       this.winterWeather = null
@@ -303,6 +313,46 @@ export class IslandScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.DESTROY, cleanup)
     this.updateDayNight()
     this.updateAudioContext()
+    const lifetime = this.lifetime
+    this.lastGardenRev = -1
+    this.remoteActors = new RemoteActorLayer(this, {
+      selfAccount: () => this.identity.account ?? this.identity.character,
+      fallbackSpawn: () => ({ x: SPAWN.x, y: SPAWN.y, facing: 'down' }),
+      depthForY: (y) => y,
+      shadowDepth: 1,
+      shadowColor: this.winter ? 0x6486ac : 0x345b40,
+      shadowAlpha: 0.24,
+      reducedMotion: () => this.reducedMotion.matches,
+    })
+    this.room = new FreeRoamRoomClient({
+      room: 'island',
+      account: this.identity.account ?? this.identity.character,
+      initialPosition: () => ({ x: this.player.x, y: this.player.y, facing: this.facingDir }),
+      onStatus: (view) => {
+        if (lifetime !== this.lifetime || this.leaving) return
+        if (view.state === 'expired') {
+          this.room?.dispose()
+          eventBus.emit('SESSION_EXPIRED', {})
+          return
+        }
+        if (view.state !== 'connected') this.remoteActors?.clear()
+      },
+      onSnapshot: (snapshot) => {
+        if (lifetime !== this.lifetime || this.leaving) return
+        this.remoteActors?.syncMembers(snapshot.members)
+        if (typeof snapshot.garden_rev === 'number') {
+          if (this.lastGardenRev >= 0 && snapshot.garden_rev > this.lastGardenRev) {
+            eventBus.emit('GARDEN_REFRESH_REQUEST', {})
+          }
+          this.lastGardenRev = snapshot.garden_rev
+        }
+      },
+      onMemberPos: (pos) => {
+        if (lifetime !== this.lifetime || this.leaving) return
+        this.remoteActors?.applyPos(pos)
+      },
+    })
+    this.room.start()
     if (!this.reducedMotion.matches) this.cameras.main.fadeIn(280)
     eventBus.emit('SCENE_READY', { scene: 'island', identity: { ...this.identity } })
     eventBus.emit('GARDEN_REQUEST_STATE', {})
@@ -499,6 +549,8 @@ export class IslandScene extends Phaser.Scene {
     this.player.setTexture(characterAtlasKey(this.identity.outfit), spriteFrame).setFlipX(false)
     this.destination.setVisible(!!this.tapTarget && !this.panelOpen && !this.leaving)
     this.shadow.setPosition(this.player.x, this.player.y - 1)
+    this.room?.sendPosition(this.player.x, this.player.y, this.facingDir, moved)
+    this.remoteActors?.update(Math.min(50, delta))
     if (this.reducedMotion.matches) {
       if (this.waveFrame !== 0) {
         this.waveFrame = 0
