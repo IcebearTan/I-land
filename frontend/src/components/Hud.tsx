@@ -3,7 +3,7 @@ import { api } from '../api/client'
 import { GardenGlyph } from '../garden/GardenGlyph'
 import type { useIslandAudio } from '../audio/useIslandAudio'
 import { characterId } from '../characters'
-import { eventBus, type DayTick, type Phase } from '../game/EventBus'
+import { eventBus, type DayTick, type Phase, type RealtimeRoomId } from '../game/EventBus'
 import { useIslanders } from '../islanders'
 import { formatStudyClock } from '../study/StudyTimerReadout'
 import type { Meta, User } from '../types'
@@ -22,7 +22,7 @@ const PHASE_LABEL: Record<Phase, string> = {
 interface Visit {
   last_seen: string
   action_note: string | null
-  online_room?: 'study' | 'seaside' | 'interior' | 'grove' | null
+  online_room?: RealtimeRoomId | null
   study_active?: boolean
   study_phase?: 'idle' | 'focusing' | 'resting' | 'stopwatch'
   study_ends_at_ms?: number
@@ -36,7 +36,7 @@ function visitCopy(visit: Visit | null): string {
   const utc = /(?:Z|[+-]\d\d:\d\d)$/.test(visit.last_seen) ? visit.last_seen : `${visit.last_seen}Z`
   const mins = Math.max(0, Math.floor((Date.now() - new Date(utc).getTime()) / 60000))
   if (!Number.isFinite(mins)) return '曾来过小岛'
-  if (mins < 2) return '刚刚在岛上'
+  if (mins < 2) return '刚刚来过岛上'
   if (mins < 60) return `${mins} 分钟前来过`
   if (mins < 1440) return `${Math.floor(mins / 60)} 小时前来过`
   return `${Math.floor(mins / 1440)} 天前来过`
@@ -65,6 +65,8 @@ function formatPresenceCopy(visit: Visit | null): { primary: string; note: strin
     }
     return { primary: '此刻正在阁楼书房', note: null }
   }
+  if (visit.online_room === 'island') return { primary: '此刻正在主岛漫步', note: null }
+  if (visit.online_room === 'garden') return { primary: '此刻正在海风花圃', note: null }
   if (visit.online_room === 'seaside') return { primary: '此刻正在海边吹风', note: null }
   if (visit.online_room === 'interior') return { primary: '此刻正在小屋客厅', note: null }
   if (visit.online_room === 'grove') return { primary: '此刻正在古橡树林', note: null }
@@ -177,16 +179,31 @@ export function Hud({
           if (!controller.signal.aborted) setPresenceError(true)
         })
     void refresh()
-    const timer = window.setInterval(refresh, 60_000)
+    const onOnlineRooms = ({ onlineRooms }: { onlineRooms: Partial<Record<'bear' | 'her', RealtimeRoomId>> }) => {
+      const nextRoom = onlineRooms[companion] ?? null
+      setPresence((prev) => {
+        if (!prev) {
+          if (!nextRoom) return prev
+          return { last_seen: new Date().toISOString(), action_note: null, online_room: nextRoom }
+        }
+        if (prev.online_room === nextRoom) return prev
+        return { ...prev, online_room: nextRoom }
+      })
+      if (nextRoom === 'study') void refresh()
+    }
+    eventBus.on('ONLINE_ROOMS_UPDATED', onOnlineRooms)
+    const timer = window.setInterval(refresh, 30_000)
     return () => {
       controller.abort()
+      eventBus.off('ONLINE_ROOMS_UPDATED', onOnlineRooms)
       window.clearInterval(timer)
     }
-  }, [user.id])
+  }, [user.id, companion])
 
   const phase: Phase = tick?.phase ?? 'day'
   const days = meta?.start_date ? daysTogether(meta.start_date) : null
   const muted = audio.settings.muted || ['locked', 'blocked', 'error'].includes(audio.playback.status)
+  const partnerOnline = Boolean(presence?.online_room)
 
   function toggleAudio() {
     if (muted) audio.start()
@@ -232,14 +249,44 @@ export function Hud({
                 {days !== null ? `第 ${days} 天` : meta?.site_title ?? 'I-land'}
               </span>
               <span className="hud-companion-chip">
-                <CharacterPortrait character={companion} outfit={presence?.outfit ?? meta?.outfits?.[companion]} size={18} />
-                <span className="hud-companion-dot" />
+                {partnerOnline && <span className="hud-online-tag">在线</span>}
+                <span className="hud-companion-avatar">
+                  <CharacterPortrait character={companion} outfit={presence?.outfit ?? meta?.outfits?.[companion]} size={18} />
+                  <span className={`hud-companion-dot${partnerOnline ? ' is-online' : ''}`} />
+                </span>
               </span>
             </div>
           </button>
         )}
 
         <div className="hud-slots" role="toolbar" aria-label="小岛工具栏">
+          {quiet && (
+            <button
+              type="button"
+              className={`px-slot hud-slot-rel${presenceOpen ? ' is-active' : ''}`}
+              aria-expanded={presenceOpen}
+              title={partnerOnline ? `${islanders[companion]}在线 · 点击查看位置` : `查看${islanders[companion]}足迹`}
+              aria-label={partnerOnline ? `${islanders[companion]}在线` : `查看${islanders[companion]}足迹`}
+              onClick={() => {
+                setMenuOpen(false)
+                const next = !presenceOpen
+                setPresenceOpen(next)
+                if (next) {
+                  api<{ visit: Visit | null }>('/api/presence')
+                    .then((r) => {
+                      setPresence(r.visit)
+                      setPresenceError(false)
+                    })
+                    .catch(() => setPresenceError(true))
+                }
+              }}
+            >
+              <span className="hud-companion-avatar">
+                <CharacterPortrait character={companion} outfit={presence?.outfit ?? meta?.outfits?.[companion]} size={18} />
+                <span className={`hud-companion-dot${partnerOnline ? ' is-online' : ''}`} />
+              </span>
+            </button>
+          )}
           <button
             type="button"
             className={`px-slot${muted ? ' is-active' : ''}`}
@@ -350,7 +397,7 @@ export function Hud({
         </div>
       </div>
 
-      {!quiet && presenceOpen && (() => {
+      {presenceOpen && (() => {
         const formatted = presence ? formatPresenceCopy(presence) : { primary: '还没留下足迹', note: null }
         return (
           <div className="hud-presence-pop px-panel-compact px-pop" role="status">

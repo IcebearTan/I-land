@@ -79,7 +79,21 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   flex-shrink: 0;
+}
+
+.hud-companion-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hud-online-tag {
+  font-size: 12px;
+  line-height: 1;
+  color: #3f7634;
+  white-space: nowrap;
 }
 
 .hud-companion-dot {
@@ -88,8 +102,12 @@
   bottom: -1px;
   width: 6px;
   height: 6px;
-  background: #539046;
+  background: #a58f78;
   border: 1px solid #3b2117;
+}
+
+.hud-companion-dot.is-online {
+  background: #539046;
 }
 
 .hud-slots {

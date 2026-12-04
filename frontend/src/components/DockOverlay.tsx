@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { characterId } from '../characters'
 import { useIslanders } from '../islanders'
-import type { Phase } from '../game/EventBus'
+import type { Phase, RealtimeRoomId } from '../game/EventBus'
 import { formatStudyClock } from '../study/StudyTimerReadout'
 import type { StudyOverview } from '../study/types'
 import type { Meta, User } from '../types'
@@ -15,6 +15,7 @@ export type DockMode = 'loading' | 'ready' | 'farewell'
 interface Visit {
   last_seen: string
   action_note: string | null
+  online_room?: RealtimeRoomId | null
 }
 
 function currentPhase(): Phase {
@@ -39,12 +40,24 @@ const FAREWELL_COPY: Record<Phase, { title: string; body: string }> = {
   night: { title: '炉火给你留着', body: '星光还亮着，小屋里的炉火也温着。要再上岛坐坐吗？' },
 }
 
+const ONLINE_ROOM_COPY: Record<RealtimeRoomId, string> = {
+  island: '此刻正在主岛漫步',
+  garden: '此刻正在海风花圃',
+  interior: '此刻正在小屋客厅',
+  seaside: '此刻正在海边吹风',
+  grove: '此刻正在古橡树林',
+  study: '此刻正在阁楼书房',
+}
+
 function shortVisit(visit: Visit | null, name: string): string {
   if (!visit) return `静静等着你和${name}`
+  if (visit.online_room && ONLINE_ROOM_COPY[visit.online_room]) {
+    return `${name}${ONLINE_ROOM_COPY[visit.online_room]}`
+  }
   const utc = /(?:Z|[+-]\d\d:\d\d)$/.test(visit.last_seen) ? visit.last_seen : `${visit.last_seen}Z`
   const mins = Math.max(0, Math.floor((Date.now() - new Date(utc).getTime()) / 60000))
   if (!Number.isFinite(mins)) return `${name}来过小岛`
-  if (mins < 2) return `${name}刚刚在岛上`
+  if (mins < 2) return `${name}刚刚来过岛上`
   if (mins < 60) return `${name} ${mins} 分钟前来过`
   if (mins < 1440) return `${name} ${Math.floor(mins / 60)} 小时前来过`
   return `${name} ${Math.floor(mins / 1440)} 天前来过`
