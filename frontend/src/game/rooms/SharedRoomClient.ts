@@ -1,8 +1,16 @@
 import { isRoomSelf } from '../../seaside/types'
 import type { RoomAccount, RoomTiming, RoomConnectionState } from '../../seaside/types'
-import { eventBus, type RealtimeRoomId } from '../EventBus'
 
 export type MemberFacing = 'up' | 'down' | 'left' | 'right'
+export type OnlineRoomId = 'island' | 'garden' | 'interior' | 'study' | 'seaside' | 'grove'
+export type OnlineRoomsMap = Partial<Record<RoomAccount, OnlineRoomId>>
+
+const onlineRoomsListeners = new Set<(rooms: OnlineRoomsMap) => void>()
+
+export function subscribeOnlineRooms(listener: (rooms: OnlineRoomsMap) => void): () => void {
+  onlineRoomsListeners.add(listener)
+  return () => { onlineRoomsListeners.delete(listener) }
+}
 
 export interface MemberPosUpdate {
   account: RoomAccount
@@ -231,14 +239,14 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
 
   private emitOnlineRooms(raw: unknown): void {
     if (!raw || typeof raw !== 'object') return
-    const out: Partial<Record<RoomAccount, RealtimeRoomId>> = {}
+    const out: OnlineRoomsMap = {}
     for (const key of ['bear', 'her'] as const) {
       const val = (raw as Record<string, unknown>)[key]
       if (typeof val === 'string' && VALID_REALTIME_ROOMS.has(val)) {
-        out[key] = val as RealtimeRoomId
+        out[key] = val as OnlineRoomId
       }
     }
-    eventBus.emit('ONLINE_ROOMS_UPDATED', { onlineRooms: out })
+    for (const listener of onlineRoomsListeners) listener(out)
   }
 
   private publish(view: SharedRoomView<S>): void {

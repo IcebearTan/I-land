@@ -4,6 +4,7 @@ import { GardenGlyph } from '../garden/GardenGlyph'
 import type { useIslandAudio } from '../audio/useIslandAudio'
 import { characterId } from '../characters'
 import { eventBus, type DayTick, type Phase, type RealtimeRoomId } from '../game/EventBus'
+import { subscribeOnlineRooms } from '../game/rooms/SharedRoomClient'
 import { useIslanders } from '../islanders'
 import { formatStudyClock } from '../study/StudyTimerReadout'
 import type { Meta, User } from '../types'
@@ -179,7 +180,7 @@ export function Hud({
           if (!controller.signal.aborted) setPresenceError(true)
         })
     void refresh()
-    const onOnlineRooms = ({ onlineRooms }: { onlineRooms: Partial<Record<'bear' | 'her', RealtimeRoomId>> }) => {
+    const unsubscribeOnline = subscribeOnlineRooms((onlineRooms) => {
       const nextRoom = onlineRooms[companion] ?? null
       setPresence((prev) => {
         if (!prev) {
@@ -190,12 +191,11 @@ export function Hud({
         return { ...prev, online_room: nextRoom }
       })
       if (nextRoom === 'study') void refresh()
-    }
-    eventBus.on('ONLINE_ROOMS_UPDATED', onOnlineRooms)
+    })
     const timer = window.setInterval(refresh, 30_000)
     return () => {
       controller.abort()
-      eventBus.off('ONLINE_ROOMS_UPDATED', onOnlineRooms)
+      unsubscribeOnline()
       window.clearInterval(timer)
     }
   }, [user.id, companion])
