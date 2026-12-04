@@ -12,6 +12,7 @@ import type { GroveState } from '../grove/types'
 
 export interface IslandIdentity { character: CharacterId; display: string; account?: 'bear' | 'her'; outfit?: OutfitId }
 export type SceneId = 'login' | 'island' | 'seaside' | 'interior' | 'study' | 'garden' | 'grove'
+export type RealtimeRoomId = 'island' | 'garden' | 'interior' | 'study' | 'seaside' | 'grove'
 export interface IslandEntry extends IslandIdentity { returnPoint?: { x: number; y: number } }
 export interface SceneState { scene: SceneId; transitioning: boolean }
 export interface SeasideState {
@@ -98,6 +99,7 @@ export type GameEvents = {
   SCENE_READY: { scene: SceneId; identity?: IslandIdentity }
   SCENE_CHANGED: SceneState
   SCENE_REQUEST_STATE: Record<string, never>
+  ONLINE_ROOMS_UPDATED: { onlineRooms: Partial<Record<'bear' | 'her', RealtimeRoomId>> }
   TRAVEL_REQUEST: { from: Exclude<SceneId, 'login'>; to: Exclude<SceneId, 'login'>; returnPoint?: { x: number; y: number } }
   INTERIOR_STATE: InteriorState
   INTERIOR_REQUEST_STATE: Record<string, never>

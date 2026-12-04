@@ -27,6 +27,10 @@ export interface StudyMember {
   outfit?: OutfitId
   seat: 0 | 1
   pose: 'seated'
+  x?: number | null
+  y?: number | null
+  facing?: 'up' | 'down' | 'left' | 'right'
+  moving?: boolean
 }
 
 export interface StudyNudgeEvent {

@@ -8,6 +8,7 @@ import type { HomePlacement, PendingParcelSummary } from './decorCatalog'
 export interface HomeMember {
   user_id: number; account: RoomAccount; display: string; sprite: RoomAccount; outfit?: OutfitId
   seat: 0 | 1 | null; pose: 'standing' | 'seated'
+  x?: number | null; y?: number | null; facing?: 'up' | 'down' | 'left' | 'right'; moving?: boolean
 }
 export interface Television {
   powered: boolean; channel: 0 | 1 | 2; position_ms: number; anchor_utc_ms: number

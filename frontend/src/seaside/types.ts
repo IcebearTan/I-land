@@ -23,6 +23,10 @@ export interface RoomMember {
   outfit?: OutfitId
   seat: 0 | 1
   pose: RoomPose
+  x?: number | null
+  y?: number | null
+  facing?: 'up' | 'down' | 'left' | 'right'
+  moving?: boolean
 }
 
 export interface RoomSnapshot {

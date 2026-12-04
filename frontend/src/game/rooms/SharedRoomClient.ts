@@ -1,9 +1,24 @@
 import { isRoomSelf } from '../../seaside/types'
 import type { RoomAccount, RoomTiming, RoomConnectionState } from '../../seaside/types'
+import { eventBus, type RealtimeRoomId } from '../EventBus'
+
+export type MemberFacing = 'up' | 'down' | 'left' | 'right'
+
+export interface MemberPosUpdate {
+  account: RoomAccount
+  x: number
+  y: number
+  facing: MemberFacing
+  moving: boolean
+}
 
 export interface RoomSnapshotBase {
   epoch: string; revision: number; server_now_ms: number
-  members: { account: RoomAccount; user_id: number; pose?: string; seat?: number | null }[]
+  online_rooms?: Partial<Record<RoomAccount, string>>
+  members: {
+    account: RoomAccount; user_id: number; pose?: string; seat?: number | null
+    x?: number | null; y?: number | null; facing?: MemberFacing; moving?: boolean
+  }[]
 }
 export interface SharedRoomView<S> {
   state: RoomConnectionState; pending: boolean; snapshot?: S; message?: string
@@ -12,6 +27,10 @@ const HEARTBEAT_MS = 10_000
 const FALLBACK_HEARTBEAT_MS = 3_500
 const REQUEST_TIMEOUT_MS = 8_000
 const WS_CONNECT_TIMEOUT_MS = 6_000
+const WS_POS_THROTTLE_MS = 95
+const REST_POS_THROTTLE_MS = 450
+const VALID_REALTIME_ROOMS = new Set<string>(['island', 'garden', 'interior', 'study', 'seaside', 'grove'])
+const VALID_FACINGS = new Set<string>(['up', 'down', 'left', 'right'])
 type Timer = ReturnType<typeof globalThis.setTimeout>
 
 export interface RoomSocket {
@@ -19,6 +38,8 @@ export interface RoomSocket {
   onmessage: ((event: MessageEvent) => void) | null
   onclose: ((event: CloseEvent) => void) | null
   onerror: ((event: Event) => void) | null
+  readyState?: number
+  send?(data: string): void
   close(code?: number, reason?: string): void
 }
 
@@ -43,6 +64,8 @@ export interface RoomClientOptions<S extends RoomSnapshotBase> {
   account: RoomAccount
   onStatus: (view: SharedRoomView<S>) => void
   onSnapshot: (snapshot: S, timing: RoomTiming) => void
+  onMemberPos?: (pos: MemberPosUpdate) => void
+  initialPosition?: () => { x: number; y: number; facing?: MemberFacing } | null
   environment?: Partial<RoomClientEnvironment>
 }
 
@@ -120,6 +143,8 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
   private deferredLeaves = new Set<string>()
   private cleanup: Promise<void> = Promise.resolve()
   private overdueLeaves = new Set<string>()
+  private lastSentPos: { x: number; y: number; facing: MemberFacing; moving: boolean; at: number } | null = null
+  private lastRestPosAt = 0
 
   constructor(private readonly options: RoomClientOptions<S>) {
     this.env = { ...browserEnvironment(options.root), ...options.environment }
@@ -163,6 +188,59 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
     this.view = { state: 'away', pending: false }
   }
 
+  /** 上报本地角色实时坐标与移动态；WS 畅通时零开销直发，WS 降级时自动低频 REST 兜底。 */
+  sendPosition(x: number, y: number, facing: MemberFacing, moving: boolean): void {
+    if (this.disposed || this.view.state !== 'connected' || !this.leaseId) return
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return
+    const rx = Math.round(x * 100) / 100
+    const ry = Math.round(y * 100) / 100
+    const now = this.env.now()
+    const prev = this.lastSentPos
+    const stoppedNow = Boolean(prev?.moving && !moving)
+    const startedNow = Boolean(prev && !prev.moving && moving)
+    const facingChanged = prev?.facing !== facing
+    const movedEnough = !prev || Math.hypot(rx - prev.x, ry - prev.y) >= 0.75
+    if (!stoppedNow && !startedNow && !facingChanged && !movedEnough) return
+
+    const canSendWs = Boolean(
+      this.wsLive &&
+      this.socket &&
+      typeof this.socket.send === 'function' &&
+      (this.socket.readyState === undefined || this.socket.readyState === 1),
+    )
+    if (canSendWs) {
+      if (!stoppedNow && !startedNow && prev && now - prev.at < WS_POS_THROTTLE_MS) return
+      this.lastSentPos = { x: rx, y: ry, facing, moving, at: now }
+      try {
+        this.socket!.send!(JSON.stringify({ type: 'move', x: rx, y: ry, facing, moving }))
+      } catch {
+        // WS 异常交由 onclose/onerror 重连流程处理
+      }
+      return
+    }
+    if (!stoppedNow && now - this.lastRestPosAt < REST_POS_THROTTLE_MS) return
+    this.lastRestPosAt = now
+    this.lastSentPos = { x: rx, y: ry, facing, moving, at: now }
+    void this.env.fetch(`${this.options.root}/position`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lease_id: this.leaseId, x: rx, y: ry, facing, moving }),
+    }).catch(() => {})
+  }
+
+  private emitOnlineRooms(raw: unknown): void {
+    if (!raw || typeof raw !== 'object') return
+    const out: Partial<Record<RoomAccount, RealtimeRoomId>> = {}
+    for (const key of ['bear', 'her'] as const) {
+      const val = (raw as Record<string, unknown>)[key]
+      if (typeof val === 'string' && VALID_REALTIME_ROOMS.has(val)) {
+        out[key] = val as RealtimeRoomId
+      }
+    }
+    eventBus.emit('ONLINE_ROOMS_UPDATED', { onlineRooms: out })
+  }
+
   private publish(view: SharedRoomView<S>): void {
     if (this.disposed) return
     this.view = view
@@ -184,6 +262,12 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
       }
       const joinBody: Record<string, unknown> = {
         client_id: this.clientId, connection_generation: generation, expected_account: this.options.account,
+      }
+      const initPos = this.options.initialPosition?.()
+      if (initPos && Number.isFinite(initPos.x) && Number.isFinite(initPos.y)) {
+        joinBody.x = Math.round(initPos.x * 100) / 100
+        joinBody.y = Math.round(initPos.y * 100) / 100
+        if (initPos.facing) joinBody.facing = initPos.facing
       }
       if (reconnecting && this.lastSnapshot) {
         const previousSelf = this.lastSnapshot.members.find(member => member.account === this.options.account)
@@ -257,6 +341,41 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
       try { snapshot = JSON.parse(String(event.data)) } catch {
         this.scheduleSocketRetry(generation, leaseId)
         return
+      }
+      if (snapshot && typeof snapshot === 'object') {
+        const msg = snapshot as Record<string, unknown>
+        if (msg.type === 'pos') {
+          if (
+            (msg.account === 'bear' || msg.account === 'her') &&
+            typeof msg.x === 'number' && Number.isFinite(msg.x) &&
+            typeof msg.y === 'number' && Number.isFinite(msg.y) &&
+            typeof msg.facing === 'string' && VALID_FACINGS.has(msg.facing) &&
+            typeof msg.moving === 'boolean'
+          ) {
+            const update: MemberPosUpdate = {
+              account: msg.account,
+              x: msg.x,
+              y: msg.y,
+              facing: msg.facing as MemberFacing,
+              moving: msg.moving,
+            }
+            if (this.lastSnapshot) {
+              const target = this.lastSnapshot.members.find(m => m.account === update.account)
+              if (target) {
+                target.x = update.x
+                target.y = update.y
+                target.facing = update.facing
+                target.moving = update.moving
+              }
+            }
+            this.options.onMemberPos?.(update)
+          }
+          return
+        }
+        if (msg.type === 'presence') {
+          this.emitOnlineRooms(msg.online_rooms)
+          return
+        }
       }
       if (!this.options.isSnapshot(snapshot)) {
         this.scheduleSocketRetry(generation, leaseId)
@@ -350,6 +469,7 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
         || (snapshot.revision === previous.revision && snapshot.server_now_ms < previous.server_now_ms)))) return false
     if (previous && previous.epoch !== snapshot.epoch) this.retiredEpochs.add(previous.epoch)
     this.lastSnapshot = snapshot
+    if (snapshot.online_rooms) this.emitOnlineRooms(snapshot.online_rooms)
     this.publish({ state: 'connected', pending: this.view.pending, snapshot })
     this.options.onSnapshot(snapshot, timing)
     return true
@@ -473,6 +593,7 @@ export class SharedRoomClient<S extends RoomSnapshotBase> {
     this.retryTimer = this.heartbeatTimer = this.socketTimer = this.socketRetryTimer = undefined
     this.wsLive = false
     this.heartbeatFailures = 0
+    this.lastSentPos = null
     if (this.socket) {
       this.socket.onopen = this.socket.onmessage = this.socket.onclose = this.socket.onerror = null
       this.socket.close(1000, 'leaving')
