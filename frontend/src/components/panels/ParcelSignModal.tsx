@@ -10,6 +10,7 @@ import { FIXTURE_ITEM_BY_ID } from '../../interior/fixtureCatalog'
 import { eventBus } from '../../game/EventBus'
 import { useIslanders } from '../../islanders'
 import type { User } from '../../types'
+import { getActiveSeason } from '../../visual/season'
 import { PixelIcon } from '../PixelIcon'
 import './warehouse.css'
 
@@ -137,7 +138,7 @@ export function ParcelSignModal({ user }: { user: User }) {
         <div className="wh-head">
           <div className="wh-title-wrap">
             <PixelIcon name="gift" size={24} />
-            <h2 className="wh-title">{unboxed ? '快递已签收 · 拆箱成功' : '门口的圣诞快递'}</h2>
+            <h2 className="wh-title">{unboxed ? '快递已签收 · 拆箱成功' : getActiveSeason() === 'winter' ? '门口的暖冬快递' : '门口的圣诞快递'}</h2>
           </div>
           <button type="button" className="px-btn wh-close" aria-label="关闭快递窗" onClick={close}>
             <PixelIcon name="close" size={16} />
@@ -150,7 +151,7 @@ export function ParcelSignModal({ user }: { user: User }) {
           <div className="ks-empty">门口现在没有待签收的快递啦。</div>
         ) : !unboxed ? (
           <div className="parcel-stage">
-            <img src={boxImg} alt="圣诞快递盒" className="parcel-box-art" />
+            <img src={boxImg} alt={getActiveSeason() === 'winter' ? '暖冬快递盒' : '圣诞快递盒'} className="parcel-box-art" />
             <p className="parcel-card-title">
               来自 {islanders.bear} 的圣诞小快递（内含 {active.item_count} 件装饰）
             </p>

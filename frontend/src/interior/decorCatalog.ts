@@ -249,6 +249,18 @@ export const DECOR_CATALOG: readonly DecorSpec[] = [
     shadow: { kind: 'rect', ox: 2, oy: 11, w: 12, h: 3, alpha: 0.20 },
     desc: '两杯浮着白棉花糖的热可可，并肩学习歇息时一人一杯。',
   },
+  {
+    id: 'desk_anniv180_plush',
+    name: '小熊与黑猫玩偶',
+    surface: 'desk',
+    scenes: ['study'],
+    textureKey: HOME_DECOR_KEYS.desk_anniv180_plush,
+    previewUrl: '/art-v2/home/decor-desk-anniv180-plush.png',
+    w: 20, h: 18,
+    foot: { ox: 2, oy: 11, w: 16, h: 7 },
+    shadow: { kind: 'rect', ox: 2, oy: 14, w: 16, h: 3, alpha: 0.22 },
+    desc: '180 天纪念限定：围巾小白熊与铃铛小黑猫依偎捧着红心，摆在阁楼书桌角陪你们并肩自习。',
+  },
 ] as const
 
 export const DECOR_BY_ID: Record<DecorId, DecorSpec> = Object.fromEntries(

@@ -1,6 +1,6 @@
 import type Phaser from 'phaser'
 import { FIXTURE_ART_KEYS, HOME_ATLAS, HOME_PROP_KEYS } from '../../visual/artV2'
-import { isDecorEnabled } from '../../visual/season'
+import { getActiveSeason, isDecorEnabled } from '../../visual/season'
 import { PixelArt } from './island'
 import { HOME_WINDOW_KEY, paintInteriorWindow } from './interiorWindow'
 
@@ -96,12 +96,21 @@ export const DOOR_PARCEL = {
   stand: { x: 228, y: 212 },
 } as const
 
+/** 180 天半年纪念客厅固定大圆桌与三层草莓奶油蛋糕（壁炉前暖地，2.5:1 俯斜透视）。 */
+export const ANNIV180_CAKE_TABLE = {
+  x: 72,
+  y: 184,
+  visual: { x: 39, y: 120, w: 66, h: 64 },
+  stand: { x: 72, y: 196 },
+} as const
+
 export interface HomeFixtureImages {
   sofaBase?: Phaser.GameObjects.Image
   sofaFront?: Phaser.GameObjects.Image
   rug?: Phaser.GameObjects.Image
   fireplace?: Phaser.GameObjects.Image
   tvCase?: Phaser.GameObjects.Image
+  annivCake?: Phaser.GameObjects.Image
 }
 
 export function applyHomeFixtures(images: HomeFixtureImages, fixtures: Record<string, string>): void {
@@ -145,11 +154,19 @@ export function createInteriorArt(scene: Phaser.Scene): HomeFixtureImages {
   scene.add.image(ATTIC_LADDER.x, ATTIC_LADDER.y, HOME_PROP_KEYS.atticLadder).setOrigin(0).setDepth(3.5)
   scene.add.ellipse(WARDROBE_RACK.x + 12, WARDROBE_RACK.y + 40, 18, 6, 0x3b2117, 0.24).setDepth(1.5)
   scene.add.image(WARDROBE_RACK.x, WARDROBE_RACK.y, HOME_PROP_KEYS.wardrobe).setOrigin(0).setDepth(186)
-  // 共享储物箱及贴地橡木阴影（仅在第二/三波开放装修仓库时展示）
+  // 共享储物箱及贴地橡木阴影
   if (isDecorEnabled()) {
     const chestShadow = scene.add.graphics().setDepth(1.6)
     chestShadow.fillStyle(0x3b2117, 0.30).fillRoundedRect(WAREHOUSE_CHEST.x + 2, WAREHOUSE_CHEST.y + 20, 29, 6, 2)
     scene.add.image(WAREHOUSE_CHEST.x, WAREHOUSE_CHEST.y, HOME_PROP_KEYS.warehouseChest).setOrigin(0).setDepth(210)
+  }
+  // 180 天冬日第一波：壁炉前固定雷霆大圆桌与三层草莓奶油蛋糕（统一暖深橡木薄影）
+  if (getActiveSeason() === 'winter') {
+    scene.add.ellipse(ANNIV180_CAKE_TABLE.x, ANNIV180_CAKE_TABLE.y - 3, 44, 6, 0x3b2117, 0.24).setDepth(1.6)
+    fixtures.annivCake = scene.add
+      .image(ANNIV180_CAKE_TABLE.x, ANNIV180_CAKE_TABLE.y, HOME_PROP_KEYS.anniv180Cake0)
+      .setOrigin(0.5, 1)
+      .setDepth(ANNIV180_CAKE_TABLE.y)
   }
   return fixtures
 }

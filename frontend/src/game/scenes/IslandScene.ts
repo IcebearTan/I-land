@@ -428,6 +428,11 @@ export class IslandScene extends Phaser.Scene {
       .setDepth(MAIL.y + 8)
       .setVisible(this.unreadLetters > 0)
     object(398, 241, this.winter ? WINTER_ISLAND_KEYS.bench : PROP_KEYS.bench, 42)
+    // 第一波 180 天半年初雪纪念：古树前、长椅后上方雪地立起 180 DAYS 雕花橡木横幅牌楼（方案 A）
+    if (this.season === 'winter') {
+      this.add.ellipse(398, 217, 74, 8, 0x6486ac, 0.22).setDepth(1)
+      this.add.image(398, 218, WINTER_ISLAND_KEYS.anniv180Banner).setOrigin(0.5, 1).setDepth(218)
+    }
     LAMPS.forEach(([x, y]) => object(x, y, this.winter ? WINTER_ISLAND_KEYS.lantern : PROP_KEYS.lantern, 12))
     object(BOTTLE.x, BOTTLE.y, PROP_KEYS.bottle, 11)
     object(SEASIDE_ENTRY.x, SEASIDE_ENTRY.y, PROP_KEYS.seasideWaymark, 20)

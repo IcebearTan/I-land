@@ -6,6 +6,7 @@ import {
 } from '../../interior/decorCatalog'
 import { FIXTURE_STYLES } from '../../interior/fixtureCatalog'
 import { eventBus } from '../../game/EventBus'
+import { getActiveSeason } from '../../visual/season'
 import { PixelIcon } from '../PixelIcon'
 import './warehouse.css'
 
@@ -86,7 +87,7 @@ export function ParcelSendModal() {
           items,
         }),
       })
-      setStatus('圣诞快递已稳稳送到小屋门口啦！等她走近拆箱吧。')
+      setStatus(getActiveSeason() === 'winter' ? '暖冬快递已稳稳送到小屋门口啦！等她走近拆箱吧。' : '圣诞快递已稳稳送到小屋门口啦！等她走近拆箱吧。')
       setPicked({})
       setBody('')
     } catch (err) {
@@ -109,13 +110,13 @@ export function ParcelSendModal() {
         className="wood-panel modal-panel warehouse-panel px-font px-pop"
         role="dialog"
         aria-modal="true"
-        aria-label="手工打包圣诞快递"
+        aria-label={getActiveSeason() === 'winter' ? '手工打包暖冬快递' : '手工打包圣诞快递'}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="wh-head">
           <div className="wh-title-wrap">
             <PixelIcon name="send" size={24} />
-            <h2 className="wh-title">手工打包圣诞快递</h2>
+            <h2 className="wh-title">{getActiveSeason() === 'winter' ? '手工打包暖冬快递' : '手工打包圣诞快递'}</h2>
           </div>
           <button type="button" className="px-btn wh-close" aria-label="关闭寄件台" onClick={close}>
             <PixelIcon name="close" size={16} />

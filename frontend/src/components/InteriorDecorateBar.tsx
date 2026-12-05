@@ -162,7 +162,7 @@ export function InteriorDecorateBar() {
             <span className="wh-desc">
               {scene === 'study'
                 ? '仓库里还没有可放进阁楼的摆件，拆开快递或切到「更换家具」试试吧。'
-                : '仓库里还没有已拆箱的客厅摆件，先拆开圣诞快递吧。'}
+                : '仓库里还没有已拆箱的客厅摆件，先拆开门口快递吧。'}
             </span>
           ) : (
             sceneSpecs.map((spec) => {

@@ -12,6 +12,14 @@ const FLOWER_LABELS: Record<string, string> = {
   lavender: '薰衣草',
   lily: '海岛百合',
   cotton: '冬日棉铃',
+  snowdrop: '霜铃雪滴花',
+  camellia: '绯雪山茶',
+  wintersweet: '踏雪腊梅',
+  winterberry: '冬青红果',
+  strawberry: '霜糖草莓',
+  chestnut: '暖冬甜栗',
+  poinsettia: '绒星一品红',
+  mistletoe: '星夜槲寄生',
 }
 
 type FilterKind = 'all' | 'bottles' | 'bouquets' | 'capsules'

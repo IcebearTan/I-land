@@ -56,8 +56,14 @@ const OAK_STAR_SPOTS: ReadonlyArray<readonly [number, number]> = [
 
 const TWINKLE_COLORS = [0xfff0b2, 0xf26c64, 0x8ce09a, 0xfff8dc, 0x9cd8f4] as const
 
-/** Static lightmap & bloom pools contributed by Phase 3D festive decorations at dusk/night. */
+/** Static lightmap & bloom pools contributed by Phase 3D festive decorations & 180-day banner at dusk/night. */
 export function getFestivalLightSpecs(season: SeasonMode): FestivalLightPoint[] {
+  if (season === 'winter') {
+    // 第一波 180 天雕花橡木横幅顶梁 7 盏暖灯珠夜间柔光
+    return [
+      { x: 398, y: 180, rx: 48, ry: 22, bloomR: 12, strength: 0.48 },
+    ]
+  }
   if (season !== 'winter_prep' && season !== 'christmas') return []
   if (season === 'winter_prep') {
     // 筹备过渡态：小屋左半屋檐、花圃拱门、2 盏先试亮的环岛弯钩灯、2 盏雪球灯与古树首颗星星透出柔和微光

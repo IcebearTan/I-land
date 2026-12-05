@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { HOME_PROP_KEYS } from '../../visual/artV2'
+import { getActiveSeason } from '../../visual/season'
 
 export interface InteriorLightState {
   night: number
@@ -238,6 +239,9 @@ export class InteriorLighting {
     if (n > 0.04) {
       // Soft candlelight halo on side table + brass sconces
       addRadial(ctx, 117, 161, 20, `rgba(255, 204, 112, ${0.18 * n})`, `rgba(255, 164, 78, ${0.07 * n})`)
+      if (getActiveSeason() === 'winter') {
+        addRadial(ctx, 72, 128, 30, `rgba(255, 214, 126, ${0.26 * n})`, `rgba(255, 168, 78, ${0.10 * n})`)
+      }
       addRadial(ctx, 24, 57, 18, `rgba(255, 200, 112, ${0.16 * n})`, `rgba(255, 158, 76, ${0.06 * n})`)
       addRadial(ctx, 295, 57, 18, `rgba(255, 200, 112, ${0.16 * n})`, `rgba(255, 158, 76, ${0.06 * n})`)
       // Warm fairy bulb halos

@@ -4,19 +4,19 @@ import { PIXEL_FONT_FAMILY, SCREEN_BODY_PX, screenTextScale } from '../../visual
 import { HomeRoomClient, SharedProgramClock } from '../../interior/room'
 import type { HomeSnapshot, HomeMember, HomeView } from '../../interior/room'
 import type { RoomTiming } from '../../seaside/types'
-import { CHARACTER_ORIGIN, HOME_ATLAS, actorFrame, characterAtlasKey, pickFacing, type Facing } from '../../visual/artV2'
+import { CHARACTER_ORIGIN, HOME_ATLAS, HOME_PROP_KEYS, actorFrame, characterAtlasKey, pickFacing, type Facing } from '../../visual/artV2'
 import { nightWeight } from '../../audio/types'
 import { homeRoute, homeSegmentClear, homeWalkable, type Point, type Rect } from '../../interior/navigation'
 import { eventBus, type GameEvents, type InteriorState, type IslandIdentity, type Phase, type SceneState } from '../EventBus'
-import { ATTIC_LADDER, DOOR_PARCEL, WARDROBE_RACK, WAREHOUSE_CHEST, applyHomeFixtures, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV, type HomeFixtureImages } from '../art/interior'
+import { ANNIV180_CAKE_TABLE, ATTIC_LADDER, DOOR_PARCEL, WARDROBE_RACK, WAREHOUSE_CHEST, applyHomeFixtures, createInteriorArt, HOME_LAYOUT, interiorNight, paintInteriorBackdrop, paintInteriorTV, type HomeFixtureImages } from '../art/interior'
 import { InteriorDecorRenderer } from '../art/interiorDecor'
 import { InteriorLighting } from '../art/interiorLighting'
 import { SubsceneSnowLayer } from '../art/subsceneSnow'
 import { RemoteActorLayer } from '../rooms/RemoteActorLayer'
-import { isDecorEnabled, isWinterSeason, onSeasonChange } from '../../visual/season'
+import { getActiveSeason, isDecorEnabled, isWinterSeason, onSeasonChange } from '../../visual/season'
 
 const WALL_CALENDAR = { visual: { x: 200, y: 41, w: 26, h: 30 }, stand: { x: 213, y: 122 } } as const
-type Interaction = { point: Point; label: string; kind: 'fireplace' | 'tv' | 'sofa' | 'door' | 'calendar' | 'study' | 'wardrobe' | 'warehouse' | 'parcel'; seat?: 0 | 1; parcelId?: number }
+type Interaction = { point: Point; label: string; kind: 'fireplace' | 'tv' | 'sofa' | 'door' | 'calendar' | 'study' | 'wardrobe' | 'warehouse' | 'parcel' | 'cake'; seat?: 0 | 1; parcelId?: number }
 const contains = (rect: Rect, p: Point) => p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y && p.y <= rect.y + rect.h
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const inUI = (target: EventTarget | null) => target instanceof HTMLElement && !!target.closest('button, input, textarea, select, a, [contenteditable="true"], [role="button"]')
@@ -342,7 +342,11 @@ export class InteriorScene extends Phaser.Scene {
     if (isDecorEnabled() && contains(WAREHOUSE_CHEST.visual, point)) return { kind: 'warehouse', point: WAREHOUSE_CHEST.stand, label: '储物箱 · 共享仓库' }
     const pending = isDecorEnabled() ? this.decor.topPendingParcel : null
     if (pending && contains(DOOR_PARCEL.visual, point)) {
-      return { kind: 'parcel', point: DOOR_PARCEL.stand, parcelId: pending.id, label: '圣诞快递 · 拆开看看' }
+      const parcelTitle = getActiveSeason() === 'winter' ? '暖冬快递 · 拆开看看' : '圣诞快递 · 拆开看看'
+      return { kind: 'parcel', point: DOOR_PARCEL.stand, parcelId: pending.id, label: parcelTitle }
+    }
+    if (this.fixtureImages.annivCake && contains(ANNIV180_CAKE_TABLE.visual, point)) {
+      return { kind: 'cake', point: ANNIV180_CAKE_TABLE.stand, label: '180天大蛋糕 · 许个愿' }
     }
     if (contains(HOME_LAYOUT.fireplaceVisual, point)) return { kind: 'fireplace', point: HOME_LAYOUT.fireplace, label: '拨一拨炉火' }
     if (contains({ x: 252, y: 214, w: 40, h: 20 }, point)) return { kind: 'door', point: HOME_LAYOUT.door, label: '回到小岛' }
@@ -366,6 +370,10 @@ export class InteriorScene extends Phaser.Scene {
     else if (value.kind === 'wardrobe') eventBus.emit('OPEN_WARDROBE', {})
     else if (value.kind === 'warehouse') eventBus.emit('OPEN_WAREHOUSE', {})
     else if (value.kind === 'parcel') eventBus.emit('OPEN_PARCEL_SIGN', { parcelId: value.parcelId })
+    else if (value.kind === 'cake') {
+      this.fireBoostUntil = this.elapsed + 1800
+      this.say('180 天快乐！五支烛火暖暖亮着，愿往后的每个季节都有彼此。')
+    }
     else if (value.kind === 'fireplace') { this.fireBoostUntil = this.elapsed + 1600; this.say('炉火暖了一些，慢慢待着就好。') }
     else if (value.kind === 'tv') this.changeTV('tv-toggle')
     else this.sit(value.seat ?? 0)
@@ -496,7 +504,10 @@ export class InteriorScene extends Phaser.Scene {
         ? [{ kind: 'warehouse' as const, point: WAREHOUSE_CHEST.stand, label: '储物箱 · 共享仓库' }]
         : []),
       ...(isDecorEnabled() && this.decor.topPendingParcel
-        ? [{ kind: 'parcel' as const, point: DOOR_PARCEL.stand, parcelId: this.decor.topPendingParcel.id, label: '圣诞快递 · 拆开看看' }]
+        ? [{ kind: 'parcel' as const, point: DOOR_PARCEL.stand, parcelId: this.decor.topPendingParcel.id, label: getActiveSeason() === 'winter' ? '暖冬快递 · 拆开看看' : '圣诞快递 · 拆开看看' }]
+        : []),
+      ...(this.fixtureImages.annivCake
+        ? [{ kind: 'cake' as const, point: ANNIV180_CAKE_TABLE.stand, label: '180天大蛋糕 · 许个愿' }]
         : []),
       { kind: 'sofa', seat: 0, point: HOME_LAYOUT.standPoints[0], label: '沙发 · 坐一会儿' },
       { kind: 'sofa', seat: 1, point: HOME_LAYOUT.standPoints[1], label: '沙发 · 坐一会儿' },
@@ -614,6 +625,14 @@ export class InteriorScene extends Phaser.Scene {
     const boosted = !this.reducedMotion.matches && this.elapsed < this.fireBoostUntil
     const frame = this.reducedMotion.matches ? 0 : Math.floor(this.elapsed / (boosted ? 150 : 200)) % 4
     this.fire.setTexture(HOME_ATLAS, `fire-${frame}-day`)
+    if (this.fixtureImages.annivCake) {
+      const cakeKey = !this.reducedMotion.matches && Math.floor(this.elapsed / 340) % 2 === 1
+        ? HOME_PROP_KEYS.anniv180Cake1
+        : HOME_PROP_KEYS.anniv180Cake0
+      if (this.fixtureImages.annivCake.texture.key !== cakeKey) {
+        this.fixtureImages.annivCake.setTexture(cakeKey)
+      }
+    }
     this.lighting.update({
       night: interiorNight(this.hour),
       elapsed: this.elapsed,

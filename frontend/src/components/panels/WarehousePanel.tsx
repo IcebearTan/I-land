@@ -7,6 +7,7 @@ import {
 } from '../../interior/decorCatalog'
 import { FIXTURE_STYLES, type DecorScene } from '../../interior/fixtureCatalog'
 import { eventBus, type SceneId } from '../../game/EventBus'
+import { getActiveSeason } from '../../visual/season'
 import { PixelIcon } from '../PixelIcon'
 import { KeepsakesTab } from './KeepsakesTab'
 import './warehouse.css'
@@ -159,7 +160,7 @@ export function WarehousePanel({ currentScene }: { currentScene: SceneId }) {
               }}
             >
               <PixelIcon name="send" size={16} />
-              <span>打包圣诞快递</span>
+              <span>{getActiveSeason() === 'winter' ? '打包暖冬快递' : '打包圣诞快递'}</span>
             </button>
           )}
         </div>
@@ -170,7 +171,7 @@ export function WarehousePanel({ currentScene }: { currentScene: SceneId }) {
         {data && pendingParcels.length > 0 && (
           <div className="wh-banner">
             <span>
-              小屋门口有 {pendingParcels.length} 份圣诞快递等待签收拆箱！
+              小屋门口有 {pendingParcels.length} 份{getActiveSeason() === 'winter' ? '暖冬快递' : '圣诞快递'}等待签收拆箱！
             </span>
             {!data.can_send_parcel && (
               <button
