@@ -135,7 +135,7 @@ export function WarehousePanel({ currentScene }: { currentScene: SceneId }) {
               onClick={() => setTab('decor')}
             >
               <PixelIcon name="gift" size={16} />
-              <span>圣诞装饰仓 ({totalOwned})</span>
+              <span>{getActiveSeason() === 'winter' ? '暖冬装饰仓' : '圣诞装饰仓'} ({totalOwned})</span>
             </button>
             <button
               type="button"

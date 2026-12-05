@@ -15,7 +15,7 @@ export function ParcelSendModal() {
   const [open, setOpen] = useState(false)
   const [boxStyle, setBoxStyle] = useState<ParcelBoxStyle>('kraft_red')
   const [pickTab, setPickTab] = useState<'decor' | 'fixtures'>('decor')
-  const [title, setTitle] = useState('给你的圣诞小快递')
+  const [title, setTitle] = useState(() => getActiveSeason() === 'winter' ? '给你的暖冬小快递' : '给你的圣诞小快递')
   const [body, setBody] = useState('')
   const [picked, setPicked] = useState<Record<string, number>>({})
   const [sending, setSending] = useState(false)
@@ -35,6 +35,7 @@ export function ParcelSendModal() {
       setStatus(null)
       setError(null)
       setPicked({})
+      setTitle(getActiveSeason() === 'winter' ? '给你的暖冬小快递' : '给你的圣诞小快递')
       eventBus.emit('PANEL_OPENED', { panel: 'parcel' })
     }
     eventBus.on('OPEN_PARCEL_SEND', onOpen)
@@ -82,7 +83,7 @@ export function ParcelSendModal() {
         method: 'POST',
         body: JSON.stringify({
           box_style: boxStyle,
-          card_title: title.trim() || '给你的圣诞小快递',
+          card_title: title.trim() || (getActiveSeason() === 'winter' ? '给你的暖冬小快递' : '给你的圣诞小快递'),
           card_body: body.trim(),
           items,
         }),
@@ -242,7 +243,7 @@ export function ParcelSendModal() {
             maxLength={40}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="给你的圣诞小快递"
+            placeholder={getActiveSeason() === 'winter' ? '给你的暖冬小快递' : '给你的圣诞小快递'}
           />
         </label>
 
@@ -253,7 +254,11 @@ export function ParcelSendModal() {
             maxLength={500}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="写几句悄悄话，比如希望她把圣诞树摆在客厅哪一边……"
+            placeholder={
+              getActiveSeason() === 'winter'
+                ? '写几句悄悄话，比如希望她把小熊与黑猫玩偶摆在书桌哪一边……'
+                : '写几句悄悄话，比如希望她把圣诞树摆在客厅哪一边……'
+            }
           />
         </label>
 
