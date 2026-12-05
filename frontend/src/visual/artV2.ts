@@ -84,9 +84,11 @@ export const HOME_PROP_KEYS = {
   warehouseChest: 'home-warehouse-chest-v3b',
   parcelKraftRed: 'home-parcel-kraft-red-v3b',
   parcelPineGold: 'home-parcel-pine-gold-v3b',
+  anniv180Cake0: 'home-anniv180-cake-0-v3j',
+  anniv180Cake1: 'home-anniv180-cake-1-v3j',
 } as const
 
-/** 阶段 3B + 3F · 客厅与阁楼自由摆放装饰 16-bit PNG 资产（14 款）。 */
+/** 阶段 3B + 3F + 3J · 客厅与阁楼自由摆放装饰 16-bit PNG 资产（15 款）。 */
 export const HOME_DECOR_KEYS = {
   xmas_tree: 'home-decor-xmas-tree-v3b',
   gift_pile: 'home-decor-gift-pile-v3b',
@@ -102,6 +104,7 @@ export const HOME_DECOR_KEYS = {
   desk_candle: 'home-decor-desk-candle-v3f',
   desk_musicbox: 'home-decor-desk-musicbox-v3f',
   desk_cocoa: 'home-decor-desk-cocoa-v3f',
+  desk_anniv180_plush: 'home-decor-desk-anniv180-plush-v3j',
 } as const
 
 /** 阶段 3F · 双人小屋（1F 客厅 + 2F 阁楼）暖冬壁炉绒红大件换款与笔记本电脑 16-bit PNG。 */
@@ -132,6 +135,7 @@ export const WINTER_ISLAND_KEYS = {
   mailbox: 'winter-mailbox-v3c',
   bench: 'winter-bench-v3c',
   lantern: 'winter-lantern-v3c',
+  anniv180Banner: 'winter-anniv180-banner-v3j',
 } as const
 
 /** 阶段 3D · 建筑小矮人圣诞装修队 24 帧图集 + 18 件独立圣诞彩灯、环岛温润提灯与节日布景 PNG。 */
@@ -287,6 +291,8 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(HOME_PROP_KEYS.warehouseChest, '/art-v2/home/home-warehouse-chest.png')
   scene.load.image(HOME_PROP_KEYS.parcelKraftRed, '/art-v2/home/parcel-kraft-red.png')
   scene.load.image(HOME_PROP_KEYS.parcelPineGold, '/art-v2/home/parcel-pine-gold.png')
+  scene.load.image(HOME_PROP_KEYS.anniv180Cake0, '/art-v2/home/anniv180-cake-0.png')
+  scene.load.image(HOME_PROP_KEYS.anniv180Cake1, '/art-v2/home/anniv180-cake-1.png')
 
   // Phase 3B · 10 Christmas living room decor PNGs
   scene.load.image(HOME_DECOR_KEYS.xmas_tree, '/art-v2/home/decor-xmas-tree.png')
@@ -303,6 +309,7 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(HOME_DECOR_KEYS.desk_candle, '/art-v2/home/decor-desk-candle.png')
   scene.load.image(HOME_DECOR_KEYS.desk_musicbox, '/art-v2/home/decor-desk-musicbox.png')
   scene.load.image(HOME_DECOR_KEYS.desk_cocoa, '/art-v2/home/decor-desk-cocoa.png')
+  scene.load.image(HOME_DECOR_KEYS.desk_anniv180_plush, '/art-v2/home/decor-desk-anniv180-plush.png')
 
   // Phase 3F · Whole-house Winter Hearth furniture swaps + Study laptop gear
   scene.load.image(FIXTURE_ART_KEYS.homeSofaBaseWinter, '/art-v2/home/sofa-base-winter-hearth.png')
@@ -329,6 +336,7 @@ export function preloadArtV2(scene: Phaser.Scene): void {
   scene.load.image(WINTER_ISLAND_KEYS.mailbox, '/art-v2/winter/mailbox-winter.png')
   scene.load.image(WINTER_ISLAND_KEYS.bench, '/art-v2/winter/bench-winter.png')
   scene.load.image(WINTER_ISLAND_KEYS.lantern, '/art-v2/winter/lantern-winter.png')
+  scene.load.image(WINTER_ISLAND_KEYS.anniv180Banner, '/art-v2/winter/anniv180-banner.png')
 
   // Phase 3D · Builder Dwarf Crew 24-frame atlas + 18 standalone festive garland & shoreline PNGs
   scene.load.atlas(
