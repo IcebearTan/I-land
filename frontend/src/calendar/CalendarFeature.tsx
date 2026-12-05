@@ -10,8 +10,9 @@ import { PixelIcon } from '../components/PixelIcon'
 import { getActiveSeason, isWinterSeason, onSeasonChange, type SeasonMode } from '../visual/season'
 import { ICONS, PRESETS, REPEATS, STYLES, THEMES, themeVars } from './design'
 import type { Holiday, HolidayDraft, IconId, StyleId, ThemeId } from './design'
-import { isChristmasDay, localDateKey, monthCells, nextOccurrence, occursOn, validDate } from './dates'
+import { anniversaryDayKey, isChristmasDay, localDateKey, monthCells, nextOccurrence, occursOn, validDate } from './dates'
 import type { Repeat } from './dates'
+import type { Meta } from '../types'
 import { MemoryEditor } from './MemoryEditor'
 import { PhotoViewer } from './MemoryCards'
 import { MemoryTrash } from './MemoryTrash'
@@ -56,6 +57,7 @@ export function CalendarFeature() {
   const [discard, setDiscard] = useState<'close' | 'view' | null>(null)
   const [notice, setNotice] = useState('')
   const [highlightId, setHighlightId] = useState<number | null>(null)
+  const [startDate, setStartDate] = useState<string | null>(null)
   const [season, setSeason] = useState<SeasonMode>(() => getActiveSeason())
   const winterMode = isWinterSeason(season)
   const [countdownMode, setCountdownMode] = useState<'christmas' | 'holiday'>(() =>
@@ -147,6 +149,11 @@ export function CalendarFeature() {
       })
       .catch(error => { if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : '暂时无法读取日历') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    api<Meta>('/api/meta', { signal: controller.signal })
+      .then(meta => {
+        if (!controller.signal.aborted && meta.start_date) setStartDate(meta.start_date)
+      })
+      .catch(() => {})
     return () => controller.abort()
   }, [revision])
   useEffect(() => {
@@ -200,6 +207,7 @@ export function CalendarFeature() {
     .sort((a, b) => a.next.localeCompare(b.next) || a.item.id - b.item.id)
   const featured = upcoming.find(({ item }) => item.pinned) ?? upcoming[0]
   const selectedItems = items.filter(item => occursOn(item, selectedDay))
+  const anniv180Day = useMemo(() => anniversaryDayKey(startDate, 180), [startDate])
   const highlighted = items.find(item => item.id === highlightId) ?? selectedItems[0] ?? featured?.item
   const selectedMemories = monthMemories.filter(item => item.date === selectedDay)
   const viewerMemory = viewer ? monthMemories.find(item => item.id === viewer.memoryId) : null
@@ -497,6 +505,7 @@ export function CalendarFeature() {
               monthMemories={monthMemories}
               memoriesError={memoriesError}
               winterMode={winterMode}
+              anniv180Day={anniv180Day}
               onChangeMonth={setMonth}
               onSelectDay={selectDay}
               onRetryMemories={() => setRevision(value => value + 1)}
@@ -505,6 +514,7 @@ export function CalendarFeature() {
               today={today}
               selectedDay={selectedDay}
               winterMode={winterMode}
+              anniv180Day={anniv180Day}
               countdownMode={countdownMode}
               onCountdownMode={setCountdownMode}
               highlighted={highlighted}

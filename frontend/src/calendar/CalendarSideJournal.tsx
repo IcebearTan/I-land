@@ -11,6 +11,7 @@ interface CalendarSideJournalProps {
   today: string
   selectedDay: string
   winterMode: boolean
+  anniv180Day: string | null
   countdownMode: 'christmas' | 'holiday'
   onCountdownMode: (mode: 'christmas' | 'holiday') => void
   highlighted: Holiday | undefined
@@ -47,6 +48,7 @@ export function CalendarSideJournal({
   today,
   selectedDay,
   winterMode,
+  anniv180Day,
   countdownMode,
   onCountdownMode,
   highlighted,
@@ -246,6 +248,13 @@ export function CalendarSideJournal({
             </button>
           </div>
         </header>
+
+        {anniv180Day && selectedDay === anniv180Day && (
+          <div className="day-anniv180-note">
+            <PixelIcon name="cake" size={16} />
+            <span>相伴第 180 天纪念日 · 半载初雪，谢谢你一路同行，愿往后每个季节都有彼此。</span>
+          </div>
+        )}
 
         {isChristmasDay(selectedDay) && winterMode && (
           <div className="day-christmas-note">

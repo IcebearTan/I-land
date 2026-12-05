@@ -9,7 +9,7 @@ function loadTs(relPath) {
   return import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'))
 }
 
-const { nextOccurrence, occursOn, daysBetween, monthCells, shiftMonth, validDate } = await loadTs('../src/calendar/dates.ts')
+const { nextOccurrence, occursOn, daysBetween, monthCells, shiftMonth, shiftDays, anniversaryDayKey, validDate } = await loadTs('../src/calendar/dates.ts')
 const { fileUrl, formatMoment, memoryTitle } = await loadTs('../src/calendar/memories.ts')
 test('once: today, future and past', () => {
   const event = { date: '2026-09-22', repeat: 'once' }
@@ -53,6 +53,14 @@ test('Monday-first grid and navigation', () => {
 test('invalid dates fail closed', () => {
   for (const date of ['', 'bad', '2026-02-29', '2026-13-01', '2026-01-32', '1899-01-01']) assert.equal(validDate(date), false)
   assert.equal(nextOccurrence({date:'',repeat:'yearly'}, '2026-09-22'), null)
+})
+test('180-day anniversary calculation matches HUD inclusive day count', () => {
+  assert.equal(shiftDays('2026-06-10', 179), '2026-12-06')
+  assert.equal(anniversaryDayKey('2026-06-10', 180), '2026-12-06')
+  assert.equal(daysBetween('2026-06-10', '2026-12-06') + 1, 180)
+  assert.equal(anniversaryDayKey('2026-06-10', 1), '2026-06-10')
+  assert.equal(anniversaryDayKey('bad', 180), null)
+  assert.equal(anniversaryDayKey(null, 180), null)
 })
 
 test('memory helpers: title fallback never forces a name', () => {

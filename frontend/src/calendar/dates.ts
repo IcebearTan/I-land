@@ -65,3 +65,15 @@ export function nextChristmasKey(today: string): string {
   const target = dateKey(y, 12, 25)
   return today <= target ? target : dateKey(y + 1, 12, 25)
 }
+export function shiftDays(key: string, delta: number): string {
+  if (!validDate(key)) return ''
+  const [year, month, day] = dateParts(key)
+  const d = new Date(Date.UTC(year, month - 1, day + delta))
+  return dateKey(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate())
+}
+/** 按 HUD 同款口径（相识当天为第 1 天）推算第 N 天纪念日日期。 */
+export function anniversaryDayKey(startDate: string | null | undefined, milestoneDays: number): string | null {
+  if (!startDate || !validDate(startDate) || milestoneDays < 1) return null
+  const key = shiftDays(startDate, milestoneDays - 1)
+  return validDate(key) ? key : null
+}

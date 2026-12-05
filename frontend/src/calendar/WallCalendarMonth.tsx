@@ -18,6 +18,7 @@ interface WallCalendarMonthProps {
   monthMemories: MemoryRecord[]
   memoriesError: string
   winterMode: boolean
+  anniv180Day: string | null
   onChangeMonth: (nextMonth: string) => void
   onSelectDay: (dayKey: string) => void
   onRetryMemories: () => void
@@ -33,6 +34,7 @@ export function WallCalendarMonth({
   monthMemories,
   memoriesError,
   winterMode,
+  anniv180Day,
   onChangeMonth,
   onSelectDay,
   onRetryMemories,
@@ -81,6 +83,17 @@ export function WallCalendarMonth({
           </div>
 
           <div className="wall-month-controls">
+            {anniv180Day && (
+              <button
+                type="button"
+                className="wall-banner-anniv180"
+                onClick={() => onSelectDay(anniv180Day)}
+                title={`翻到相伴第 180 天纪念日 (${anniv180Day})`}
+              >
+                <PixelIcon name="cake" size={16} />
+                <span>180天</span>
+              </button>
+            )}
             {winterMode && (
               <button
                 type="button"
@@ -135,8 +148,9 @@ export function WallCalendarMonth({
               const cover = dayMemories.find((item) => item.attachments.length > 0)
               const weekend = isWeekend(key)
               const isXmas = isChristmasDay(key)
+              const isAnniv180 = Boolean(anniv180Day && key === anniv180Day)
               const inXmasTrail = winterMode && inMonth && key > today && key < targetChristmas && key.slice(5, 7) === '12'
-              const primaryLabel = events[0]?.name ?? (isXmas && winterMode ? '圣诞节' : '')
+              const primaryLabel = events[0]?.name ?? (isAnniv180 ? '180天纪念日' : isXmas && winterMode ? '圣诞节' : '')
 
               return (
                 <button
@@ -147,6 +161,7 @@ export function WallCalendarMonth({
                     !inMonth && 'calendar-day--outside',
                     weekend && 'calendar-day--weekend',
                     key === today && 'calendar-day--today',
+                    isAnniv180 && 'calendar-day--anniv180',
                     key === selectedDay && 'calendar-day--selected',
                     isXmas && winterMode && 'calendar-day--christmas',
                     inXmasTrail && 'calendar-day--xmas-trail',
@@ -154,20 +169,27 @@ export function WallCalendarMonth({
                   disabled={!validDate(key)}
                   aria-pressed={key === selectedDay}
                   aria-current={key === today ? 'date' : undefined}
-                  aria-label={`${cellY}年${cellM}月${cellD}日${isXmas ? '，圣诞节' : ''}${events.length ? '，' + events.map((item) => item.name).join('、') : ''}${dayMemories.length ? `，${dayMemories.length} 条记忆` : ''}`}
+                  aria-label={`${cellY}年${cellM}月${cellD}日${isAnniv180 ? '，相伴180天纪念日' : ''}${isXmas ? '，圣诞节' : ''}${events.length ? '，' + events.map((item) => item.name).join('、') : ''}${dayMemories.length ? `，${dayMemories.length} 条记忆` : ''}`}
                   onClick={() => onSelectDay(key)}
                 >
                   <span className="day-head-row">
                     <span className="day-number num">{cellD}</span>
-                    {key === today && <span className="day-today-tag">今</span>}
-                    {key !== today && isXmas && winterMode && (
-                      <span className="day-xmas-stamp" title="圣诞节">
-                        <PixelIcon name="christmas-tree" size={16} />
-                      </span>
-                    )}
-                    {key !== today && inXmasTrail && !events.length && !dayMemories.length && (
-                      <span className="day-snow-dot" aria-hidden="true" />
-                    )}
+                    <span className="day-head-badges">
+                      {isAnniv180 && (
+                        <span className="day-anniv180-stamp" title="相伴 180 天纪念日">
+                          <PixelIcon name="cake" size={16} />
+                        </span>
+                      )}
+                      {key === today && <span className="day-today-tag">今</span>}
+                      {key !== today && !isAnniv180 && isXmas && winterMode && (
+                        <span className="day-xmas-stamp" title="圣诞节">
+                          <PixelIcon name="christmas-tree" size={16} />
+                        </span>
+                      )}
+                      {key !== today && !isAnniv180 && inXmasTrail && !events.length && !dayMemories.length && (
+                        <span className="day-snow-dot" aria-hidden="true" />
+                      )}
+                    </span>
                   </span>
 
                   <span className="day-stickers">
@@ -190,7 +212,7 @@ export function WallCalendarMonth({
                   </span>
 
                   {primaryLabel && (
-                    <span className={`day-event-name ${!events[0] && isXmas ? 'day-event-name--christmas' : ''}`}>
+                    <span className={`day-event-name ${!events[0] && isAnniv180 ? 'day-event-name--anniv180' : !events[0] && isXmas ? 'day-event-name--christmas' : ''}`}>
                       {primaryLabel}
                     </span>
                   )}
@@ -209,6 +231,9 @@ export function WallCalendarMonth({
 
         <footer className="calendar-legend">
           <span className="legend-item"><i className="legend-swatch legend-swatch--today" />今天</span>
+          {anniv180Day && (
+            <span className="legend-item"><PixelIcon name="cake" size={16} />{anniv180Day.slice(5).replace('-', '/')} 180天纪念日</span>
+          )}
           {winterMode && (
             <span className="legend-item"><PixelIcon name="christmas-tree" size={16} />12/25 圣诞节</span>
           )}
