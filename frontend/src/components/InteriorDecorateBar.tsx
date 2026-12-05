@@ -213,28 +213,28 @@ export function InteriorDecorateBar() {
                   >
                     {slotDef.classicName}
                   </button>
-                  {extras.map((st) => {
-                    const unlocked = (state.inventory[st.item_id] ?? 0) > 0
-                    const selected = current === st.style_id
-                    return (
-                      <button
-                        key={st.item_id}
-                        type="button"
-                        className={`decorate-style-chip${selected ? ' is-active' : ''}`}
-                        disabled={!unlocked}
-                        title={unlocked ? st.desc : '等待小熊寄快递解锁此款式'}
-                        onClick={() =>
-                          eventBus.emit('INTERIOR_DECORATE_CMD', {
-                            action: 'set-fixture',
-                            slot: slotDef.slot,
-                            styleId: st.style_id,
-                          })
-                        }
-                      >
-                        {unlocked ? st.name : `${st.name} (待快递)`}
-                      </button>
-                    )
-                  })}
+                  {extras
+                    .filter((st) => (state.inventory[st.item_id] ?? 0) > 0)
+                    .map((st) => {
+                      const selected = current === st.style_id
+                      return (
+                        <button
+                          key={st.item_id}
+                          type="button"
+                          className={`decorate-style-chip${selected ? ' is-active' : ''}`}
+                          title={st.desc}
+                          onClick={() =>
+                            eventBus.emit('INTERIOR_DECORATE_CMD', {
+                              action: 'set-fixture',
+                              slot: slotDef.slot,
+                              styleId: st.style_id,
+                            })
+                          }
+                        >
+                          {st.name}
+                        </button>
+                      )
+                    })}
                 </div>
               </div>
             )

@@ -83,11 +83,22 @@ def get_warehouse(db: Session = Depends(get_db), user: User = Depends(get_curren
         serialize_parcel(row, viewer=user.name)
         for row in db.exec(select(HomeParcel).order_by(HomeParcel.created_at.desc(), HomeParcel.id.desc())).all()
     ]
+    is_sender = user.name == "bear"
+    visible_catalog = (
+        list(DECOR_CATALOG)
+        if is_sender
+        else [item for item in DECOR_CATALOG if inventory.get(item["id"], 0) > 0]
+    )
+    visible_fixture_styles = (
+        list(FIXTURE_STYLES)
+        if is_sender
+        else [st for st in FIXTURE_STYLES if inventory.get(st["item_id"], 0) > 0]
+    )
     return {
-        "can_send_parcel": user.name == "bear",
-        "catalog": list(DECOR_CATALOG),
+        "can_send_parcel": is_sender,
+        "catalog": visible_catalog,
         "fixture_slots": list(FIXTURE_SLOTS),
-        "fixture_styles": list(FIXTURE_STYLES),
+        "fixture_styles": visible_fixture_styles,
         "box_styles": list(BOX_STYLES),
         "inventory": inventory,
         "placements": home_placements,

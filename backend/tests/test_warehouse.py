@@ -50,12 +50,15 @@ def test_warehouse_parcel_lifecycle_and_zero_spoiler():
             assert r_send.status_code == 201, r_send.text
             parcel_id = r_send.json()["parcel"]["id"]
 
-            # 3. 未签收前，Yearning 视角严格零剧透（看不见 card_body 与 items）
+            # 3. 未签收前，Yearning 视角严格零剧透（看不见 card_title/card_body/items，也不暴露未解锁目录）
             wh_her = her.get("/api/warehouse").json()
             assert wh_her["can_send_parcel"] is False
+            assert wh_her["catalog"] == []
+            assert wh_her["fixture_styles"] == []
             pending = [p for p in wh_her["parcels"] if p["id"] == parcel_id][0]
             assert pending["signed_at"] is None
             assert pending["item_count"] == 2
+            assert pending["card_title"] == ""
             assert pending["card_body"] == ""
             assert pending["items"] == []
 

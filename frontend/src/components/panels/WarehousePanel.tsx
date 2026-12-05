@@ -190,84 +190,109 @@ export function WarehousePanel({ currentScene }: { currentScene: SceneId }) {
           </div>
         )}
 
-        {data && tab === 'decor' && (
-          <>
-            <p className="wh-section-title">自由摆件（客厅与阁楼通用 · 桌面小物专配阁楼书桌）</p>
-            <div className="wh-decor-grid">
-              {DECOR_CATALOG.map((spec) => {
-                const owned = data.inventory[spec.id] ?? 0
-                const placed = placedById[spec.id] ?? 0
-                const avail = Math.max(0, owned - placed)
-                const fitsHere = canDecorateHere && spec.scenes.includes(activeDecorScene)
-                return (
-                  <div key={spec.id} className={`wh-decor-card${owned === 0 ? ' is-locked' : ''}`}>
-                    <div className="wh-sprite-box">
-                      <img src={spec.previewUrl} alt={spec.name} className="wh-sprite-img" />
-                    </div>
-                    <div className="wh-decor-meta">
-                      <div className="wh-decor-name-row">
-                        <span>{spec.name}</span>
-                        <span className={`wh-badge${owned > 0 ? ' is-owned' : ''}`}>
-                          {owned > 0 ? `持有 ${owned} · 已摆 ${placed}` : '等待快递'}
-                        </span>
-                      </div>
-                      <p className="wh-desc">{spec.desc}</p>
-                      {fitsHere && avail > 0 && (
-                        <div>
-                          <button
-                            type="button"
-                            className="px-btn"
-                            onClick={() => startDecorate(spec.id)}
-                          >
-                            <span>{activeDecorScene === 'study' ? '拿去阁楼摆' : '拿去客厅摆'}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            <p className="wh-section-title">可更换家具与书房装备款式（拆箱永久解锁）</p>
-            <div className="wh-decor-grid">
-              {FIXTURE_STYLES.map((st) => {
-                const unlocked = (data.inventory[st.item_id] ?? 0) > 0
-                return (
-                  <div key={st.item_id} className={`wh-decor-card${unlocked ? '' : ' is-locked'}`}>
-                    <div className="wh-sprite-box">
-                      <img src={st.previewUrl} alt={st.name} className="wh-sprite-img" />
-                    </div>
-                    <div className="wh-decor-meta">
-                      <div className="wh-decor-name-row">
-                        <span>{st.name}</span>
-                        <span className={`wh-badge${unlocked ? ' is-owned' : ''}`}>
-                          {unlocked ? `已解锁 · ${st.scene === 'study' ? '2F 阁楼' : '1F 客厅'}` : '等待快递'}
-                        </span>
-                      </div>
-                      <p className="wh-desc">{st.desc}</p>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            <div className="wh-actions">
-              {canDecorateHere ? (
-                <button
-                  type="button"
-                  className="px-btn px-btn-accent"
-                  onClick={() => startDecorate(null)}
-                >
-                  <PixelIcon name="sparkles" size={16} />
-                  <span>{currentScene === 'study' ? '进入阁楼装修模式' : '进入客厅装修模式'}</span>
-                </button>
+        {data && tab === 'decor' && (() => {
+          const isSender = data.can_send_parcel
+          const visibleDecor = isSender
+            ? DECOR_CATALOG
+            : DECOR_CATALOG.filter((spec) => (data.inventory[spec.id] ?? 0) > 0)
+          const visibleFixtures = isSender
+            ? FIXTURE_STYLES
+            : FIXTURE_STYLES.filter((st) => (data.inventory[st.item_id] ?? 0) > 0)
+          return (
+            <>
+              <p className="wh-section-title">
+                {isSender
+                  ? '自由摆件（客厅与阁楼通用 · 桌面小物专配阁楼书桌）'
+                  : '已拆封的小屋摆件（客厅与阁楼自由摆放）'}
+              </p>
+              {visibleDecor.length === 0 ? (
+                <div className="ks-empty">
+                  仓库里还没有拆封的摆件，拆开门口的小快递后，收到的心意就会收藏在这里哦。
+                </div>
               ) : (
-                <span className="wh-desc">走进温馨小屋客厅或二楼阁楼即可自由摆放与更换家具。</span>
+                <div className="wh-decor-grid">
+                  {visibleDecor.map((spec) => {
+                    const owned = data.inventory[spec.id] ?? 0
+                    const placed = placedById[spec.id] ?? 0
+                    const avail = Math.max(0, owned - placed)
+                    const fitsHere = canDecorateHere && spec.scenes.includes(activeDecorScene)
+                    return (
+                      <div key={spec.id} className={`wh-decor-card${owned === 0 ? ' is-locked' : ''}`}>
+                        <div className="wh-sprite-box">
+                          <img src={spec.previewUrl} alt={spec.name} className="wh-sprite-img" />
+                        </div>
+                        <div className="wh-decor-meta">
+                          <div className="wh-decor-name-row">
+                            <span>{spec.name}</span>
+                            <span className={`wh-badge${owned > 0 ? ' is-owned' : ''}`}>
+                              {owned > 0 ? `持有 ${owned} · 已摆 ${placed}` : '等待快递'}
+                            </span>
+                          </div>
+                          <p className="wh-desc">{spec.desc}</p>
+                          {fitsHere && avail > 0 && (
+                            <div>
+                              <button
+                                type="button"
+                                className="px-btn"
+                                onClick={() => startDecorate(spec.id)}
+                              >
+                                <span>{activeDecorScene === 'study' ? '拿去阁楼摆' : '拿去客厅摆'}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
-            </div>
-          </>
-        )}
+
+              {(isSender || visibleFixtures.length > 0) && (
+                <>
+                  <p className="wh-section-title">
+                    {isSender ? '可更换家具与书房装备款式（拆箱永久解锁）' : '已解锁的家具与书房款式'}
+                  </p>
+                  <div className="wh-decor-grid">
+                    {visibleFixtures.map((st) => {
+                      const unlocked = (data.inventory[st.item_id] ?? 0) > 0
+                      return (
+                        <div key={st.item_id} className={`wh-decor-card${unlocked ? '' : ' is-locked'}`}>
+                          <div className="wh-sprite-box">
+                            <img src={st.previewUrl} alt={st.name} className="wh-sprite-img" />
+                          </div>
+                          <div className="wh-decor-meta">
+                            <div className="wh-decor-name-row">
+                              <span>{st.name}</span>
+                              <span className={`wh-badge${unlocked ? ' is-owned' : ''}`}>
+                                {unlocked ? `已解锁 · ${st.scene === 'study' ? '2F 阁楼' : '1F 客厅'}` : '等待快递'}
+                              </span>
+                            </div>
+                            <p className="wh-desc">{st.desc}</p>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+
+              <div className="wh-actions">
+                {canDecorateHere ? (
+                  <button
+                    type="button"
+                    className="px-btn px-btn-accent"
+                    onClick={() => startDecorate(null)}
+                  >
+                    <PixelIcon name="sparkles" size={16} />
+                    <span>{currentScene === 'study' ? '进入阁楼装修模式' : '进入客厅装修模式'}</span>
+                  </button>
+                ) : (
+                  <span className="wh-desc">走进温馨小屋客厅或二楼阁楼即可自由摆放与更换家具。</span>
+                )}
+              </div>
+            </>
+          )
+        })()}
 
         {data && tab === 'keepsakes' && <KeepsakesTab keepsakes={data.keepsakes} />}
       </div>

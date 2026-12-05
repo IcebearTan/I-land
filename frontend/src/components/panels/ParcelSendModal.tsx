@@ -176,7 +176,7 @@ export function ParcelSendModal() {
                 return (
                   <div key={spec.id} className={`parcel-pick-row${qty > 0 ? ' is-picked' : ''}`}>
                     <img src={spec.previewUrl} alt={spec.name} className="wh-sprite-img" width={28} height={28} />
-                    <span>{spec.name}</span>
+                    <span className="parcel-pick-name">{spec.name}</span>
                     <div className="parcel-qty-ctrl">
                       <button
                         type="button"
@@ -187,7 +187,7 @@ export function ParcelSendModal() {
                       >
                         -
                       </button>
-                      <span>{qty}</span>
+                      <span className="parcel-qty-val">{qty}</span>
                       <button
                         type="button"
                         className="parcel-qty-btn"
@@ -206,7 +206,7 @@ export function ParcelSendModal() {
                 return (
                   <div key={st.item_id} className={`parcel-pick-row${qty > 0 ? ' is-picked' : ''}`}>
                     <img src={st.previewUrl} alt={st.name} className="wh-sprite-img" width={28} height={28} />
-                    <span>
+                    <span className="parcel-pick-name">
                       {st.name}（{st.scene === 'study' ? '2F' : '1F'}）
                     </span>
                     <div className="parcel-qty-ctrl">
@@ -219,7 +219,7 @@ export function ParcelSendModal() {
                       >
                         -
                       </button>
-                      <span>{qty}</span>
+                      <span className="parcel-qty-val">{qty}</span>
                       <button
                         type="button"
                         className="parcel-qty-btn"
