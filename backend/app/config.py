@@ -44,12 +44,11 @@ def _parse_bool_env(name: str) -> bool | None:
 
 
 def is_decor_enabled(season: str | None = None) -> bool:
-    """共享仓库、圣诞快递与全屋室内装修开关：第一波纯冬态默认关闭，第二/三波默认开启；支持 ILAND_DECOR_ENABLED 显式覆盖。"""
+    """共享仓库、暖冬/圣诞快递与全屋室内装修开关：全阶段默认开启（180 天冬日第一波同步开放）；支持 ILAND_DECOR_ENABLED=0 显式关闭。"""
     explicit = _parse_bool_env("ILAND_DECOR_ENABLED")
     if explicit is not None:
         return explicit
-    s = season or get_active_season()
-    return s != "winter"
+    return True
 
 
 def is_christmas_outfit_enabled(season: str | None = None) -> bool:

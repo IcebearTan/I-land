@@ -25,7 +25,8 @@ def test_wave1_pure_winter_gates_christmas_outfit_and_warehouse(monkeypatch):
     with TestClient(app) as client:
         meta = client.get("/api/meta").json()
         assert meta["season"] == "winter"
-        assert meta["features"]["decor_enabled"] is False
+        # 180 天冬日第一波同步开放暖冬快递、共享仓库与全屋家具装修，仍严格锁定第 4 套圣诞盛装
+        assert meta["features"]["decor_enabled"] is True
         assert meta["features"]["christmas_outfit_enabled"] is False
         assert meta["features"]["unlocked_outfits"] == ["default", "summer_cat", "winter"]
 
@@ -37,26 +38,19 @@ def test_wave1_pure_winter_gates_christmas_outfit_and_warehouse(monkeypatch):
             assert client.put("/api/wardrobe/outfit", json={"outfit": "winter"}).status_code == 200
             assert client.put("/api/wardrobe/outfit", json={"outfit": "christmas"}).status_code == 403
 
-            # 共享仓库 / 快递 / 摆放接口在第一波全部 403 拦截
-            assert client.get("/api/warehouse").status_code == 403
-            assert client.post(
-                "/api/warehouse/parcels",
-                json={
-                    "box_style": "kraft_red",
-                    "card_title": "test",
-                    "card_body": "",
-                    "items": [{"item_id": "xmas_tree", "qty": 1}],
-                },
-            ).status_code == 403
+            # 共享仓库开放，且支持 180 天限定书桌玩偶礼物
+            assert client.get("/api/warehouse").status_code == 200
 
-            # Donut Agent digest 同步暴露波次门控与零剧透状态
+            # Donut Agent digest 同步暴露波次状态
             digest = client.get("/api/agent/digest", headers={"Authorization": "Bearer tok-bear"}).json()
             assert digest["island"]["season"] == "winter"
-            assert digest["island"]["features"]["decor_enabled"] is False
+            assert digest["island"]["features"]["decor_enabled"] is True
             assert digest["wardrobe"]["unlocked_outfits"] == ["default", "summer_cat", "winter"]
-            assert digest["warehouse"]["enabled"] is False
+            assert digest["warehouse"]["enabled"] is True
 
-            # 房间快照不泄露摆放或快递
+            # 仍支持显式环境变量 ILAND_DECOR_ENABLED=0 强制关闭仓库并拦截 403
+            monkeypatch.setenv("ILAND_DECOR_ENABLED", "0")
+            assert client.get("/api/warehouse").status_code == 403
             with Session(engine) as s:
                 home_snap = build_interior_decor_snapshot(s)
                 study_snap = build_study_decor_snapshot(s)
@@ -64,6 +58,7 @@ def test_wave1_pure_winter_gates_christmas_outfit_and_warehouse(monkeypatch):
             assert home_snap["pending_parcels"] == []
             assert study_snap["placements"] == []
         finally:
+            monkeypatch.delenv("ILAND_DECOR_ENABLED", raising=False)
             client.put("/api/wardrobe/outfit", json={"outfit": "default"})
 
 

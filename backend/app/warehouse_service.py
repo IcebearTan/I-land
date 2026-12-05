@@ -200,6 +200,18 @@ DECOR_CATALOG: tuple[dict[str, Any], ...] = (
         "glow": False,
         "desc": "两杯浮着白棉花糖的热可可，并肩学习歇息时一人一杯。",
     },
+    {
+        "id": "desk_anniv180_plush",
+        "name": "小熊与黑猫玩偶",
+        "surface": "desk",
+        "scenes": ("study",),
+        "category": "study_desk",
+        "w": 20,
+        "h": 18,
+        "foot": {"ox": 2, "oy": 11, "w": 16, "h": 7},
+        "glow": False,
+        "desc": "180 天纪念限定：围巾小白熊与铃铛小黑猫依偎捧着红心，摆在阁楼书桌角陪你们并肩自习。",
+    },
 )
 DECOR_BY_ID: dict[str, dict[str, Any]] = {item["id"]: item for item in DECOR_CATALOG}
 PARCEL_ITEM_IDS: set[str] = set(DECOR_BY_ID) | set(FIXTURE_ITEM_BY_ID)
