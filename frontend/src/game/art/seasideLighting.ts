@@ -16,6 +16,8 @@ export interface SeasideLightInput {
 const LIGHTMAP_KEY = 'seaside-lightmap-v2'
 const RADIAL_WARM_KEY = 'seaside-gpu-warm-glow-v2'
 const RADIAL_WHITE_KEY = 'seaside-gpu-white-glow-v2'
+const HORIZON_SKY_GLOW_KEY = 'seaside-gpu-horizon-sky-v2'
+const WATER_REFL_GLOW_KEY = 'seaside-gpu-water-refl-v2'
 const BEAM_KEY = 'seaside-gpu-tower-beam-v2'
 const MAX_LW = 320
 const MAX_LH = 320
@@ -74,6 +76,26 @@ function ensureGpuTextures(scene: Phaser.Scene): boolean {
     drawRadial(tex.getContext(), 48, 48, 44, 44, 'rgba(255, 255, 255, 0.88)', 'rgba(255, 255, 255, 0.28)')
     tex.refresh()
   }
+  if (!scene.textures.exists(HORIZON_SKY_GLOW_KEY)) {
+    const tex = scene.textures.createCanvas(HORIZON_SKY_GLOW_KEY, 128, 64)
+    if (!tex) return false
+    tex.setFilter(Phaser.Textures.FilterMode.LINEAR)
+    const ctx = tex.getContext()
+    // Upper half-dome atmospheric horizon scatter (strictly above waterline y=64)
+    drawRadial(ctx, 64, 64, 62, 54, 'rgba(255, 255, 255, 0.78)', 'rgba(255, 255, 255, 0.24)')
+    drawRadial(ctx, 64, 64, 34, 24, 'rgba(255, 255, 255, 0.52)', 'rgba(255, 255, 255, 0.14)')
+    tex.refresh()
+  }
+  if (!scene.textures.exists(WATER_REFL_GLOW_KEY)) {
+    const tex = scene.textures.createCanvas(WATER_REFL_GLOW_KEY, 128, 64)
+    if (!tex) return false
+    tex.setFilter(Phaser.Textures.FilterMode.LINEAR)
+    const ctx = tex.getContext()
+    // Lower half-cone water reflection sheen (strictly below waterline y=0)
+    drawRadial(ctx, 64, 0, 56, 20, 'rgba(255, 255, 255, 0.72)', 'rgba(255, 255, 255, 0.22)')
+    drawRadial(ctx, 64, 8, 34, 48, 'rgba(255, 255, 255, 0.44)', 'rgba(255, 255, 255, 0.12)')
+    tex.refresh()
+  }
   if (!scene.textures.exists(BEAM_KEY)) {
     const tex = scene.textures.createCanvas(BEAM_KEY, 160, 56)
     if (!tex) return false
@@ -101,7 +123,9 @@ export class SeasideLighting {
   private readonly enabled: boolean
   private readonly lightTex?: Phaser.Textures.CanvasTexture
   private readonly lightImg?: Phaser.GameObjects.Image
+  private readonly horizonSkyGlow?: Phaser.GameObjects.Image
   private readonly celestialHalo?: Phaser.GameObjects.Image
+  private readonly waterReflGlow?: Phaser.GameObjects.Image
   private readonly lanternHalo?: Phaser.GameObjects.Image
   private readonly campWarmth?: Phaser.GameObjects.Image
   private readonly towerHalo?: Phaser.GameObjects.Image
@@ -126,10 +150,27 @@ export class SeasideLighting {
       .setDepth(20)
       .setBlendMode(Phaser.BlendModes.MULTIPLY)
 
+    // 地平线上方大气散射霞光带（严格停在天空半边，位于天体 1.4 与远山 1.8 之后）
+    this.horizonSkyGlow = scene.add
+      .image(0, 0, HORIZON_SKY_GLOW_KEY)
+      .setOrigin(0.5, 1)
+      .setDepth(1.1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0)
+
+    // 天体柔光晕（位于天体 1.4 之上、远山 1.8 之下，并由地平线严格裁切）
     this.celestialHalo = scene.add
       .image(0, 0, RADIAL_WHITE_KEY)
       .setOrigin(0.5)
-      .setDepth(22)
+      .setDepth(1.5)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(0)
+
+    // 海面贴海倒影光带（严格停在海面半边，位于海面/远山脚前、露台与浪花之下）
+    this.waterReflGlow = scene.add
+      .image(0, 0, WATER_REFL_GLOW_KEY)
+      .setOrigin(0.5, 0)
+      .setDepth(1.9)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setAlpha(0)
 
@@ -208,18 +249,72 @@ export class SeasideLighting {
       ? 0
       : Math.sin(elapsed * 0.0041) * 0.055 + Math.sin(elapsed * 0.0097) * 0.025
 
-    // 天体体积光晕
+    // 地平线大气霞光 / 月升辉带（仅覆盖天空半边，自然被远山剪影遮挡）
+    const pulse = reducedMotion ? 1 : 0.96 + Math.sin(elapsed * 0.0014) * 0.04
+    if (this.horizonSkyGlow) {
+      if (body.horizonGlow > 0.02) {
+        const skyTint = body.isSun
+          ? (m.dusk > 0.25 ? 0xff9e54 : 0xffcb7a)
+          : 0xc8ddff
+        const sx = (body.isSun ? 1.45 + body.horizonGlow * 0.85 : 0.92 + body.horizonGlow * 0.35) * pulse
+        const sy = (body.isSun ? 0.45 + body.horizonGlow * 0.34 : 0.34 + body.horizonGlow * 0.2) * pulse
+        const alpha = (body.isSun ? 0.34 + m.warmth * 0.16 : 0.22 * Math.max(0.45, m.night)) * body.horizonGlow * pulse
+        this.horizonSkyGlow
+          .setPosition(body.x, layout.horizon)
+          .setTint(skyTint)
+          .setScale(sx, sy)
+          .setAlpha(Math.min(0.55, alpha))
+      } else {
+        this.horizonSkyGlow.setAlpha(0)
+      }
+    }
+
+    // 天体体积光晕（位于远山之下，且严格裁切在海平线之上）
     if (this.celestialHalo) {
-      if (body.visible) {
-        const pulse = reducedMotion ? 1 : 0.96 + Math.sin(elapsed * 0.0014) * 0.04
-        const tint = body.isSun ? (m.dusk > 0.3 ? 0xffb86a : 0xffe4a0) : 0xeef4ff
-        this.celestialHalo
-          .setPosition(body.x, body.y)
-          .setTint(tint)
-          .setScale((body.isSun ? 1.15 + m.dusk * 0.45 : 0.78) * pulse)
-          .setAlpha((body.isSun ? 0.24 + m.dusk * 0.18 : 0.26 * Math.max(0.4, m.night)) * pulse)
+      if (body.visible || body.horizonGlow > 0.05) {
+        const tint = body.isSun ? (body.horizonGlow > 0.25 || m.dusk > 0.3 ? 0xffae60 : 0xffe4a0) : 0xeef4ff
+        const scale = (body.isSun ? 1.05 + (m.dusk + body.horizonGlow) * 0.26 : 0.72 + body.horizonGlow * 0.14) * pulse
+        const topY = body.y - 48 * scale
+        const cropH = Math.max(0, Math.min(96, (layout.horizon - topY) / scale))
+        if (cropH > 1) {
+          const visWeight = Math.min(1, body.visibleRatio * 1.4 + body.horizonGlow * 0.45)
+          const baseAlpha = body.isSun ? 0.22 + m.dusk * 0.15 + body.horizonGlow * 0.08 : 0.24 * Math.max(0.4, m.night)
+          this.celestialHalo
+            .setPosition(body.x, body.y)
+            .setTint(tint)
+            .setScale(scale)
+            .setCrop(0, 0, 96, cropH)
+            .setAlpha(Math.min(0.46, baseAlpha * visWeight * pulse))
+        } else {
+          this.celestialHalo.setAlpha(0)
+        }
       } else {
         this.celestialHalo.setAlpha(0)
+      }
+    }
+
+    // 海面贴海倒影辉光带（仅覆盖海面半边，紧贴地平线水波扩散，不溢上沙滩）
+    if (this.waterReflGlow) {
+      const waterH = Math.max(8, layout.shore - layout.horizon)
+      if (body.reflectionStrength > 0.02) {
+        const swayX = reducedMotion ? 0 : Math.sin(elapsed * 0.0011) * 1.4
+        const reflTint = body.isSun
+          ? (body.horizonGlow > 0.25 || m.dusk > 0.3 ? 0xffae5c : 0xffe09a)
+          : 0xd0e2ff
+        const sx = (body.isSun ? 0.92 + body.horizonGlow * 0.95 : 0.65 + body.horizonGlow * 0.45) * pulse
+        const sy = Math.min(1.4, Math.max(0.52, (waterH / 64) * (0.82 + body.horizonGlow * 0.3)))
+        const cropH = Math.max(2, Math.min(64, waterH / sy))
+        const alpha = (body.isSun ? 0.22 + body.horizonGlow * 0.30 : 0.16 + body.horizonGlow * 0.18)
+          * body.reflectionStrength
+          * pulse
+        this.waterReflGlow
+          .setPosition(body.x + swayX, layout.horizon)
+          .setTint(reflTint)
+          .setScale(sx, sy)
+          .setCrop(0, 0, 128, cropH)
+          .setAlpha(Math.min(0.54, alpha))
+      } else {
+        this.waterReflGlow.setAlpha(0)
       }
     }
 
@@ -366,7 +461,9 @@ export class SeasideLighting {
 
   destroy(): void {
     this.lightImg?.destroy()
+    this.horizonSkyGlow?.destroy()
     this.celestialHalo?.destroy()
+    this.waterReflGlow?.destroy()
     this.campWarmth?.destroy()
     this.lanternHalo?.destroy()
     this.towerHalo?.destroy()

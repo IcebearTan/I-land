@@ -795,7 +795,19 @@ export class SeasideScene extends Phaser.Scene {
   private anyLeaning(): boolean { return this.members.some(member => member.pose === 'leaning') }
 
   private resolveVisualHour(): number {
-    const phaseParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('phase') : null
+    const search = typeof window !== 'undefined' && window.location?.search
+      ? new URLSearchParams(window.location.search)
+      : null
+    const hourParam = search?.get('hour')
+    if (hourParam !== null && hourParam !== undefined && hourParam !== '') {
+      const parsed = Number(hourParam)
+      if (Number.isFinite(parsed)) {
+        const previewHour = ((parsed % 24) + 24) % 24
+        this.visualHour = previewHour
+        return previewHour
+      }
+    }
+    const phaseParam = search?.get('phase') ?? null
     if (phaseParam === 'day' || phaseParam === 'dawn' || phaseParam === 'dusk' || phaseParam === 'night') {
       const previewHour = { day: 12, dawn: 6.5, dusk: 18, night: 22 }[phaseParam]
       this.visualHour = previewHour

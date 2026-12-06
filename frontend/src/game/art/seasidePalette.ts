@@ -345,25 +345,64 @@ export interface CelestialBody {
   y: number
   visible: boolean
   radius: number
+  halfHeight: number
+  visibleRatio: number
+  horizonGlow: number
+  reflectionStrength: number
   lightHex: string
   coreHex: string
 }
 
 export function celestialAt(width: number, horizon: number, hour: number): CelestialBody {
   const h = ((hour % 24) + 24) % 24
-  const isSun = h >= 5.8 && h <= 18.8
-  const progress = isSun ? (h - 5.8) / 13.0 : ((h - 18.8 + 24) % 24) / 11.0
-  const x = Math.round(width * (0.14 + 0.72 * progress))
-  const elevation = Math.sin(Math.PI * Math.max(0, Math.min(1, progress)))
-  const y = Math.round(horizon - elevation * horizon * 0.72 + (isSun ? 2 : 0))
-  const duskRed = isSun && (h < 7.5 || h > 16.8)
+  const isSun = h >= 5.3 && h < 18.9
+  const progress = isSun ? (h - 5.3) / 13.6 : ((h - 18.9 + 24) % 24) / 10.4
+  const clampedProgress = Math.max(0, Math.min(1, progress))
+  const x = Math.round(width * (0.11 + 0.78 * clampedProgress))
+  const halfHeight = isSun ? 16 : 9
+  const sink = halfHeight + 3
+  const peakLift = Math.max(24, horizon * (isSun ? 0.74 : 0.70))
+  const elevation = Math.sin(Math.PI * clampedProgress)
+  const y = horizon + sink - elevation * (peakLift + sink)
+
+  const visibleHeight = Math.max(0, Math.min(halfHeight * 2, horizon - (y - halfHeight)))
+  const visibleRatio = visibleHeight / (halfHeight * 2)
+  const visible = visibleHeight > 0.5
+
+  // Distance above horizon (>0 in sky, <0 below horizon); produces soft dawn/dusk glow near the waterline
+  const above = horizon - y
+  let horizonGlow = 0
+  if (above >= 0) {
+    const band = Math.max(28, horizon * 0.44)
+    const u = Math.max(0, 1 - above / band)
+    horizonGlow = u * u * (3 - 2 * u)
+  } else {
+    const underBand = halfHeight + 5
+    const u = Math.max(0, 1 + above / underBand)
+    horizonGlow = u * u
+  }
+
+  const belowCutoff = y >= horizon + halfHeight + 3 ? 0 : 1
+  const reflectionStrength = belowCutoff * Math.min(1, visibleRatio * 1.25 + horizonGlow * 0.42)
+
+  const lightHex = isSun
+    ? mixHex('#ffe094', '#ff9f58', horizonGlow * 0.92)
+    : mixHex('#eaf0fa', '#f7ead6', horizonGlow * 0.55)
+  const coreHex = isSun
+    ? mixHex('#fff7dc', '#ffdfa8', horizonGlow * 0.85)
+    : mixHex('#fffdf6', '#fff2dc', horizonGlow * 0.45)
+
   return {
     isSun,
     x,
     y,
-    visible: y < horizon + 10,
-    radius: isSun ? 9 : 7,
-    lightHex: isSun ? (duskRed ? '#ffbe6b' : '#ffe094') : '#f6f0e2',
-    coreHex: isSun ? (duskRed ? '#fff0c4' : '#fff7dc') : '#fffdf4',
+    visible,
+    radius: isSun ? 10 : 7,
+    halfHeight,
+    visibleRatio,
+    horizonGlow,
+    reflectionStrength,
+    lightHex,
+    coreHex,
   }
 }

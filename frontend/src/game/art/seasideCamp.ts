@@ -1,7 +1,11 @@
 import Phaser from 'phaser'
 import { LOGIN_ART_KEYS, SEASIDE_ART_KEYS, WINTER_SUBSCENE_KEYS } from '../../visual/artV2'
-import { isWinterSeason } from '../../visual/season'
+import { getActiveSeason, isWinterSeason } from '../../visual/season'
+import { HEADLAND_CANVAS_H, HEADLAND_OFFSET_Y, paintSeasideHeadlands } from './seasideBackdrop'
 import { celestialAt, mixHex, seasideMoodAt, toHex, type SeasideMood } from './seasidePalette'
+
+const HEADLANDS_KEY = 'seaside-headlands-v1'
+const HEADLANDS_MAX_W = 640
 
 export interface SeasideCampLayout {
   horizon: number
@@ -70,6 +74,8 @@ function hexInt(hex: string): number {
 export class SeasideCampLayer {
   private readonly enabled: boolean
   private readonly celestial?: Phaser.GameObjects.Image
+  private readonly headlands?: Phaser.GameObjects.Image
+  private readonly headlandsTex?: Phaser.Textures.CanvasTexture
   private readonly deck?: Phaser.GameObjects.Image
   private readonly postLeft?: Phaser.GameObjects.Image
   private readonly postRight?: Phaser.GameObjects.Image
@@ -83,6 +89,7 @@ export class SeasideCampLayer {
   private readonly stringGfx?: Phaser.GameObjects.Graphics
   private readonly sceneRef: Phaser.Scene
   private lastCordKey = ''
+  private lastHeadlandKey = ''
 
   constructor(scene: Phaser.Scene) {
     this.sceneRef = scene
@@ -95,7 +102,18 @@ export class SeasideCampLayer {
     )
     if (!this.enabled) return
 
-    this.celestial = scene.add.image(0, 0, LOGIN_ART_KEYS.sun).setOrigin(0.5).setDepth(1.5)
+    this.celestial = scene.add.image(0, 0, LOGIN_ART_KEYS.sun).setOrigin(0.5).setDepth(1.4)
+
+    if (typeof scene.textures.createCanvas === 'function') {
+      const tex = scene.textures.exists(HEADLANDS_KEY)
+        ? (scene.textures.get(HEADLANDS_KEY) as Phaser.Textures.CanvasTexture)
+        : scene.textures.createCanvas(HEADLANDS_KEY, HEADLANDS_MAX_W, HEADLAND_CANVAS_H)
+      if (tex) {
+        tex.setFilter(Phaser.Textures.FilterMode.NEAREST)
+        this.headlandsTex = tex
+        this.headlands = scene.add.image(0, 0, HEADLANDS_KEY).setOrigin(0, 0).setDepth(1.8)
+      }
+    }
     this.starfish = scene.add.image(0, 0, SEASIDE_ART_KEYS.starfish).setOrigin(0.5).setDepth(7)
     this.shells = [
       scene.add.image(0, 0, SEASIDE_ART_KEYS.shell).setOrigin(0.5).setDepth(7),
@@ -120,7 +138,7 @@ export class SeasideCampLayer {
     ]
   }
 
-  update(width: number, height: number, layout: SeasideCampLayout, hour: number): void {
+  update(width: number, height: number, layout: SeasideCampLayout, hour: number, lighthouseHex = '#ffd98a'): void {
     if (!this.enabled) return
     const m = seasideMoodAt(hour)
     const anchors = seasideCampAnchors(layout)
@@ -128,14 +146,52 @@ export class SeasideCampLayer {
     const lit = m.night > 0.10 || m.dusk > 0.28
     const { center, seatY } = layout
 
-    // 1. Celestial 16-bit Sun / Moon PNG
+    // 1. Celestial 16-bit Sun / Moon PNG — strictly clipped at waterline y = layout.horizon
     const body = celestialAt(width, layout.horizon, hour)
     if (this.celestial) {
-      this.celestial
-        .setVisible(body.visible)
-        .setTexture(body.isSun ? LOGIN_ART_KEYS.sun : SEASIDE_ART_KEYS.moon)
-        .setPosition(body.x, body.y)
-        .clearTint()
+      const texKey = body.isSun ? LOGIN_ART_KEYS.sun : SEASIDE_ART_KEYS.moon
+      this.celestial.setTexture(texKey)
+      const texW = this.celestial.width || (body.isSun ? 32 : 18)
+      const texH = this.celestial.height || (body.isSun ? 32 : 18)
+      const drawY = Math.round(body.y)
+      const topY = drawY - texH / 2
+      const clipH = Math.max(0, Math.min(texH, Math.round(layout.horizon - topY)))
+      if (body.visible && clipH > 0) {
+        const atmoHex = body.isSun
+          ? mixHex('#ffffff', '#ffb872', body.horizonGlow * 0.78)
+          : mixHex('#ffffff', '#ffe8c8', body.horizonGlow * 0.36)
+        const edgeFade = body.visibleRatio < 0.22 ? 0.55 + (body.visibleRatio / 0.22) * 0.45 : 1
+        this.celestial
+          .setVisible(true)
+          .setPosition(body.x, drawY)
+          .setCrop(0, 0, texW, clipH)
+          .setTint(hexInt(atmoHex))
+          .setAlpha(edgeFade)
+      } else {
+        this.celestial.setVisible(false)
+      }
+    }
+
+    // 1b. Distant headlands & lighthouse occluder (depth 1.8, cleanly in front of sun/moon)
+    if (this.headlands && this.headlandsTex) {
+      const clampedW = Math.min(HEADLANDS_MAX_W, Math.max(1, width))
+      const headlandKey = [
+        getActiveSeason(),
+        clampedW,
+        layout.horizon,
+        Math.round(hour * 96),
+        lighthouseHex,
+      ].join(':')
+      this.headlands
+        .setPosition(0, layout.horizon - HEADLAND_OFFSET_Y)
+        .setCrop(0, 0, clampedW, HEADLAND_CANVAS_H)
+      if (headlandKey !== this.lastHeadlandKey) {
+        this.lastHeadlandKey = headlandKey
+        const hCtx = this.headlandsTex.getContext()
+        hCtx.clearRect(0, 0, HEADLANDS_MAX_W, HEADLAND_CANVAS_H)
+        paintSeasideHeadlands(hCtx, clampedW, HEADLAND_OFFSET_Y, m, lighthouseHex, body)
+        this.headlandsTex.refresh()
+      }
     }
 
     // 2. Viewing deck, driftwood lamp posts, brass lantern, twin cups & picnic basket
@@ -200,6 +256,7 @@ export class SeasideCampLayer {
 
   destroy(): void {
     this.celestial?.destroy()
+    this.headlands?.destroy()
     this.deck?.destroy()
     this.postLeft?.destroy()
     this.postRight?.destroy()

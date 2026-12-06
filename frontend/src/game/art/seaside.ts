@@ -87,7 +87,7 @@ export function createSeasideEffects(scene: Phaser.Scene): SeasideEffectsControl
   return {
     update(params) {
       const layout = seasideLayout(params.width, params.height)
-      camp.update(params.width, params.height, layout, params.hour)
+      camp.update(params.width, params.height, layout, params.hour, params.lighthouseHex)
       ambience.update({
         width: params.width,
         height: params.height,

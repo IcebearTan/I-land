@@ -390,20 +390,25 @@ export class SeasideAmbience {
     }
 
     // 3. 海面波光碎金与日月光路微晃
-    const glintColor = body.isSun ? (m.dusk > 0.3 ? 0xffcf82 : 0xfff2c8) : 0xe4eeff
+    const glintColor = body.isSun
+      ? (body.horizonGlow > 0.25 || m.dusk > 0.3 ? 0xffc672 : 0xfff2c8)
+      : 0xe4eeff
     for (const g of this.glints) {
-      const y = layout.horizon + 3 + Math.round(g.t * (waterH - 6))
+      const y = layout.horizon + 2 + Math.round(g.t * (waterH - 5))
       const twinkle = reducedMotion ? 0.55 : 0.25 + Math.pow(Math.sin(t * 0.0028 + g.phase) * 0.5 + 0.5, 2) * 0.75
       if (g.onPath) {
-        if (!body.visible) {
+        if (body.reflectionStrength <= 0.02) {
           g.sprite.setAlpha(0)
           continue
         }
-        const spread = 4 + g.t * 18
+        const nearHorizon = Math.max(0, 1 - g.t * 3.0)
+        const spread = 4 + body.horizonGlow * nearHorizon * 8 + g.t * 18
         const sway = reducedMotion ? 0 : Math.sin(t * 0.0014 + g.phase) * (1.2 + g.t * 2.5)
         const x = body.x + (layout.center - body.x) * g.t * 0.18 + g.spreadFactor * spread * 0.5 + sway
-        const strength = (body.isSun ? 0.58 + m.warmth * 0.25 : 0.52) * (1 - g.t * 0.32)
-        g.sprite.setPosition(Math.round(x), y).setFillStyle(glintColor).setAlpha(twinkle * strength)
+        const strength = ((body.isSun ? 0.56 + m.warmth * 0.24 : 0.5) + body.horizonGlow * nearHorizon * 0.22)
+          * (1 - g.t * 0.32)
+          * body.reflectionStrength
+        g.sprite.setPosition(Math.round(x), y).setFillStyle(glintColor).setAlpha(Math.min(0.95, twinkle * strength))
       } else {
         const sway = reducedMotion ? 0 : Math.sin(t * 0.0011 + g.phase) * 2
         g.sprite

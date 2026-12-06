@@ -55,38 +55,107 @@ export function seasideShoreEdge(width: number, shore: number, x: number): numbe
   return shore + Math.round(4 * Math.sin((x / Math.max(1, width)) * Math.PI) + 2 * Math.sin(x / 52))
 }
 
-function drawHeadlandsAndLighthouse(
+export const HEADLAND_OFFSET_Y = 26
+export const HEADLAND_CANVAS_H = 32
+
+function sampleRidgeY(pts: ReadonlyArray<readonly [number, number]>, x: number): number | null {
+  if (pts.length < 2) return null
+  const firstX = Math.round(pts[0][0])
+  const lastX = Math.round(pts[pts.length - 1][0])
+  if (x < firstX || x > lastX) return null
+  if (x <= firstX) return Math.round(pts[0][1])
+  for (let i = 0; i < pts.length - 1; i++) {
+    const x0 = Math.round(pts[i][0])
+    const y0 = pts[i][1]
+    const x1 = Math.round(pts[i + 1][0])
+    const y1 = pts[i + 1][1]
+    if (x >= x0 && x <= x1) {
+      const t = x1 === x0 ? 0 : (x - x0) / (x1 - x0)
+      return Math.round(y0 + (y1 - y0) * t)
+    }
+  }
+  return Math.round(pts[pts.length - 1][1])
+}
+
+/** 逐列 100% 硬像素绘制左右远山岬角、灯塔与近地平线逆光山脊金/银边（用于盖在天体前方实现真实遮挡）。 */
+export function paintSeasideHeadlands(
   ctx: CanvasRenderingContext2D,
   width: number,
-  horizon: number,
+  horizonY: number,
   m: SeasideMood,
   lighthouseHex: string,
+  body?: ReturnType<typeof celestialAt>,
 ): void {
   const farBack = mixHex(toHex(m.seaFar), toHex(m.skyHorizon), 0.44)
   const farFront = mixHex(toHex(m.seaFar), '#2a334d', 0.34)
-  const poly = (pts: ReadonlyArray<readonly [number, number]>, col: string) => {
-    ctx.fillStyle = col
-    ctx.beginPath()
-    pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(Math.round(x), Math.round(y)) : ctx.lineTo(Math.round(x), Math.round(y))))
-    ctx.closePath()
-    ctx.fill()
-  }
-  poly([[0, horizon - 7], [width * 0.06, horizon - 15], [width * 0.14, horizon - 7], [width * 0.21, horizon + 1], [0, horizon + 1]], farBack)
-  poly([[0, horizon - 3], [width * 0.05, horizon - 10], [width * 0.11, horizon - 4], [width * 0.16, horizon + 2], [0, horizon + 2]], farFront)
-  poly([[width * 0.79, horizon + 1], [width * 0.88, horizon - 9], [width * 0.95, horizon - 5], [width, horizon - 9], [width, horizon + 1]], farBack)
-  poly([[width * 0.84, horizon + 2], [width * 0.92, horizon - 5], [width, horizon - 2], [width, horizon + 2]], farFront)
+  const rimActive = Boolean(body && body.horizonGlow > 0.06 && body.reflectionStrength > 0.04)
+  const rimCol = body?.isSun ? mixHex(body.coreHex, '#ffd08a', 0.45) : '#eef4ff'
 
+  const drawRidge = (
+    pts: ReadonlyArray<readonly [number, number]>,
+    baseY: number,
+    col: string,
+    rimScale: number,
+  ) => {
+    const xStart = Math.max(0, Math.round(pts[0][0]))
+    const xEnd = Math.min(width - 1, Math.round(pts[pts.length - 1][0]))
+    for (let x = xStart; x <= xEnd; x++) {
+      const ry = sampleRidgeY(pts, x)
+      if (ry === null || ry > baseY) continue
+      ctx.fillStyle = col
+      ctx.fillRect(x, ry, 1, baseY - ry + 1)
+      if (rimActive && body && ry < horizonY) {
+        const dist = Math.abs(x - body.x)
+        const falloff = Math.max(0, 1 - dist / Math.max(42, width * 0.24))
+        const rimStrength = falloff * falloff * body.horizonGlow * rimScale
+        if (rimStrength > 0.08) {
+          ctx.fillStyle = mixHex(col, rimCol, Math.min(0.85, rimStrength))
+          ctx.fillRect(x, ry, 1, 1)
+        }
+      }
+    }
+  }
+
+  // Left far & near headlands
+  drawRidge(
+    [[0, horizonY - 7], [width * 0.06, horizonY - 15], [width * 0.14, horizonY - 7], [width * 0.21, horizonY + 1]],
+    horizonY + 1,
+    farBack,
+    0.92,
+  )
+  drawRidge(
+    [[0, horizonY - 3], [width * 0.05, horizonY - 10], [width * 0.11, horizonY - 4], [width * 0.16, horizonY + 2]],
+    horizonY + 2,
+    farFront,
+    0.52,
+  )
+
+  // Right far & near headlands
+  drawRidge(
+    [[width * 0.79, horizonY + 1], [width * 0.88, horizonY - 9], [width * 0.95, horizonY - 5], [width, horizonY - 9]],
+    horizonY + 1,
+    farBack,
+    0.92,
+  )
+  drawRidge(
+    [[width * 0.84, horizonY + 2], [width * 0.92, horizonY - 5], [width, horizonY - 2]],
+    horizonY + 2,
+    farFront,
+    0.52,
+  )
+
+  // Distant lighthouse standing on right headland
   const towerX = Math.round(width * 0.94)
   const towerBody = mixHex(farFront, '#f5eee2', 0.44)
   ctx.fillStyle = towerBody
-  ctx.fillRect(towerX, horizon - 17, 4, 13)
+  ctx.fillRect(towerX, horizonY - 17, 4, 13)
   ctx.fillStyle = mixHex(farFront, '#c95c5c', 0.52)
-  ctx.fillRect(towerX, horizon - 12, 4, 2)
+  ctx.fillRect(towerX, horizonY - 12, 4, 2)
   ctx.fillStyle = farFront
-  ctx.fillRect(towerX - 1, horizon - 19, 6, 2)
-  ctx.fillRect(towerX, horizon - 20, 4, 1)
+  ctx.fillRect(towerX - 1, horizonY - 19, 6, 2)
+  ctx.fillRect(towerX, horizonY - 20, 4, 1)
   ctx.fillStyle = m.night > 0.15 || m.dusk > 0.3 ? lighthouseHex : '#fff8e8'
-  ctx.fillRect(towerX + 1, horizon - 17, 2, 2)
+  ctx.fillRect(towerX + 1, horizonY - 17, 2, 2)
 }
 
 /** 逐像素 4×4 Bayer 像素编织烘焙海边底图（天空 + 远海 + 湿沙潮带 + 有机沙丘 + 远山灯塔 + 真实脚印）。 */
@@ -214,22 +283,30 @@ export function paintSeasideBackdrop(
     }
   }
 
-  // Sun / Moon sea reflection shimmer path
+  // Sun / Moon sea reflection shimmer path (broadens and warms when celestial body kisses horizon)
   const body = celestialAt(width, horizon, hour)
-  if (body.visible) {
-    for (let y = horizon + 3; y < shore - 3; y += 3) {
+  if (body.reflectionStrength > 0.02) {
+    const refl = body.reflectionStrength
+    const horizonBoost = body.horizonGlow
+    for (let y = horizon + 1; y < shore - 3; y += 2) {
       const t = (y - horizon) / waterH
-      const spread = 4 + t * 22
+      const nearHorizon = Math.max(0, 1 - t * 3.4)
+      const spread = (4 + horizonBoost * 10 * nearHorizon) + t * (20 + horizonBoost * 6)
       const rx = body.x + (center - body.x) * t * 0.16 + Math.sin(y * 0.65 + motion / 1800) * spread * 0.12
       const len = Math.max(2, Math.round(spread * (0.65 + hash2(y, 213) * 0.7)))
       const x0 = Math.round(rx - len / 2)
       const base = toHex(lerpRGB(m.seaFar, m.seaNear, t))
-      ctx.fillStyle = mixHex(base, body.lightHex, (body.isSun ? 0.42 + m.warmth * 0.25 : 0.4) * (1 - t * 0.4))
+      const intensity = ((body.isSun ? 0.44 + m.warmth * 0.24 : 0.38) + horizonBoost * nearHorizon * 0.28)
+        * (1 - t * 0.42)
+        * refl
+      const col = nearHorizon > 0.45 && horizonBoost > 0.25 ? body.coreHex : body.lightHex
+      ctx.fillStyle = mixHex(base, col, Math.min(0.92, intensity))
       ctx.fillRect(x0, y, len, 1)
     }
   }
 
-  drawHeadlandsAndLighthouse(ctx, width, horizon, m, lighthouseHex)
+  // Headlands & lighthouse are painted on depth 1.8 in SeasideCampLayer so sun/moon naturally set behind them
+  void lighthouseHex
 
   // Soft elliptical sand shadow under the oak viewing deck
   ctx.fillStyle = toHex(sandDeep)
